@@ -195,6 +195,8 @@ func (s *Server) read(ctx context.Context, conn *websocket.Conn, p room.Player, 
 
 func (s *Server) handle(p room.Player, c *client, req request, res *reply) error {
 	switch req.Type {
+	case "ping": // frontend memastikan sambungan masih hidup setelah layar menyala
+		return nil
 	case "create", "practice":
 		p = s.refresh(p)
 		cfg := s.Presets[0].Config

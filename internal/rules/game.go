@@ -19,7 +19,7 @@ var (
 	ErrNotTurn     = &Error{"not_your_turn", "Belum giliranmu."}
 	ErrNotInHand   = &Error{"card_not_in_hand", "Kartu itu tidak ada di tanganmu."}
 	ErrBadCombo    = &Error{"invalid_combo", "Kartu itu bukan kombinasi yang sah."}
-	ErrTooLow      = &Error{"does_not_beat", "Kartumu harus sejenis dan lebih tinggi dari kartu di meja."}
+	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
 	ErrNoFour      = &Error{"no_four", "Kamu tidak punya empat kartu bernilai sama."}

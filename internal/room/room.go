@@ -147,19 +147,22 @@ func (r *Room) addBot() error {
 	if len(r.seats) >= r.rules.MaxPlayers {
 		return ErrRoomFull
 	}
-	for _, b := range r.opts.Bots {
-		if !r.nameTaken(b.Name) {
-			r.addSeat(Player{Name: b.Name, Avatar: b.Avatar}, true, nil)
-			return nil
+	// Utamakan bot yang avatarnya belum dipakai, supaya mudah dibedakan.
+	for _, allowSameAvatar := range []bool{false, true} {
+		for _, b := range r.opts.Bots {
+			if !r.taken(b, allowSameAvatar) {
+				r.addSeat(Player{Name: b.Name, Avatar: b.Avatar}, true, nil)
+				return nil
+			}
 		}
 	}
 	r.addSeat(Player{Name: fmt.Sprintf("Bot %d", r.nextSeatID+1), Avatar: r.opts.Bots[0].Avatar}, true, nil)
 	return nil
 }
 
-func (r *Room) nameTaken(name string) bool {
+func (r *Room) taken(b Player, allowSameAvatar bool) bool {
 	for _, s := range r.seats {
-		if s.player.Name == name {
+		if s.player.Name == b.Name || (!allowSameAvatar && s.player.Avatar == b.Avatar) {
 			return true
 		}
 	}

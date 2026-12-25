@@ -55,6 +55,17 @@ Buka http://localhost:8080.
 
 Untuk mencoba dari HP di Wi-Fi yang sama, buka `http://IP-MAC:8080`. IP-nya bisa dilihat dengan `ipconfig getifaddr en0`.
 
+### Memperbarui
+
+```sh
+git pull
+make build
+./bin/jendral migrate
+./bin/jendral serve
+```
+
+`migrate` juga membawa aturan bawaan terbaru. Aturan yang sudah kamu ubah sendiri di database tidak ditimpa; untuk kembali ke bawaan, jalankan `./bin/jendral seed --force`.
+
 ## Perintah
 
 | Perintah | Guna |
@@ -81,6 +92,12 @@ Berlaku untuk keduanya:
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
 
 Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama dan avatar pembuat, kode, jumlah pemain, dan keadaan room. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
+
+## Ketentuan penggunaan
+
+Teksnya ada di `internal/terms/ketentuan.md` dan ditampilkan apa adanya sebelum game bisa dipakai. Versinya dihitung dari isinya, jadi mengubah berkas itu, membangun ulang, dan menjalankan server otomatis meminta persetujuan ulang dari semua pemain.
+
+Persetujuan dicatat di tabel `players` (`terms_version`, `terms_accepted_at`). Server menolak pemain baru dan sambungan permainan yang belum menyetujui versi terbaru, jadi layarnya tidak bisa dilewati dari browser.
 
 ## Pengembangan
 
@@ -121,6 +138,7 @@ make test-db
 | `internal/room` | Room publik dan privat, batas waktu, sambung ulang, main lagi |
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |
+| `internal/terms` | Teks ketentuan penggunaan dan versinya |
 | `web` | Frontend, ditanam ke binary dari `web/dist` |
 
 Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, dan mencatat hasil. Browser hanya menerima kartu miliknya sendiri dan kartu yang sudah dibuka di meja (`internal/room/view.go`). Tes `TestNoPayloadLeaksOtherHands` memeriksa setiap pesan sepanjang beberapa pertandingan.

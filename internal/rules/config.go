@@ -1,0 +1,157 @@
+package rules
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+)
+
+// Pilihan untuk pengaturan yang berbentuk teks.
+const (
+	JokerRedHigh = "red_high" // Joker merah mengalahkan Joker hitam
+	JokerEqual   = "equal"    // kedua Joker sama kuat
+
+	JokerBeatsSingle = "single" // Joker hanya melawan kartu satuan
+	JokerBeatsAny    = "any"    // satu Joker boleh melawan kombinasi apa pun
+
+	StartOpeningCard = "opening_card" // pemegang kartu pembuka selalu mulai
+	StartWinner      = "winner"       // pemenang sebelumnya mulai
+	StartLoser       = "loser"        // yang kalah sebelumnya mulai
+
+	PassFree  = "free"  // boleh pass kapan saja saat melawan kartu
+	PassStuck = "stuck" // hanya boleh pass kalau tidak punya kartu yang sah
+
+	FourDeclare = "declare" // pemilik menunjukkan empat kartu lalu langsung menang
+	FourInstant = "instant" // langsung menang begitu kartu selesai dibagikan
+	FourBomb    = "bomb"    // tidak langsung menang, tapi mengalahkan apa pun
+	FourOff     = "off"     // tidak punya arti khusus
+
+	FourAnytime  = "anytime"   // kapan saja pada giliran sendiri
+	FourOnLead   = "lead"      // hanya saat membuka putaran
+	FourVsSingle = "vs_single" // hanya saat melawan kartu satuan
+
+	EndFirstOut = "first_out" // selesai begitu satu pemain menang
+	EndRankAll  = "rank_all"  // lanjut sampai semua peringkat terisi
+)
+
+// Batas jumlah pemain yang didukung mesin.
+const (
+	HardMinPlayers = 2
+	HardMaxPlayers = 6
+)
+
+// Config memuat semua aturan yang belum dipastikan. Setiap room membawa
+// salinannya sendiri. Penjelasan tiap pilihan ada di docs/ATURAN.md.
+type Config struct {
+	MinPlayers int `json:"min_players"`
+	MaxPlayers int `json:"max_players"`
+
+	Jokers     int    `json:"jokers"`
+	JokerOrder string `json:"joker_order"`
+	JokerBeats string `json:"joker_beats"`
+
+	// MaxHand membatasi kartu per pemain. 0 berarti dek dibagi habis.
+	MaxHand int `json:"max_hand"`
+
+	OpeningCard     Card   `json:"opening_card"`
+	OpeningMustPlay bool   `json:"opening_must_play"`
+	NextStarter     string `json:"next_starter"`
+
+	SuitsMatter bool `json:"suits_matter"`
+	// SuitOrder adalah urutan jenis kartu dari yang paling lemah.
+	SuitOrder string `json:"suit_order"`
+
+	AllowPairs     bool `json:"allow_pairs"`
+	AllowTriples   bool `json:"allow_triples"`
+	AllowRuns      bool `json:"allow_runs"`
+	RunMin         int  `json:"run_min"`
+	RunWithTwo     bool `json:"run_with_two"`
+	RunLongerBeats bool `json:"run_longer_beats"`
+	FlushRunHigher bool `json:"flush_run_higher"`
+
+	PassRule  string `json:"pass_rule"`
+	PassLocks bool   `json:"pass_locks"`
+
+	FourKind string `json:"four_kind"`
+	FourWhen string `json:"four_when"`
+
+	EndMode string `json:"end_mode"`
+
+	// TurnSeconds adalah batas waktu per giliran. 0 berarti tanpa batas.
+	TurnSeconds int `json:"turn_seconds"`
+}
+
+// DefaultConfig adalah aturan Jendral Manado sementara. Yang sudah pasti dari
+// rencana game: pembuka ♣3, kartu harus lebih tinggi, 2 tertinggi, Joker
+// mengalahkan 2, dan empat kartu sama langsung menang. Sisanya masih dugaan.
+func DefaultConfig() Config {
+	return Config{
+		MinPlayers:      2,
+		MaxPlayers:      4,
+		Jokers:          2,
+		JokerOrder:      JokerRedHigh,
+		JokerBeats:      JokerBeatsSingle,
+		MaxHand:         18,
+		OpeningCard:     Card{Rank: Rank3, Suit: Clubs},
+		OpeningMustPlay: true,
+		NextStarter:     StartOpeningCard,
+		SuitsMatter:     false,
+		SuitOrder:       "CDHS",
+		AllowPairs:      true,
+		AllowTriples:    true,
+		AllowRuns:       true,
+		RunMin:          3,
+		PassRule:        PassFree,
+		PassLocks:       true,
+		FourKind:        FourDeclare,
+		FourWhen:        FourAnytime,
+		EndMode:         EndFirstOut,
+		TurnSeconds:     30,
+	}
+}
+
+// Validate menolak pengaturan yang tidak bisa dijalankan mesin.
+func (c Config) Validate() error {
+	var errs []error
+	bad := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+	oneOf := func(name, v string, allowed ...string) {
+		for _, a := range allowed {
+			if v == a {
+				return
+			}
+		}
+		bad("%s: pilihan %q tidak dikenal", name, v)
+	}
+
+	if c.MinPlayers < HardMinPlayers || c.MaxPlayers > HardMaxPlayers || c.MinPlayers > c.MaxPlayers {
+		bad("jumlah pemain harus %d-%d dan minimum tidak melebihi maksimum", HardMinPlayers, HardMaxPlayers)
+	}
+	if c.Jokers < 0 || c.Jokers > 2 {
+		bad("jumlah Joker harus 0-2")
+	}
+	if c.MaxHand != 0 && (c.MaxHand < 5 || c.MaxHand > 27) {
+		bad("batas kartu per pemain harus 0 (habis dibagi) atau 5-27")
+	}
+	if c.OpeningCard.IsJoker() || c.OpeningCard.String() == "??" {
+		bad("kartu pembuka tidak sah")
+	}
+	suits := []byte(c.SuitOrder)
+	sort.Slice(suits, func(i, j int) bool { return suits[i] < suits[j] })
+	if string(suits) != "CDHS" {
+		bad("urutan jenis kartu harus memuat C, D, H, S masing-masing sekali")
+	}
+	if c.RunMin < 3 || c.RunMin > 13 {
+		bad("panjang seri minimum harus 3-13")
+	}
+	if c.TurnSeconds != 0 && (c.TurnSeconds < 5 || c.TurnSeconds > 300) {
+		bad("waktu giliran harus 0 (tanpa batas) atau 5-300 detik")
+	}
+	oneOf("joker_order", c.JokerOrder, JokerRedHigh, JokerEqual)
+	oneOf("joker_beats", c.JokerBeats, JokerBeatsSingle, JokerBeatsAny)
+	oneOf("next_starter", c.NextStarter, StartOpeningCard, StartWinner, StartLoser)
+	oneOf("pass_rule", c.PassRule, PassFree, PassStuck)
+	oneOf("four_kind", c.FourKind, FourDeclare, FourInstant, FourBomb, FourOff)
+	oneOf("four_when", c.FourWhen, FourAnytime, FourOnLead, FourVsSingle)
+	oneOf("end_mode", c.EndMode, EndFirstOut, EndRankAll)
+	return errors.Join(errs...)
+}

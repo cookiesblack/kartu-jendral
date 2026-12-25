@@ -1,0 +1,610 @@
+package rules
+
+import (
+	"encoding/json"
+	"errors"
+	"math/rand/v2"
+	"strings"
+	"testing"
+)
+
+func cards(t testing.TB, s string) []Card {
+	t.Helper()
+	var out []Card
+	for _, f := range strings.Fields(s) {
+		c, err := ParseCard(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func config(mut ...func(*Config)) Config {
+	c := DefaultConfig()
+	for _, m := range mut {
+		m(&c)
+	}
+	return c
+}
+
+func game(t testing.TB, cfg Config, hands ...string) *Game {
+	t.Helper()
+	hs := make([][]Card, len(hands))
+	for i, h := range hands {
+		hs[i] = cards(t, h)
+	}
+	g, err := newGameFromHands(cfg, hs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func play(t testing.TB, g *Game, seat int, s string) {
+	t.Helper()
+	if err := g.Play(seat, cards(t, s)); err != nil {
+		t.Fatalf("kursi %d main %q: %v", seat, s, err)
+	}
+}
+
+func pass(t testing.TB, g *Game, seat int) {
+	t.Helper()
+	if err := g.Pass(seat); err != nil {
+		t.Fatalf("kursi %d pass: %v", seat, err)
+	}
+}
+
+func wantErr(t testing.TB, err error, code string) {
+	t.Helper()
+	var re *Error
+	if !errors.As(err, &re) || re.Code != code {
+		t.Fatalf("mau galat %q, dapat %v", code, err)
+	}
+}
+
+func TestCardCodeRoundTrip(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range NewDeck(2) {
+		got, err := ParseCard(c.String())
+		if err != nil || got != c {
+			t.Fatalf("%v -> %v, %v", c, got, err)
+		}
+		seen[c.String()] = true
+	}
+	if len(seen) != 54 {
+		t.Fatalf("dek berisi %d kartu unik, mau 54", len(seen))
+	}
+	for _, s := range []string{"", "1C", "3X", "JX", "10H", "3c", "3CC"} {
+		if _, err := ParseCard(s); err == nil {
+			t.Errorf("%q seharusnya ditolak", s)
+		}
+	}
+}
+
+func TestDeckJokers(t *testing.T) {
+	for jokers, size := range map[int]int{0: 52, 1: 53, 2: 54} {
+		if d := NewDeck(jokers); len(d) != size {
+			t.Errorf("%d Joker: %d kartu, mau %d", jokers, len(d), size)
+		}
+	}
+}
+
+func TestDefaultConfigValidAndJSON(t *testing.T) {
+	c := DefaultConfig()
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(c)
+	var back Config
+	if err := json.Unmarshal(b, &back); err != nil || back != c {
+		t.Fatalf("JSON tidak bolak-balik: %v %+v", err, back)
+	}
+}
+
+func TestConfigValidateRejects(t *testing.T) {
+	bad := map[string]func(*Config){
+		"pemain":  func(c *Config) { c.MinPlayers = 1 },
+		"maks":    func(c *Config) { c.MaxPlayers = 7 },
+		"joker":   func(c *Config) { c.Jokers = 3 },
+		"tangan":  func(c *Config) { c.MaxHand = 3 },
+		"pembuka": func(c *Config) { c.OpeningCard = JokerRed },
+		"jenis":   func(c *Config) { c.SuitOrder = "CCDH" },
+		"seri":    func(c *Config) { c.RunMin = 2 },
+		"waktu":   func(c *Config) { c.TurnSeconds = 1 },
+		"pilihan": func(c *Config) { c.FourKind = "apa saja" },
+	}
+	for name, m := range bad {
+		if config(m).Validate() == nil {
+			t.Errorf("%s: seharusnya ditolak", name)
+		}
+	}
+}
+
+func TestIdentify(t *testing.T) {
+	bomb := func(c *Config) { c.FourKind = FourBomb }
+	noPair := func(c *Config) { c.AllowPairs = false }
+	noTriple := func(c *Config) { c.AllowTriples = false }
+	noRun := func(c *Config) { c.AllowRuns = false }
+	run4 := func(c *Config) { c.RunMin = 4 }
+	run2 := func(c *Config) { c.RunWithTwo = true }
+	for _, tc := range []struct {
+		in   string
+		cfg  Config
+		kind Kind
+	}{
+		{"5H", config(), Single},
+		{"JB", config(), Single},
+		{"5H 5C", config(), Pair},
+		{"5H 5C", config(noPair), ""},
+		{"5H 6C", config(), ""},
+		{"JB JR", config(), ""},
+		{"5H JR", config(), ""},
+		{"5H 5C 5D", config(), Triple},
+		{"5H 5C 5D", config(noTriple), ""},
+		{"5H 5C 5D 5S", config(), ""},
+		{"5H 5C 5D 5S", config(bomb), Four},
+		{"7C 5H 6D", config(), Run},
+		{"7C 5H 6D", config(noRun), ""},
+		{"7C 5H 6D", config(run4), ""},
+		{"TC JH QD KS AC", config(), Run},
+		{"KC AC 2C", config(), ""},
+		{"KC AC 2C", config(run2), Run},
+		{"AC 2C 3C", config(run2), ""},
+		{"2C JB JR", config(run2), ""},
+		{"5H 6H 8H", config(), ""},
+		{"5H 5C 6H 7H", config(), ""},
+		{"", config(), ""},
+	} {
+		got, ok := tc.cfg.Identify(cards(t, tc.in))
+		if ok != (tc.kind != "") || got.Kind != tc.kind {
+			t.Errorf("%q: dapat %q, mau %q", tc.in, got.Kind, tc.kind)
+		}
+	}
+}
+
+func TestBeats(t *testing.T) {
+	suits := func(c *Config) { c.SuitsMatter = true }
+	equal := func(c *Config) { c.JokerOrder = JokerEqual }
+	anyc := func(c *Config) { c.JokerBeats = JokerBeatsAny }
+	longer := func(c *Config) { c.RunLongerBeats = true }
+	flush := func(c *Config) { c.FlushRunHigher = true }
+	bomb := func(c *Config) { c.FourKind = FourBomb }
+	for _, tc := range []struct {
+		name, a, b string
+		cfg        Config
+		want       bool
+	}{
+		{"lebih tinggi", "4C", "3S", config(), true},
+		{"lebih rendah", "3S", "4C", config(), false},
+		{"nilai sama, jenis tidak dihitung", "4S", "4C", config(), false},
+		{"nilai sama, jenis dihitung", "4S", "4C", config(suits), true},
+		{"jenis lebih lemah", "4C", "4S", config(suits), false},
+		{"A di atas K", "AC", "KC", config(), true},
+		{"2 di atas A", "2C", "AS", config(), true},
+		{"A tidak mengalahkan 2", "AS", "2C", config(), false},
+		{"Joker hitam di atas 2", "JB", "2S", config(), true},
+		{"2 tidak mengalahkan Joker", "2S", "JB", config(), false},
+		{"Joker merah di atas hitam", "JR", "JB", config(), true},
+		{"Joker hitam di bawah merah", "JB", "JR", config(), false},
+		{"Joker sama kuat", "JR", "JB", config(equal), false},
+		{"Joker lawan pasangan", "JR", "3C 3D", config(), false},
+		{"Joker lawan pasangan, diizinkan", "JR", "3C 3D", config(anyc), true},
+		{"Joker lawan seri, diizinkan", "JB", "3C 4C 5C", config(anyc), true},
+		{"pasangan lawan pasangan", "5C 5D", "4C 4D", config(), true},
+		{"pasangan lawan satuan", "5C 5D", "4C", config(), false},
+		{"satuan lawan pasangan", "2C", "4C 4D", config(), false},
+		{"tiga lawan tiga", "5C 5D 5H", "4C 4D 4H", config(), true},
+		{"seri lebih tinggi", "5C 6D 7H", "4C 5D 6H", config(), true},
+		{"seri lebih panjang", "3C 4D 5H 6H", "7C 8D 9H", config(), false},
+		{"seri lebih panjang, diizinkan", "3C 4D 5H 6H", "7C 8D 9H", config(longer), true},
+		{"seri lebih pendek", "TC JD QH", "3C 4D 5H 6H", config(longer), false},
+		{"seri satu jenis biasa", "3C 4C 5C", "7C 8D 9H", config(), false},
+		{"seri satu jenis diutamakan", "3C 4C 5C", "7C 8D 9H", config(flush), true},
+		{"seri campur lawan satu jenis", "7C 8D 9H", "3C 4C 5C", config(flush), false},
+		{"bom lawan Joker", "3C 3D 3H 3S", "JR", config(bomb), true},
+		{"bom lebih tinggi", "4C 4D 4H 4S", "3C 3D 3H 3S", config(bomb), true},
+		{"bom lebih rendah", "3C 3D 3H 3S", "4C 4D 4H 4S", config(bomb), false},
+		{"Joker lawan bom", "JR", "3C 3D 3H 3S", config(bomb, anyc), false},
+	} {
+		a, ok1 := tc.cfg.Identify(cards(t, tc.a))
+		b, ok2 := tc.cfg.Identify(cards(t, tc.b))
+		if !ok1 || !ok2 {
+			t.Fatalf("%s: kombinasi tes tidak sah", tc.name)
+		}
+		if got := tc.cfg.Beats(a, b); got != tc.want {
+			t.Errorf("%s: dapat %v", tc.name, got)
+		}
+	}
+}
+
+func TestDealing(t *testing.T) {
+	for _, tc := range []struct {
+		players, maxHand int
+		want             []int
+	}{
+		{4, 0, []int{13, 14, 14, 13}}, // kartu pertama ke kursi 1
+		{4, 18, []int{13, 14, 14, 13}},
+		{3, 18, []int{18, 18, 18}},
+		{2, 18, []int{18, 18}},
+		{2, 0, []int{27, 27}},
+		{4, 13, []int{13, 13, 13, 13}},
+	} {
+		cfg := config(func(c *Config) { c.MaxHand = tc.maxHand })
+		g, err := NewGame(cfg, tc.players, NewDeck(2), 1, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[Card]bool{}
+		for seat, n := range g.Counts() {
+			if n != tc.want[seat] {
+				t.Errorf("%d pemain, batas %d: %v, mau %v", tc.players, tc.maxHand, g.Counts(), tc.want)
+				break
+			}
+			for _, c := range g.Hand(seat) {
+				if seen[c] {
+					t.Fatalf("kartu %v dibagikan dua kali", c)
+				}
+				seen[c] = true
+			}
+		}
+	}
+	if _, err := NewGame(config(), 5, NewDeck(2), 0, nil); err == nil {
+		t.Error("lima pemain melebihi batas pengaturan, seharusnya ditolak")
+	}
+	if _, err := NewGame(config(), 1, NewDeck(2), 0, nil); err == nil {
+		t.Error("satu pemain seharusnya ditolak")
+	}
+}
+
+func TestOpening(t *testing.T) {
+	g := game(t, config(), "4C 5C", "3C 3D 8H", "6C 7C")
+	if g.Turn() != 1 {
+		t.Fatalf("pemegang 3♣ harus mulai, giliran kursi %d", g.Turn())
+	}
+	wantErr(t, g.Play(1, cards(t, "3D")), "opening_card_required")
+	wantErr(t, g.Pass(1), "cannot_pass_lead")
+	play(t, g, 1, "3D 3C")
+	if g.Opening() != nil {
+		t.Error("syarat kartu pembuka harus hilang setelah langkah pertama")
+	}
+
+	free := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "4C 5C", "3C 8H")
+	play(t, free, 1, "8H")
+}
+
+func TestOpeningCardNotDealt(t *testing.T) {
+	g := game(t, config(), "5C 9C", "3H 8H", "3D 9D")
+	if g.Turn() != 2 { // 3♦ lebih rendah dari 3♥ menurut urutan CDHS
+		t.Fatalf("pemegang kartu terendah harus mulai, giliran kursi %d", g.Turn())
+	}
+	wantErr(t, g.Play(2, cards(t, "9D")), "opening_card_required")
+	play(t, g, 2, "3D")
+}
+
+func TestNextStarter(t *testing.T) {
+	hands := func() [][]Card { return [][]Card{cards(t, "4C 5C"), cards(t, "3C 8H"), cards(t, "6C 7C")} }
+	ranks := []int{2, 3, 1}
+	for starter, want := range map[string]int{StartOpeningCard: 1, StartWinner: 2, StartLoser: 1} {
+		g, err := newGameFromHands(config(func(c *Config) { c.NextStarter = starter }), hands(), ranks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Turn() != want {
+			t.Errorf("%s: kursi %d mulai, mau %d", starter, g.Turn(), want)
+		}
+		if (g.Opening() != nil) != (starter == StartOpeningCard) {
+			t.Errorf("%s: syarat pembuka salah", starter)
+		}
+	}
+}
+
+func TestIllegalMoves(t *testing.T) {
+	g := game(t, config(), "3C 9C TD", "5D 5H 8H", "6C 7C 4H")
+	wantErr(t, g.Play(1, cards(t, "5D")), "not_your_turn")
+	wantErr(t, g.Play(0, cards(t, "5D")), "card_not_in_hand")
+	wantErr(t, g.Play(0, cards(t, "3C 3C")), "card_not_in_hand")
+	wantErr(t, g.Play(0, cards(t, "3C 9C")), "invalid_combo")
+	wantErr(t, g.Play(0, nil), "invalid_combo")
+	play(t, g, 0, "3C")
+	wantErr(t, g.Play(1, cards(t, "5D 5H")), "does_not_beat")
+	wantErr(t, g.Pass(0), "not_your_turn")
+	if g.Seq() != 1 || g.Counts()[1] != 3 {
+		t.Error("langkah yang ditolak tidak boleh mengubah keadaan")
+	}
+}
+
+func TestPassLocksUntilTableClears(t *testing.T) {
+	g := game(t, config(), "3C 9C TD", "5D 8H KH", "6C 7C 4H")
+	play(t, g, 0, "3C")
+	pass(t, g, 1)
+	play(t, g, 2, "4H")
+	play(t, g, 0, "9C")
+	if g.Turn() != 2 {
+		t.Fatalf("kursi 1 sudah pass dan harus dilewati, giliran %d", g.Turn())
+	}
+	pass(t, g, 2)
+	if g.Turn() != 0 || g.Trick() != nil {
+		t.Fatal("pemain terakhir harus membuka putaran baru di meja kosong")
+	}
+	for _, p := range g.Passed() {
+		if p {
+			t.Fatal("tanda pass harus dibersihkan di putaran baru")
+		}
+	}
+}
+
+func TestPassDoesNotLock(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.PassLocks = false }), "3C 9C TD", "5D 8H KH", "6C 7C 4H")
+	play(t, g, 0, "3C")
+	pass(t, g, 1)
+	play(t, g, 2, "4H")
+	pass(t, g, 0)
+	play(t, g, 1, "5D")
+	if g.Turn() != 2 {
+		t.Fatalf("giliran %d, mau 2", g.Turn())
+	}
+	pass(t, g, 2)
+	pass(t, g, 0)
+	if g.Turn() != 1 || g.Trick() != nil {
+		t.Fatal("meja harus bersih setelah semua lawan pass berturut-turut")
+	}
+}
+
+func TestPassOnlyWhenStuck(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.PassRule = PassStuck }), "3C 9C TD", "5D 8H", "3H 3S")
+	play(t, g, 0, "3C")
+	wantErr(t, g.Pass(1), "must_play")
+	play(t, g, 1, "8H")
+	pass(t, g, 2)
+}
+
+func TestTwoAndJokerInPlay(t *testing.T) {
+	g := game(t, config(), "3C 2C 4C", "2D JB 5C", "JR 5H 6H")
+	play(t, g, 0, "3C")
+	play(t, g, 1, "2D")
+	wantErr(t, g.Play(2, cards(t, "6H")), "does_not_beat")
+	pass(t, g, 2)
+	wantErr(t, g.Play(0, cards(t, "2C")), "does_not_beat")
+	pass(t, g, 0)
+	if g.Turn() != 1 || g.Trick() != nil {
+		t.Fatal("kursi 1 harus membuka putaran baru")
+	}
+	play(t, g, 1, "JB")
+	play(t, g, 2, "JR")
+}
+
+func TestFourDeclare(t *testing.T) {
+	g := game(t, config(), "3C 9C", "5C 5D 5H 5S 8H", "6C 7C")
+	wantErr(t, g.Declare(1), "not_your_turn")
+	wantErr(t, g.Declare(0), "no_four")
+	play(t, g, 0, "3C")
+	if err := g.Declare(1); err != nil {
+		t.Fatal(err)
+	}
+	if !g.Over() || g.Winner() != 1 || g.Reason() != WinFourKind {
+		t.Fatalf("empat kartu sama harus langsung menang: %+v", g)
+	}
+	wantErr(t, g.Play(2, cards(t, "6C")), "match_over")
+}
+
+func TestFourWhen(t *testing.T) {
+	lead := game(t, config(func(c *Config) { c.FourWhen = FourOnLead }), "3C 9C", "5C 5D 5H 5S 8H")
+	play(t, lead, 0, "3C")
+	wantErr(t, lead.Declare(1), "four_not_now")
+	play(t, lead, 1, "8H")
+	pass(t, lead, 0)
+	if err := lead.Declare(1); err != nil {
+		t.Fatal(err)
+	}
+
+	vs := game(t, config(func(c *Config) { c.FourWhen = FourVsSingle }), "3C 3D 9C", "5C 5D 5H 5S 8H 8D")
+	play(t, vs, 0, "3C 3D")
+	wantErr(t, vs.Declare(1), "four_not_now")
+	play(t, vs, 1, "8H 8D")
+	pass(t, vs, 0)
+	wantErr(t, vs.Declare(1), "four_not_now")
+}
+
+func TestFourInstant(t *testing.T) {
+	cfg := config(func(c *Config) { c.FourKind = FourInstant })
+	g := game(t, cfg, "3C 4C 4D 4H 4S", "5C 5D 5H 5S 8H", "6C 7C")
+	if !g.Over() || g.Winner() != 1 {
+		t.Fatalf("empat kartu tertinggi harus menang sejak pembagian, pemenang %d", g.Winner())
+	}
+	if game(t, cfg, "3C 4C", "5C 5D").Over() {
+		t.Fatal("tanpa empat kartu sama pertandingan harus berjalan")
+	}
+}
+
+func TestFourBomb(t *testing.T) {
+	cfg := config(func(c *Config) { c.FourKind = FourBomb })
+	g := game(t, cfg, "3C JR 9H", "5C 5D 5H 5S 8H")
+	play(t, g, 0, "3C")
+	play(t, g, 1, "8H")
+	play(t, g, 0, "JR")
+	wantErr(t, g.Declare(1), "no_four")
+	play(t, g, 1, "5C 5D 5H 5S")
+	if g.Winner() != 1 || g.Reason() != WinEmptyHand {
+		t.Fatal("bom mengosongkan tangan, jadi kursi 1 menang biasa")
+	}
+}
+
+func TestFourOff(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.FourKind = FourOff }), "3C 9C", "5C 5D 5H 5S 8H")
+	play(t, g, 0, "3C")
+	wantErr(t, g.Declare(1), "no_four")
+	wantErr(t, g.Play(1, cards(t, "5C 5D 5H 5S")), "invalid_combo")
+}
+
+func TestEndFirstOut(t *testing.T) {
+	g := game(t, config(), "3C", "5D 8H", "6C 7C 9H", "TC JC")
+	play(t, g, 0, "3C")
+	if !g.Over() || g.Reason() != WinEmptyHand {
+		t.Fatal("kartu habis harus mengakhiri pertandingan")
+	}
+	want := []int{1, 2, 4, 2} // sisa kartu sama berbagi peringkat
+	for i, r := range g.Ranks() {
+		if r != want[i] {
+			t.Fatalf("peringkat %v, mau %v", g.Ranks(), want)
+		}
+	}
+}
+
+func TestEndRankAll(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.EndMode = EndRankAll }), "3C", "5D 8H", "6C 7C")
+	play(t, g, 0, "3C")
+	if g.Over() || g.Turn() != 1 {
+		t.Fatal("pertandingan harus lanjut untuk mengisi peringkat")
+	}
+	pass(t, g, 1)
+	pass(t, g, 2)
+	// Kursi 0 sudah habis, jadi pemain aktif berikutnya yang membuka putaran.
+	if g.Turn() != 1 || g.Trick() != nil {
+		t.Fatalf("kursi 1 harus membuka putaran, giliran %d", g.Turn())
+	}
+	play(t, g, 1, "5D")
+	play(t, g, 2, "6C")
+	pass(t, g, 1)
+	play(t, g, 2, "7C")
+	want := []int{1, 3, 2}
+	for i, r := range g.Ranks() {
+		if r != want[i] {
+			t.Fatalf("peringkat %v, mau %v", g.Ranks(), want)
+		}
+	}
+}
+
+func randomConfig(r *rand.Rand) Config {
+	pick := func(s ...string) string { return s[r.IntN(len(s))] }
+	flip := func() bool { return r.IntN(2) == 0 }
+	return config(func(c *Config) {
+		c.MaxPlayers = 6
+		c.Jokers = r.IntN(3)
+		c.JokerOrder = pick(JokerRedHigh, JokerEqual)
+		c.JokerBeats = pick(JokerBeatsSingle, JokerBeatsAny)
+		c.MaxHand = []int{0, 7, 13, 18}[r.IntN(4)]
+		c.OpeningMustPlay = flip()
+		c.NextStarter = pick(StartOpeningCard, StartWinner, StartLoser)
+		c.SuitsMatter = flip()
+		c.SuitOrder = pick("CDHS", "DCHS", "SHDC")
+		c.AllowPairs, c.AllowTriples, c.AllowRuns = flip(), flip(), flip()
+		c.RunMin = 3 + r.IntN(3)
+		c.RunWithTwo, c.RunLongerBeats, c.FlushRunHigher = flip(), flip(), flip()
+		c.PassRule = pick(PassFree, PassStuck)
+		c.PassLocks = flip()
+		c.FourKind = pick(FourDeclare, FourInstant, FourBomb, FourOff)
+		c.FourWhen = pick(FourAnytime, FourOnLead, FourVsSingle)
+		c.EndMode = pick(EndFirstOut, EndRankAll)
+	})
+}
+
+// Setiap gabungan pengaturan harus bisa dimainkan sampai selesai, tanpa kartu
+// hilang atau berlipat, dan setiap langkah yang ditawarkan harus diterima.
+func TestRandomMatchesAlwaysFinish(t *testing.T) {
+	for seed := range uint64(1500) {
+		r := rand.New(rand.NewPCG(seed, 7))
+		cfg := randomConfig(r)
+		n := 2 + r.IntN(5)
+		deck := NewDeck(cfg.Jokers)
+		r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+		g, err := NewGame(cfg, n, deck, r.IntN(n), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dealt := 0
+		for _, c := range g.Counts() {
+			dealt += c
+		}
+		if g.Over() { // empat kartu sama sejak pembagian sudah ditunjukkan
+			dealt += 4
+		}
+		for step := 0; !g.Over(); step++ {
+			if step > 2000 {
+				t.Fatalf("seed %d: tidak selesai, %+v", seed, cfg)
+			}
+			seat := g.Turn()
+			moves := g.LegalMoves(seat)
+			if g.CheckDeclare(seat) == nil && r.IntN(3) == 0 {
+				err = g.Declare(seat)
+			} else if len(moves) > 0 && (g.CheckPass(seat) != nil || r.IntN(4) > 0) {
+				err = g.Play(seat, moves[r.IntN(len(moves))].Cards)
+			} else {
+				err = g.Pass(seat)
+			}
+			if err != nil {
+				t.Fatalf("seed %d: %v", seed, err)
+			}
+		}
+		total := 0
+		for _, c := range g.Counts() {
+			total += c
+		}
+		for _, a := range g.History() {
+			if a.Combo != nil {
+				total += len(a.Combo.Cards)
+			}
+		}
+		if total != dealt {
+			t.Fatalf("seed %d: %d kartu tercatat, %d dibagikan", seed, total, dealt)
+		}
+		if g.Winner() < 0 || g.Ranks()[g.Winner()] != 1 {
+			t.Fatalf("seed %d: tidak ada pemenang", seed)
+		}
+	}
+}
+
+// Membandingkan LegalMoves dengan pencarian semua himpunan bagian.
+func TestLegalMovesMatchBruteForce(t *testing.T) {
+	for seed := range uint64(250) {
+		r := rand.New(rand.NewPCG(seed, 99))
+		cfg := randomConfig(r)
+		cfg.MaxHand = 10
+		cfg.FourKind = []string{FourBomb, FourOff}[r.IntN(2)]
+		// Nilai dipersempit supaya pasangan dan seri sering muncul.
+		var deck []Card
+		for _, c := range NewDeck(2) {
+			if c.Rank <= 7 || c.Rank >= RankAce {
+				deck = append(deck, c)
+			}
+		}
+		r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+		g, err := NewGame(cfg, 2, deck, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for step := 0; step < 4 && !g.Over(); step++ {
+			seat := g.Turn()
+			hand := g.Hand(seat)
+			want, got := map[Card]bool{}, map[Card]bool{}
+			for mask := 1; mask < 1<<len(hand); mask++ {
+				var set []Card
+				for i := range hand {
+					if mask>>i&1 == 1 {
+						set = append(set, hand[i])
+					}
+				}
+				if _, err := g.Check(seat, set); err == nil {
+					for _, c := range set {
+						want[c] = true
+					}
+				}
+			}
+			moves := g.LegalMoves(seat)
+			for _, m := range moves {
+				for _, c := range m.Cards {
+					got[c] = true
+				}
+			}
+			if len(got) != len(want) {
+				t.Fatalf("seed %d langkah %d: kartu yang bisa dimainkan %v, mau %v\n%+v", seed, step, got, want, cfg)
+			}
+			if len(moves) == 0 {
+				pass(t, g, seat)
+			} else if err := g.Play(seat, moves[r.IntN(len(moves))].Cards); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

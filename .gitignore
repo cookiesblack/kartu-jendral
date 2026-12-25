@@ -1,0 +1,8 @@
+.env
+/jendral
+/bin/
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+*.tsbuildinfo
+.DS_Store

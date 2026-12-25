@@ -1,0 +1,180 @@
+// Package rules adalah mesin aturan Jendral. Paket ini murni: tidak tahu soal
+// jaringan, database, waktu, maupun tampilan, sehingga aturan lokal bisa
+// diubah dan diuji tanpa menyentuh bagian lain.
+package rules
+
+import (
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Rank adalah nilai kartu. Angkanya langsung menyatakan kekuatan:
+// 3 paling rendah, lalu naik sampai A, 2, Joker hitam, dan Joker merah.
+type Rank int8
+
+const (
+	Rank3          Rank = 3
+	RankJack       Rank = 11
+	RankQueen      Rank = 12
+	RankKing       Rank = 13
+	RankAce        Rank = 14
+	Rank2          Rank = 15
+	RankJokerBlack Rank = 16
+	RankJokerRed   Rank = 17
+)
+
+// Suit adalah jenis kartu.
+type Suit byte
+
+const (
+	Clubs    Suit = 'C' // keriting
+	Diamonds Suit = 'D' // wajik
+	Hearts   Suit = 'H' // hati
+	Spades   Suit = 'S' // sekop
+	NoSuit   Suit = 0   // Joker
+)
+
+// Card adalah satu kartu. Nilai kosongnya bukan kartu yang sah.
+type Card struct {
+	Rank Rank
+	Suit Suit
+}
+
+var (
+	JokerBlack = Card{Rank: RankJokerBlack}
+	JokerRed   = Card{Rank: RankJokerRed}
+)
+
+const rankChars = "3456789TJQKA2"
+
+// IsJoker melaporkan apakah kartu ini Joker.
+func (c Card) IsJoker() bool { return c.Rank >= RankJokerBlack }
+
+// String memakai kode dua huruf: "3C", "TH", "2S", "JB" (Joker hitam),
+// dan "JR" (Joker merah).
+func (c Card) String() string {
+	switch {
+	case c == JokerBlack:
+		return "JB"
+	case c == JokerRed:
+		return "JR"
+	case c.Rank < Rank3 || c.Rank > Rank2:
+		return "??"
+	}
+	return string(rankChars[c.Rank-Rank3]) + string(rune(c.Suit))
+}
+
+// ParseCard membaca kode dua huruf yang dihasilkan String.
+func ParseCard(s string) (Card, error) {
+	switch s {
+	case "JB":
+		return JokerBlack, nil
+	case "JR":
+		return JokerRed, nil
+	}
+	if len(s) == 2 {
+		r := strings.IndexByte(rankChars, s[0])
+		if r >= 0 && strings.IndexByte("CDHS", s[1]) >= 0 {
+			return Card{Rank: Rank3 + Rank(r), Suit: Suit(s[1])}, nil
+		}
+	}
+	return Card{}, fmt.Errorf("kode kartu tidak dikenal: %q", s)
+}
+
+func (c Card) MarshalJSON() ([]byte, error) { return json.Marshal(c.String()) }
+
+func (c *Card) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	parsed, err := ParseCard(s)
+	if err != nil {
+		return err
+	}
+	*c = parsed
+	return nil
+}
+
+// NewDeck membuat dek 52 kartu ditambah Joker sebanyak yang diminta (0-2).
+// Kalau hanya satu Joker dipakai, yang masuk adalah Joker merah.
+func NewDeck(jokers int) []Card {
+	deck := make([]Card, 0, 54)
+	for r := Rank3; r <= Rank2; r++ {
+		for _, s := range []Suit{Clubs, Diamonds, Hearts, Spades} {
+			deck = append(deck, Card{Rank: r, Suit: s})
+		}
+	}
+	if jokers >= 1 {
+		deck = append(deck, JokerRed)
+	}
+	if jokers >= 2 {
+		deck = append(deck, JokerBlack)
+	}
+	return deck
+}
+
+// suitStrength memberi urutan jenis kartu menurut pengaturan, 0 paling lemah.
+func (c Config) suitStrength(s Suit) int {
+	return strings.IndexByte(c.SuitOrder, byte(s))
+}
+
+// SortCards mengurutkan kartu dari yang paling lemah.
+func (c Config) SortCards(cards []Card) {
+	sort.Slice(cards, func(i, j int) bool { return c.lowerCard(cards[i], cards[j]) })
+}
+
+func (c Config) lowerCard(a, b Card) bool {
+	if a.Rank != b.Rank {
+		return a.Rank < b.Rank
+	}
+	return c.suitStrength(a.Suit) < c.suitStrength(b.Suit)
+}
+
+// containsAll melaporkan apakah semua kartu di want ada di hand, tanpa ganda.
+func containsAll(hand, want []Card) bool {
+	seen := make(map[Card]bool, len(want))
+	for _, w := range want {
+		if seen[w] || !contains(hand, w) {
+			return false
+		}
+		seen[w] = true
+	}
+	return true
+}
+
+func contains(cards []Card, want Card) bool {
+	for _, c := range cards {
+		if c == want {
+			return true
+		}
+	}
+	return false
+}
+
+func without(hand, remove []Card) []Card {
+	out := make([]Card, 0, len(hand))
+	for _, c := range hand {
+		if !contains(remove, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Label adalah nama kartu untuk dibaca pemain, misalnya "3♣".
+func (c Card) Label() string {
+	switch c {
+	case JokerBlack:
+		return "Joker hitam"
+	case JokerRed:
+		return "Joker merah"
+	}
+	face := c.String()[:1]
+	if face == "T" {
+		face = "10"
+	}
+	return face + map[Suit]string{Clubs: "♣", Diamonds: "♦", Hearts: "♥", Spades: "♠"}[c.Suit]
+}

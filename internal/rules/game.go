@@ -1,0 +1,385 @@
+package rules
+
+import (
+	"fmt"
+	"sort"
+)
+
+// Error adalah langkah yang ditolak mesin. Code stabil untuk program,
+// Message untuk dibaca pemain.
+type Error struct {
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+var (
+	ErrOver        = &Error{"match_over", "Pertandingan sudah selesai."}
+	ErrNotTurn     = &Error{"not_your_turn", "Belum giliranmu."}
+	ErrNotInHand   = &Error{"card_not_in_hand", "Kartu itu tidak ada di tanganmu."}
+	ErrBadCombo    = &Error{"invalid_combo", "Kartu itu bukan kombinasi yang sah."}
+	ErrTooLow      = &Error{"does_not_beat", "Kartumu harus sejenis dan lebih tinggi dari kartu di meja."}
+	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
+	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
+	ErrNoFour      = &Error{"no_four", "Kamu tidak punya empat kartu bernilai sama."}
+	ErrFourNotNow  = &Error{"four_not_now", "Empat kartu sama belum boleh ditunjukkan sekarang."}
+	errOpeningCode = "opening_card_required"
+)
+
+// WinReason menjelaskan bagaimana pertandingan dimenangkan.
+type WinReason string
+
+const (
+	WinEmptyHand WinReason = "empty_hand"
+	WinFourKind  WinReason = "four_kind"
+)
+
+// Trick adalah kartu yang sedang harus dikalahkan.
+type Trick struct {
+	Combo Combo `json:"combo"`
+	By    int   `json:"by"`
+}
+
+// ActionKind adalah jenis kejadian dalam riwayat.
+type ActionKind string
+
+const (
+	ActPlay    ActionKind = "play"
+	ActPass    ActionKind = "pass"
+	ActDeclare ActionKind = "declare"
+	ActClear   ActionKind = "clear" // meja dibersihkan, Seat membuka putaran baru
+)
+
+// Action adalah satu kejadian publik. Isinya hanya kartu yang memang sudah
+// diperlihatkan di meja, jadi aman dikirim ke semua pemain.
+type Action struct {
+	Kind  ActionKind `json:"kind"`
+	Seat  int        `json:"seat"`
+	Combo *Combo     `json:"combo,omitempty"`
+}
+
+// Game adalah satu pertandingan. Tidak aman dipakai bersamaan dari beberapa
+// goroutine; pemanggil (room) yang menguncinya.
+type Game struct {
+	cfg     Config
+	hands   [][]Card
+	turn    int
+	trick   *Trick
+	passed  []bool
+	out     []int // kursi yang sudah habis kartunya, berurutan
+	opening *Card // kartu yang wajib ikut di langkah pertama
+	seq     int
+	over    bool
+	reason  WinReason
+	ranks   []int
+	history []Action
+}
+
+// NewGame membagikan deck (sudah diacak pemanggil) ke players pemain.
+// firstDealt adalah kursi yang menerima kartu pertama. prevRanks adalah
+// peringkat pertandingan sebelumnya, atau nil untuk pertandingan pertama.
+func NewGame(cfg Config, players int, deck []Card, firstDealt int, prevRanks []int) (*Game, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
+	if players < cfg.MinPlayers || players > cfg.MaxPlayers {
+		return nil, fmt.Errorf("jumlah pemain %d di luar batas %d-%d", players, cfg.MinPlayers, cfg.MaxPlayers)
+	}
+	hands := make([][]Card, players)
+	for i, card := range deck {
+		seat := (firstDealt + i) % players
+		if cfg.MaxHand > 0 && len(hands[seat]) >= cfg.MaxHand {
+			break
+		}
+		hands[seat] = append(hands[seat], card)
+	}
+	return newGameFromHands(cfg, hands, prevRanks)
+}
+
+func newGameFromHands(cfg Config, hands [][]Card, prevRanks []int) (*Game, error) {
+	g := &Game{cfg: cfg, hands: hands, passed: make([]bool, len(hands))}
+	for seat := range hands {
+		if len(hands[seat]) == 0 {
+			return nil, fmt.Errorf("kursi %d tidak mendapat kartu", seat)
+		}
+		cfg.SortCards(hands[seat])
+	}
+	g.chooseStarter(prevRanks)
+
+	if cfg.FourKind == FourInstant {
+		best, bestRank := -1, Rank(0)
+		for seat, hand := range hands {
+			if fr := fourRanks(hand); len(fr) > 0 && fr[len(fr)-1] > bestRank {
+				best, bestRank = seat, fr[len(fr)-1]
+			}
+		}
+		if best >= 0 {
+			g.winByFour(best, bestRank)
+		}
+	}
+	return g, nil
+}
+
+func (g *Game) chooseStarter(prevRanks []int) {
+	if len(prevRanks) == len(g.hands) && g.cfg.NextStarter != StartOpeningCard {
+		pick := 0
+		for seat, rank := range prevRanks {
+			if g.cfg.NextStarter == StartWinner && rank < prevRanks[pick] ||
+				g.cfg.NextStarter == StartLoser && rank > prevRanks[pick] {
+				pick = seat
+			}
+		}
+		g.turn = pick
+		return
+	}
+	// Kalau kartu pembuka tidak ikut dibagikan, pemegang kartu terendah mulai.
+	card, seat := g.hands[0][0], 0
+	for s, hand := range g.hands {
+		if contains(hand, g.cfg.OpeningCard) {
+			card, seat = g.cfg.OpeningCard, s
+			break
+		}
+		if g.cfg.lowerCard(hand[0], card) {
+			card, seat = hand[0], s
+		}
+	}
+	g.turn = seat
+	if g.cfg.OpeningMustPlay {
+		g.opening = &card
+	}
+}
+
+// Check memvalidasi langkah tanpa mengubah keadaan.
+func (g *Game) Check(seat int, cards []Card) (Combo, error) {
+	if err := g.checkTurn(seat); err != nil {
+		return Combo{}, err
+	}
+	if !containsAll(g.hands[seat], cards) {
+		return Combo{}, ErrNotInHand
+	}
+	combo, ok := g.cfg.Identify(cards)
+	if !ok {
+		return Combo{}, ErrBadCombo
+	}
+	if err := g.checkCombo(combo); err != nil {
+		return Combo{}, err
+	}
+	return combo, nil
+}
+
+func (g *Game) checkCombo(combo Combo) error {
+	if g.opening != nil && !contains(combo.Cards, *g.opening) {
+		return &Error{errOpeningCode, "Langkah pertama harus memakai " + g.opening.Label() + "."}
+	}
+	if g.trick != nil && !g.cfg.Beats(combo, g.trick.Combo) {
+		return ErrTooLow
+	}
+	return nil
+}
+
+func (g *Game) checkTurn(seat int) error {
+	if g.over {
+		return ErrOver
+	}
+	if seat != g.turn {
+		return ErrNotTurn
+	}
+	return nil
+}
+
+// Play mengeluarkan kartu untuk kursi yang sedang mendapat giliran.
+func (g *Game) Play(seat int, cards []Card) error {
+	combo, err := g.Check(seat, cards)
+	if err != nil {
+		return err
+	}
+	g.hands[seat] = without(g.hands[seat], combo.Cards)
+	g.trick = &Trick{Combo: combo, By: seat}
+	g.opening = nil
+	g.record(Action{Kind: ActPlay, Seat: seat, Combo: &combo})
+	if !g.cfg.PassLocks {
+		clear(g.passed)
+	}
+	if len(g.hands[seat]) == 0 {
+		g.out = append(g.out, seat)
+		if g.cfg.EndMode == EndFirstOut || len(g.out) == len(g.hands)-1 {
+			g.finish(WinEmptyHand)
+			return nil
+		}
+	}
+	g.advance()
+	return nil
+}
+
+// Pass melewatkan giliran.
+func (g *Game) Pass(seat int) error {
+	if err := g.CheckPass(seat); err != nil {
+		return err
+	}
+	g.passed[seat] = true
+	g.record(Action{Kind: ActPass, Seat: seat})
+	g.advance()
+	return nil
+}
+
+// CheckPass memvalidasi pass tanpa mengubah keadaan.
+func (g *Game) CheckPass(seat int) error {
+	if err := g.checkTurn(seat); err != nil {
+		return err
+	}
+	if g.trick == nil {
+		return ErrLeadPass
+	}
+	if g.cfg.PassRule == PassStuck && len(g.LegalMoves(seat)) > 0 {
+		return ErrMustPlay
+	}
+	return nil
+}
+
+// Declare menunjukkan empat kartu bernilai sama untuk langsung menang.
+func (g *Game) Declare(seat int) error {
+	if err := g.CheckDeclare(seat); err != nil {
+		return err
+	}
+	fr := fourRanks(g.hands[seat])
+	g.winByFour(seat, fr[len(fr)-1])
+	return nil
+}
+
+// CheckDeclare memvalidasi Declare tanpa mengubah keadaan.
+func (g *Game) CheckDeclare(seat int) error {
+	if err := g.checkTurn(seat); err != nil {
+		return err
+	}
+	if g.cfg.FourKind != FourDeclare || len(fourRanks(g.hands[seat])) == 0 {
+		return ErrNoFour
+	}
+	if g.cfg.FourWhen == FourOnLead && g.trick != nil ||
+		g.cfg.FourWhen == FourVsSingle && (g.trick == nil || g.trick.Combo.Kind != Single) {
+		return ErrFourNotNow
+	}
+	return nil
+}
+
+func (g *Game) winByFour(seat int, rank Rank) {
+	four := Combo{Kind: Four}
+	for _, card := range g.hands[seat] {
+		if card.Rank == rank {
+			four.Cards = append(four.Cards, card)
+		}
+	}
+	g.hands[seat] = without(g.hands[seat], four.Cards)
+	g.trick = &Trick{Combo: four, By: seat}
+	g.record(Action{Kind: ActDeclare, Seat: seat, Combo: &four})
+	// Yang sudah habis kartunya lebih dulu tetap di depan.
+	g.out = append(g.out, seat)
+	g.finish(WinFourKind)
+}
+
+// advance memindahkan giliran, dan membersihkan meja kalau tidak ada lagi yang
+// bisa melawan pemain terakhir.
+func (g *Game) advance() {
+	n := len(g.hands)
+	for i := 1; i < n; i++ {
+		seat := (g.turn + i) % n
+		if g.active(seat) && !g.passed[seat] && seat != g.trick.By {
+			g.turn = seat
+			return
+		}
+	}
+	lead := g.trick.By
+	for !g.active(lead) { // pemenang putaran sudah habis kartunya
+		lead = (lead + 1) % n
+	}
+	g.trick = nil
+	clear(g.passed)
+	g.turn = lead
+	g.record(Action{Kind: ActClear, Seat: lead})
+}
+
+func (g *Game) active(seat int) bool { return len(g.hands[seat]) > 0 }
+
+func (g *Game) record(a Action) {
+	g.seq++
+	g.history = append(g.history, a)
+}
+
+// finish mengunci hasil. Pemain yang masih memegang kartu diurutkan menurut
+// sisa kartu; jumlah yang sama berbagi peringkat.
+func (g *Game) finish(reason WinReason) {
+	g.over = true
+	g.reason = reason
+	g.opening = nil
+	g.ranks = make([]int, len(g.hands))
+	for i, seat := range g.out {
+		g.ranks[seat] = i + 1
+	}
+	var rest []int
+	for seat, rank := range g.ranks {
+		if rank == 0 {
+			rest = append(rest, seat)
+		}
+	}
+	sort.SliceStable(rest, func(i, j int) bool { return len(g.hands[rest[i]]) < len(g.hands[rest[j]]) })
+	for i, seat := range rest {
+		g.ranks[seat] = len(g.out) + i + 1
+		if i > 0 && len(g.hands[seat]) == len(g.hands[rest[i-1]]) {
+			g.ranks[seat] = g.ranks[rest[i-1]]
+		}
+	}
+}
+
+// LegalMoves mendaftar langkah sah untuk seat (lihat catatan di combosIn).
+func (g *Game) LegalMoves(seat int) []Combo {
+	if g.checkTurn(seat) != nil {
+		return nil
+	}
+	var out []Combo
+	for _, combo := range g.cfg.combosIn(g.hands[seat]) {
+		if g.checkCombo(combo) == nil {
+			out = append(out, combo)
+		}
+	}
+	return out
+}
+
+// Hand mengembalikan salinan kartu milik satu kursi. Hanya untuk pemiliknya.
+func (g *Game) Hand(seat int) []Card { return append([]Card{}, g.hands[seat]...) }
+
+// Counts mengembalikan sisa kartu tiap kursi.
+func (g *Game) Counts() []int {
+	out := make([]int, len(g.hands))
+	for i, h := range g.hands {
+		out[i] = len(h)
+	}
+	return out
+}
+
+func (g *Game) Config() Config    { return g.cfg }
+func (g *Game) Players() int      { return len(g.hands) }
+func (g *Game) Turn() int         { return g.turn }
+func (g *Game) Seq() int          { return g.seq }
+func (g *Game) Over() bool        { return g.over }
+func (g *Game) Reason() WinReason { return g.reason }
+func (g *Game) Trick() *Trick     { return g.trick }
+func (g *Game) Passed() []bool    { return append([]bool{}, g.passed...) }
+
+// Opening adalah kartu yang wajib ikut di langkah pertama, atau nil.
+func (g *Game) Opening() *Card { return g.opening }
+
+// Ranks adalah peringkat tiap kursi (1 = menang), atau nil sebelum selesai.
+func (g *Game) Ranks() []int { return append([]int(nil), g.ranks...) }
+
+// History adalah riwayat publik. Pemanggil tidak boleh mengubahnya.
+func (g *Game) History() []Action { return g.history }
+
+// Winner adalah kursi peringkat pertama, atau -1 sebelum selesai.
+func (g *Game) Winner() int {
+	for seat, rank := range g.ranks {
+		if rank == 1 {
+			return seat
+		}
+	}
+	return -1
+}

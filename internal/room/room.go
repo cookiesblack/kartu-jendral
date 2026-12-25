@@ -239,7 +239,7 @@ func (r *Room) startMatch() error {
 	if len(r.seats) > r.rules.MaxPlayers {
 		return &Error{"too_many_players", fmt.Sprintf("Aturan ini hanya untuk %d pemain.", r.rules.MaxPlayers)}
 	}
-	deck := rules.NewDeck(r.rules.Jokers)
+	deck := r.rules.Deck()
 	r.opts.Shuffle(deck)
 
 	// Peringkat lama hanya berlaku kalau pemainnya masih sama.

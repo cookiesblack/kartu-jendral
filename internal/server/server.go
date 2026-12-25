@@ -2,14 +2,18 @@
 package server
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -46,6 +50,7 @@ type Server struct {
 	MessageRate float64
 
 	signups limiter
+	zipped  map[string][]byte // berkas teks di Static yang sudah dimampatkan
 }
 
 // Handler merangkai semua rute.
@@ -54,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	if s.MessageRate == 0 {
 		s.MessageRate = 15
 	}
+	s.zipped = zipFiles(s.Static)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Presets) })
@@ -212,6 +218,15 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(name, "assets/") { // namanya memuat hash isi
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
+			if body, ok := s.zipped[name]; ok {
+				w.Header().Set("Vary", "Accept-Encoding")
+				if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+					w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(name)))
+					w.Header().Set("Content-Encoding", "gzip")
+					w.Write(body)
+					return
+				}
+			}
 			http.ServeFileFS(w, r, s.Static, name)
 			return
 		}
@@ -228,6 +243,30 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Write(index)
+}
+
+// zipFiles memampatkan berkas teks sekali saat server mulai. Gambar kartu
+// J, Q, K berupa teks SVG, jadi ukurannya tinggal sepertiga.
+func zipFiles(files fs.FS) map[string][]byte {
+	out := map[string][]byte{}
+	fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !slices.Contains([]string{".js", ".css", ".svg"}, path.Ext(name)) {
+			return nil
+		}
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			return nil
+		}
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		zw.Write(body)
+		zw.Close()
+		if buf.Len() < len(body) {
+			out[name] = buf.Bytes()
+		}
+		return nil
+	})
+	return out
 }
 
 func (s *Server) clientIP(r *http.Request) string {

@@ -88,6 +88,7 @@ make build
 
 Berlaku untuk keduanya:
 
+- Jumlah pack kartu, 1 sampai 4, dipilih saat membuat room dan bisa diubah di lobi.
 - Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
 
@@ -98,6 +99,10 @@ Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isiny
 Teksnya ada di `internal/terms/ketentuan.md` dan ditampilkan apa adanya sebelum game bisa dipakai. Versinya dihitung dari isinya, jadi mengubah berkas itu, membangun ulang, dan menjalankan server otomatis meminta persetujuan ulang dari semua pemain.
 
 Persetujuan dicatat di tabel `players` (`terms_version`, `terms_accepted_at`). Server menolak pemain baru dan sambungan permainan yang belum menyetujui versi terbaru, jadi layarnya tidak bisa dilewati dari browser.
+
+## Gambar kartu
+
+Kartu J, Q, K dan bentuk jenis kartu memakai set karya Adrian Kennard yang berlisensi CC0, jadi bebas dipakai komersial. Joker digambar khusus untuk game ini. Sumber dan lisensinya dicatat di [web/src/kartu/SUMBER.md](web/src/kartu/SUMBER.md). Semua gambar ikut di dalam binary.
 
 ## Pengembangan
 

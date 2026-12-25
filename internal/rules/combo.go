@@ -56,7 +56,7 @@ func (c Config) Identify(cards []Card) (Combo, bool) {
 			combo.Kind = Pair
 		case len(sorted) == 3 && c.AllowTriples:
 			combo.Kind = Triple
-		case len(sorted) == 4 && c.FourKind == FourBomb:
+		case c.FourKind == FourBomb && c.isFour(sorted):
 			combo.Kind = Four
 		default:
 			return Combo{}, false
@@ -99,6 +99,19 @@ func sameRank(cards []Card) bool {
 		}
 	}
 	return true
+}
+
+// isFour melaporkan apakah cards tepat empat kartu sama menurut pengaturan.
+func (c Config) isFour(cards []Card) bool {
+	return len(cards) == 4 && sameRank(cards) && !cards[0].IsJoker() && (!c.FourSuits || suitCount(cards) == 4)
+}
+
+func suitCount(cards []Card) int {
+	suits := map[Suit]bool{}
+	for _, card := range cards {
+		suits[card.Suit] = true
+	}
+	return len(suits)
 }
 
 // Beats melaporkan apakah a sah dimainkan untuk melawan b.
@@ -167,7 +180,7 @@ func (c Config) combosIn(hand []Card, must *Card) []Combo {
 		add([]Card{card})
 	}
 	for r := Rank3; r <= Rank2; r++ {
-		for size := 2; size <= len(byRank[r]); size++ {
+		for size := 2; size <= min(4, len(byRank[r])); size++ {
 			for _, set := range subsets(byRank[r], size) {
 				add(set)
 			}
@@ -229,13 +242,17 @@ func (c Config) combosIn(hand []Card, must *Card) []Combo {
 	return out
 }
 
-// subsets mendaftar semua himpunan bagian cards berukuran size.
+// subsets mendaftar himpunan bagian cards berukuran size. cards harus sudah
+// urut; pilihan yang hanya berbeda kembarannya disebut sekali.
 func subsets(cards []Card, size int) [][]Card {
 	if size == 0 {
 		return [][]Card{nil}
 	}
 	var out [][]Card
 	for i := 0; i+size <= len(cards); i++ {
+		if i > 0 && cards[i] == cards[i-1] {
+			continue
+		}
 		for _, rest := range subsets(cards[i+1:], size-1) {
 			out = append(out, append([]Card{cards[i]}, rest...))
 		}
@@ -243,17 +260,33 @@ func subsets(cards []Card, size int) [][]Card {
 	return out
 }
 
-// fourRanks mendaftar nilai yang keempat kartunya ada di hand, dari terlemah.
-func fourRanks(hand []Card) []Rank {
-	count := map[Rank]int{}
+// fourRanks mendaftar nilai yang empat kartu samanya ada di hand, dari terlemah.
+func (c Config) fourRanks(hand []Card) []Rank {
+	byRank := map[Rank][]Card{}
 	for _, card := range hand {
-		count[card.Rank]++
+		byRank[card.Rank] = append(byRank[card.Rank], card)
 	}
 	var out []Rank
 	for r := Rank3; r <= Rank2; r++ {
-		if count[r] == 4 {
+		if len(byRank[r]) >= 4 && (!c.FourSuits || suitCount(byRank[r]) == 4) {
 			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// pickFour mengambil empat kartu bernilai rank dari hand, sebisanya berbeda
+// jenis supaya terlihat lengkap.
+func pickFour(hand []Card, rank Rank) []Card {
+	var four, twins []Card
+	for _, card := range hand {
+		switch {
+		case card.Rank != rank:
+		case slices.ContainsFunc(four, func(o Card) bool { return o.Suit == card.Suit }):
+			twins = append(twins, card)
+		default:
+			four = append(four, card)
+		}
+	}
+	return append(four, twins...)[:4]
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { ask, loadPresets, notify } from "./net";
-import { HowToPlay, RulesForm } from "./Rules";
+import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import type { Preset, Room, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
@@ -17,8 +17,9 @@ export function Lobby({ room }: { room: Room }) {
     loadPresets().then(setPresets, () => {});
   }, []);
 
-  // Batas pemain dipilih sendiri per room, jadi tidak dihitung sebagai beda aturan.
-  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0 });
+  // Batas pemain dan jumlah pack dipilih sendiri per room, jadi tidak dihitung
+  // sebagai beda aturan.
+  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1 });
   const preset = presets.find((p) => essence(p.config) === essence(rules));
 
   async function share() {
@@ -99,6 +100,8 @@ export function Lobby({ room }: { room: Room }) {
             <b>Aturan sendiri</b>
           )}
         </p>
+        <p>Memakai {rules.packs} pack kartu.</p>
+        {host && <JendralWarning rules={rules} />}
         <button onClick={() => setOpen(host ? "rules" : "help")}>{host ? "Ubah aturan" : "Lihat aturan"}</button>
       </section>
 
@@ -125,7 +128,7 @@ export function Lobby({ room }: { room: Room }) {
         >
           <div className="choices wide" role="radiogroup" aria-label="Paket aturan">
             {presets.map((p) => (
-              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players } })}>
+              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players, packs: rules.packs } })}>
                 {p.name}
               </button>
             ))}

@@ -98,7 +98,7 @@ func (c *Card) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// NewDeck membuat dek 52 kartu ditambah Joker sebanyak yang diminta (0-2).
+// NewDeck membuat satu pack berisi 52 kartu ditambah Joker sebanyak yang diminta (0-2).
 // Kalau hanya satu Joker dipakai, yang masuk adalah Joker merah.
 func NewDeck(jokers int) []Card {
 	deck := make([]Card, 0, 54)
@@ -112,6 +112,20 @@ func NewDeck(jokers int) []Card {
 	}
 	if jokers >= 2 {
 		deck = append(deck, JokerBlack)
+	}
+	return deck
+}
+
+// Deck menyusun semua kartu yang dipakai pengaturan ini, belum diacak. Dengan
+// lebih dari satu pack, kartu yang sama persis muncul lebih dari sekali.
+func (c Config) Deck() []Card {
+	var deck []Card
+	for i := range c.Packs {
+		jokers := c.Jokers
+		if i > 0 && !c.JokersEach {
+			jokers = 0
+		}
+		deck = append(deck, NewDeck(jokers)...)
 	}
 	return deck
 }
@@ -133,16 +147,10 @@ func (c Config) lowerCard(a, b Card) bool {
 	return c.suitStrength(a.Suit) < c.suitStrength(b.Suit)
 }
 
-// containsAll melaporkan apakah semua kartu di want ada di hand, tanpa ganda.
+// containsAll melaporkan apakah semua kartu di want ada di hand. Kartu kembar
+// dihitung, jadi meminta dua butuh dua di tangan.
 func containsAll(hand, want []Card) bool {
-	seen := make(map[Card]bool, len(want))
-	for _, w := range want {
-		if seen[w] || !contains(hand, w) {
-			return false
-		}
-		seen[w] = true
-	}
-	return true
+	return len(Without(hand, want)) == len(hand)-len(want)
 }
 
 func contains(cards []Card, want Card) bool {
@@ -154,12 +162,20 @@ func contains(cards []Card, want Card) bool {
 	return false
 }
 
-func without(hand, remove []Card) []Card {
+// Without mengembalikan hand tanpa kartu di remove. Satu kartu di remove hanya
+// membuang satu kartu, sehingga kembarannya tetap di tangan.
+func Without(hand, remove []Card) []Card {
+	drop := make(map[Card]int, len(remove))
+	for _, c := range remove {
+		drop[c]++
+	}
 	out := make([]Card, 0, len(hand))
 	for _, c := range hand {
-		if !contains(remove, c) {
-			out = append(out, c)
+		if drop[c] > 0 {
+			drop[c]--
+			continue
 		}
+		out = append(out, c)
 	}
 	return out
 }

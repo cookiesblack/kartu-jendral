@@ -13,7 +13,7 @@ func newGame(t *testing.T, r *rand.Rand, players int, mut func(*rules.Config)) *
 	if mut != nil {
 		mut(&cfg)
 	}
-	deck := rules.NewDeck(cfg.Jokers)
+	deck := cfg.Deck()
 	r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
 	g, err := rules.NewGame(cfg, players, deck, 0, nil)
 	if err != nil {
@@ -36,6 +36,7 @@ func TestBotsAlwaysPlayLegalMoves(t *testing.T) {
 	for seed := range uint64(400) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		g := newGame(t, r, 2+int(seed%3), func(c *rules.Config) {
+			c.Packs = 1 + int(seed%5%4)
 			c.PassRule = []string{rules.PassFree, rules.PassStuck}[seed%2]
 			c.EndMode = []string{rules.EndFirstOut, rules.EndRankAll}[seed/2%2]
 			c.FourKind = []string{rules.FourDeclare, rules.FourBomb, rules.FourOff}[seed%3]

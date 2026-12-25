@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Card } from "./Card";
 import { Dialog } from "./ui";
 import type { RulesConfig } from "./types";
@@ -24,10 +25,11 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
     },
   ].filter((c) => c.show);
 
+  const kind = rules.packs > 1 && rules.four_suits ? "Empat kartu bernilai sama dan berbeda jenis" : "Empat kartu bernilai sama";
   const four = {
-    declare: "Empat kartu bernilai sama adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang lain kalah.",
-    instant: "Empat kartu bernilai sama adalah KARTU JENDRAL. Siapa yang mendapatkannya langsung menang begitu kartu selesai dibagikan, dan semua yang lain kalah.",
-    bomb: "Empat kartu bernilai sama mengalahkan apa pun di meja, termasuk Joker.",
+    declare: `${kind} adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang lain kalah.`,
+    instant: `${kind} adalah KARTU JENDRAL. Siapa yang mendapatkannya langsung menang begitu kartu selesai dibagikan, dan semua yang lain kalah.`,
+    bomb: `${kind} mengalahkan apa pun di meja, termasuk Joker.`,
     off: "Empat kartu bernilai sama tidak punya arti khusus.",
   }[rules.four_kind];
   const when = {
@@ -56,6 +58,13 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
             : "Jenis kartu tidak menentukan, jadi nilai yang sama tidak bisa saling mengalahkan."}
         </p>
 
+        {rules.packs > 1 && (
+          <p>
+            Room ini memakai {rules.packs} pack, jadi ada kartu kembar. Kartu yang sama persis tidak bisa saling mengalahkan,
+            tapi boleh digabung menjadi tiga sama{rules.four_kind !== "off" && !rules.four_suits && " atau empat sama"}.
+          </p>
+        )}
+
         <h3>Yang boleh dikeluarkan</h3>
         {!rules.allow_pairs && rules.allow_full && <p>Pasangan saja tidak boleh, harus menyertai tiga kartu sama.</p>}
         <ul className="combos">
@@ -79,6 +88,10 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
           <li>
             Pemegang 3 keriting mulai{rules.opening_must_play && ", dan kartu itu harus ikut di langkah pertama"}. Kalau 3
             keriting tidak terbagi, pemegang kartu terendah yang mulai.
+            {rules.packs > 1 &&
+              (rules.opening_tie === "most"
+                ? " Kalau dipegang beberapa orang, yang punya paling banyak mulai."
+                : " Kalau dipegang beberapa orang, yang menerimanya lebih dulu mulai.")}
           </li>
           <li>
             Lawan kartu di meja dengan bentuk yang sama
@@ -125,10 +138,65 @@ const yesNo = (yes: string, no: string) => [
   { value: false, text: no },
 ];
 
+export const PACKS = [1, 2, 3, 4];
+const MAX_HAND = 27; // batas server, lihat HardMaxHand
+
+/** Peluang ada pemain yang langsung menerima KARTU JENDRAL, dari pembagian acak. */
+function jendralChance(r: RulesConfig): number {
+  // Kartu ditulis sebagai angka: sisa bagi 4 adalah jenisnya, 13 ke atas Joker.
+  const deck: number[] = [];
+  for (let p = 0; p < r.packs; p++) {
+    for (let c = 0; c < 52; c++) deck.push(c);
+    if (!p || r.jokers_each) for (let j = 0; j < r.jokers; j++) deck.push(52 + j);
+  }
+  const players = r.max_players;
+  const dealt = Math.min(deck.length, players * (r.max_hand || MAX_HAND));
+  const rounds = 1000;
+  let seed = 7;
+  const random = (n: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 2 ** 32) * n);
+  };
+  let hits = 0;
+  for (let i = 0; i < rounds; i++) {
+    const count = new Uint8Array(players * 14);
+    const suits = new Uint8Array(players * 14);
+    for (let k = 0; k < dealt; k++) {
+      const x = k + random(deck.length - k);
+      const c = deck[x];
+      deck[x] = deck[k];
+      deck[k] = c;
+      const at = (k % players) * 14 + (c >> 2);
+      count[at]++;
+      suits[at] |= 1 << (c & 3);
+    }
+    if (count.some((n, at) => at % 14 < 13 && n >= 4 && (!r.four_suits || suits[at] === 15))) hits++;
+  }
+  return hits / rounds;
+}
+
+/** Muncul hanya kalau gabungan aturannya membuat permainan hampir selalu langsung selesai. */
+export function JendralWarning({ rules }: { rules: RulesConfig }) {
+  const { packs, jokers, jokers_each, max_players, max_hand, four_suits, four_kind, four_when } = rules;
+  const chance = useMemo(
+    () => (four_kind === "instant" || (four_kind === "declare" && four_when === "anytime") ? jendralChance(rules) : 0),
+    [packs, jokers, jokers_each, max_players, max_hand, four_suits, four_kind, four_when],
+  );
+  if (chance < 0.7) return null;
+  return (
+    <p className="warning" role="status">
+      Dengan {max_players} pemain, {chance > 0.95 ? "hampir semua" : `sekitar ${Math.round(chance * 20) * 5}%`} permainan
+      langsung selesai karena ada yang menerima KARTU JENDRAL. Supaya lebih lama, kurangi kartu per pemain
+      {packs > 1 && !four_suits && " atau wajibkan empat jenis berbeda"} di aturan room.
+    </p>
+  );
+}
+
 const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Meja",
     fields: [
+      { key: "packs", label: "Jumlah pack kartu", options: PACKS.map((n) => ({ value: n, text: `${n}` })) },
       { key: "max_players", label: "Pemain paling banyak", options: [2, 3, 4, 5, 6].map((n) => ({ value: n, text: `${n}` })) },
       {
         key: "max_hand",
@@ -155,7 +223,13 @@ const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Kekuatan kartu",
     fields: [
-      { key: "jokers", label: "Jumlah Joker", options: [0, 1, 2].map((n) => ({ value: n, text: `${n}` })) },
+      { key: "jokers", label: "Joker di tiap pack", options: [0, 1, 2].map((n) => ({ value: n, text: `${n}` })) },
+      {
+        key: "jokers_each",
+        label: "Joker dari pack tambahan",
+        show: (r) => r.packs > 1 && r.jokers > 0,
+        options: yesNo("Ikut dipakai", "Satu pack saja"),
+      },
       {
         key: "joker_order",
         label: "Joker merah dan hitam",
@@ -228,11 +302,29 @@ const groups: { title: string; fields: Field[] }[] = [
         ],
       },
       {
+        key: "four_suits",
+        label: "Kartu kembar untuk empat sama",
+        show: (r) => r.packs > 1 && r.four_kind !== "off",
+        options: [
+          { value: false, text: "Boleh" },
+          { value: true, text: "Harus ♣ ♦ ♥ ♠" },
+        ],
+      },
+      {
         key: "end_mode",
         label: "Permainan selesai",
         options: [
           { value: "first_out", text: "Saat ada pemenang" },
           { value: "rank_all", text: "Saat semua dapat peringkat" },
+        ],
+      },
+      {
+        key: "opening_tie",
+        label: "Kalau 3 keriting dipegang beberapa orang",
+        show: (r) => r.packs > 1,
+        options: [
+          { value: "first_dealt", text: "Yang menerima lebih dulu" },
+          { value: "most", text: "Yang punya paling banyak" },
         ],
       },
       {
@@ -251,6 +343,7 @@ const groups: { title: string; fields: Field[] }[] = [
 export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (r: RulesConfig) => void }) {
   return (
     <div className="rules-form">
+      <JendralWarning rules={value} />
       {groups.map((g) => (
         <fieldset key={g.title}>
           <legend>{g.title}</legend>

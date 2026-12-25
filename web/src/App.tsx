@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { preloadCards } from "./Card";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
 import { ask, connect, useNet } from "./net";
@@ -31,6 +32,11 @@ export function App() {
   useEffect(() => {
     if (location.pathname !== path) history.replaceState(null, "", path);
   }, [path]);
+
+  const named = !!profile;
+  useEffect(() => {
+    if (named) preloadCards();
+  }, [named]);
 
   let screen;
   if (net.mustAccept || (!profile && !net.terms)) {

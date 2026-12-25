@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,20 @@ func config(mut ...func(*Config)) Config {
 		m(&c)
 	}
 	return c
+}
+
+// newGameFromHands menganggap kartu dibagikan per kursi, mulai dari kursi 0.
+func newGameFromHands(cfg Config, hands [][]Card, prevRanks []int) (*Game, error) {
+	return start(cfg, hands, prevRanks, func(want Card) (seats []int) {
+		for seat, hand := range hands {
+			for _, card := range hand {
+				if card == want {
+					seats = append(seats, seat)
+				}
+			}
+		}
+		return seats
+	})
 }
 
 func game(t testing.TB, cfg Config, hands ...string) *Game {
@@ -91,6 +106,116 @@ func TestDeckJokers(t *testing.T) {
 	}
 }
 
+func TestDeckPacks(t *testing.T) {
+	for _, tc := range []struct {
+		packs, jokers int
+		each          bool
+		size          int
+	}{{1, 2, true, 54}, {1, 2, false, 54}, {2, 2, true, 108}, {2, 2, false, 106}, {3, 1, true, 159}, {4, 0, true, 208}} {
+		deck := config(func(c *Config) { c.Packs, c.Jokers, c.JokersEach = tc.packs, tc.jokers, tc.each }).Deck()
+		if len(deck) != tc.size {
+			t.Errorf("%+v: %d kartu", tc, len(deck))
+		}
+		count := map[Card]int{}
+		for _, c := range deck {
+			count[c]++
+		}
+		if n := count[Card{Rank3, Clubs}]; n != tc.packs {
+			t.Errorf("%+v: %d lembar 3 keriting", tc, n)
+		}
+	}
+	if d := DefaultConfig(); !slices.Equal(d.Deck(), NewDeck(2)) {
+		t.Error("bawaan harus tetap satu pack dengan dua Joker")
+	}
+}
+
+func TestManyPacksKeepHandsPlayable(t *testing.T) {
+	cfg := config(func(c *Config) { c.Packs, c.MaxHand = 2, 0 })
+	g, err := NewGame(cfg, 2, cfg.Deck(), 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := g.Counts(); c[0] != HardMaxHand || c[1] != HardMaxHand {
+		t.Errorf("kartu terbagi %v, mau %d", c, HardMaxHand)
+	}
+}
+
+func TestTwinCards(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.Packs, c.SuitsMatter = 2, true }), "3C 8S 8S KH", "4C 8S 8S 8D JR", "5C JR 9C")
+	wantErr(t, g.Play(0, cards(t, "3C 3C")), "card_not_in_hand")
+	play(t, g, 0, "3C")
+	play(t, g, 1, "4C")
+	play(t, g, 2, "5C")
+	play(t, g, 0, "8S")
+	if got := g.Hand(0); !slices.Equal(got, cards(t, "8S KH")) {
+		t.Fatalf("kembarannya harus tetap di tangan, sisa %v", got)
+	}
+	wantErr(t, g.Play(1, cards(t, "8S")), "does_not_beat") // kartu yang sama persis
+	play(t, g, 1, "JR")
+	wantErr(t, g.Play(2, cards(t, "JR")), "does_not_beat")
+	pass(t, g, 2)
+	pass(t, g, 0)
+	play(t, g, 1, "8S 8S 8D") // kembar tetap tiga sama
+	if g.Winner() != 1 {
+		t.Error("kursi 1 seharusnya menang")
+	}
+}
+
+func TestOpeningCardTwins(t *testing.T) {
+	hands := []string{"4C 5C 6C", "3C 7C 8C", "3C 3C 9C"}
+	for tie, want := range map[string]int{TieFirstDealt: 1, TieMost: 2} {
+		g := game(t, config(func(c *Config) { c.Packs, c.OpeningTie = 3, tie }), hands...)
+		if g.Turn() != want {
+			t.Errorf("%s: kursi %d mulai, mau %d", tie, g.Turn(), want)
+		}
+	}
+	// Lewat NewGame, urutan pembagian yang menentukan, bukan nomor kursi.
+	cfg := config(func(c *Config) { c.Packs, c.MaxHand = 2, 5 })
+	deck := cards(t, "4C 5C 3C 3C 6C 7C 8C 9C TC")
+	g, err := NewGame(cfg, 3, deck, 0, nil) // 3C pertama ke kursi 2, kedua ke kursi 0
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Turn() != 2 {
+		t.Errorf("kursi %d mulai, mau 2", g.Turn())
+	}
+}
+
+func TestMoreThanFourSame(t *testing.T) {
+	const hand = "3C 7C 7C 7D 7H 7S KS"
+	g := game(t, config(func(c *Config) { c.Packs = 2 }), hand, "4C 5C")
+	wantErr(t, g.Play(0, cards(t, "7C 7C 7D 7H 7S")), "invalid_combo")
+	if err := g.Declare(0); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Trick().Combo.Cards; !slices.Equal(got, cards(t, "7C 7D 7H 7S")) {
+		t.Errorf("yang keluar %v", got)
+	}
+	if got := g.Hand(0); !slices.Equal(got, cards(t, "3C 7C KS")) {
+		t.Errorf("sisa %v", got)
+	}
+	g = game(t, config(func(c *Config) { c.Packs = 2 }), hand, "4C 5C")
+	play(t, g, 0, "7C 7C 7D 7H") // kembar boleh ikut
+	if g.Reason() != WinFourKind {
+		t.Error("empat kartu sama dengan kembar tetap KARTU JENDRAL")
+	}
+}
+
+func TestFourSuits(t *testing.T) {
+	cfg := config(func(c *Config) { c.Packs, c.FourSuits = 2, true })
+	g := game(t, cfg, "3C 7C 7C 7D 7H", "4C 4D 4H 4S 4S")
+	wantErr(t, g.Declare(0), "no_four")
+	if err := g.Play(0, cards(t, "7C 7C 7D 7H")); err != ErrTwinFour {
+		t.Errorf("dapat %v", err)
+	}
+	play(t, g, 0, "3C")
+	wantErr(t, g.Play(1, cards(t, "4D 4H 4S 4S")), "invalid_combo")
+	play(t, g, 1, "4C 4D 4H 4S")
+	if g.Winner() != 1 {
+		t.Error("empat jenis berbeda harus menang")
+	}
+}
+
 func TestDefaultConfigValidAndJSON(t *testing.T) {
 	c := DefaultConfig()
 	if err := c.Validate(); err != nil {
@@ -107,6 +232,9 @@ func TestConfigValidateRejects(t *testing.T) {
 	bad := map[string]func(*Config){
 		"pemain":  func(c *Config) { c.MinPlayers = 1 },
 		"maks":    func(c *Config) { c.MaxPlayers = 7 },
+		"pack 0":  func(c *Config) { c.Packs = 0 },
+		"pack 5":  func(c *Config) { c.Packs = 5 },
+		"kembar":  func(c *Config) { c.OpeningTie = "acak" },
 		"joker":   func(c *Config) { c.Jokers = 3 },
 		"tangan":  func(c *Config) { c.MaxHand = 3 },
 		"pembuka": func(c *Config) { c.OpeningCard = JokerRed },
@@ -582,7 +710,11 @@ func randomConfig(r *rand.Rand) Config {
 	flip := func() bool { return r.IntN(2) == 0 }
 	return config(func(c *Config) {
 		c.MaxPlayers = 6
+		c.Packs = 1 + r.IntN(HardMaxPacks)
 		c.Jokers = r.IntN(3)
+		c.JokersEach = flip()
+		c.OpeningTie = pick(TieFirstDealt, TieMost)
+		c.FourSuits = flip()
 		c.JokerOrder = pick(JokerRedHigh, JokerEqual)
 		c.JokerBeats = pick(JokerBeatsSingle, JokerBeatsAny)
 		c.MaxHand = []int{0, 7, 13, 18}[r.IntN(4)]
@@ -608,7 +740,7 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 		r := rand.New(rand.NewPCG(seed, 7))
 		cfg := randomConfig(r)
 		n := 2 + r.IntN(5)
-		deck := NewDeck(cfg.Jokers)
+		deck := cfg.Deck()
 		r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
 		g, err := NewGame(cfg, n, deck, r.IntN(n), nil)
 		if err != nil {
@@ -665,7 +797,7 @@ func TestLegalMovesMatchBruteForce(t *testing.T) {
 		cfg.FourKind = []string{FourBomb, FourOff}[r.IntN(2)]
 		// Nilai dipersempit supaya pasangan dan seri sering muncul.
 		var deck []Card
-		for _, c := range NewDeck(2) {
+		for _, c := range cfg.Deck() {
 			if c.Rank <= 7 || c.Rank >= RankAce {
 				deck = append(deck, c)
 			}

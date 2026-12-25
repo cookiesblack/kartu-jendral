@@ -147,8 +147,9 @@ func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
 		MessageRate: e.rate,
 		Terms:       terms.Current(),
 		Static: fstest.MapFS{
-			"index.html":    {Data: []byte("<!doctype html><title>Jendral</title>")},
-			"assets/app.js": {Data: []byte("1")},
+			"index.html":     {Data: []byte("<!doctype html><title>Jendral</title>")},
+			"assets/app.js":  {Data: []byte("1")},
+			"assets/app.css": {Data: []byte(strings.Repeat(".a{}", 100))},
 		},
 	}
 	e.srv = s
@@ -337,6 +338,7 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 		{"aturan bawaan", nil},
 		{"semua peringkat, bom", func(c *rules.Config) { c.EndMode = rules.EndRankAll; c.FourKind = rules.FourBomb }},
 		{"empat sama saat dibagi", func(c *rules.Config) { c.FourKind = rules.FourInstant }},
+		{"dua pack", func(c *rules.Config) { c.Packs, c.FourSuits = 2, true }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -378,7 +380,7 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 					allowed := map[string]bool{}
 					deck, first := e.decks[no-1], (no-1)%n
 					for i, c := range deck {
-						if (first+i)%n == me {
+						if (first+i)%n == me && i < 18*n { // sisanya tidak dibagikan
 							allowed[c.String()] = true
 						}
 					}
@@ -787,6 +789,21 @@ func TestHTTP(t *testing.T) {
 		if status != tc.status || !strings.Contains(body, tc.contains) {
 			t.Errorf("%s %s: %d %s", tc.method, tc.path, status, body)
 		}
+	}
+
+	// Transport bawaan meminta gzip dan membukanya sendiri.
+	res, err := http.Get(e.url + "/assets/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if b, _ := io.ReadAll(res.Body); !res.Uncompressed || !strings.HasPrefix(string(b), ".a{}") || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/css") {
+		t.Errorf("berkas teks tidak dikirim mampat: %v %.20q", res.Header, b)
+	}
+	req, _ := http.NewRequest("GET", e.url+"/assets/app.css", nil)
+	req.Header.Set("Accept-Encoding", "identity")
+	if plain, err := http.DefaultClient.Do(req); err != nil || plain.Header.Get("Content-Encoding") != "" || plain.ContentLength != 400 {
+		t.Errorf("tanpa gzip: %v %v", plain, err)
 	}
 
 	codes := map[int]int{}

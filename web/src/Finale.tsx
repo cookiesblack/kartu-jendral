@@ -73,7 +73,7 @@ export function Finale({ room, match, onDone }: { room: Room; match: Match; onDo
         {jendral && (
           <span className="four">
             {cards.map((c, i) => (
-              <span key={c} style={{ "--i": i - 1.5 } as CSSProperties}>
+              <span key={i} style={{ "--i": i - 1.5 } as CSSProperties}>
                 <Card code={c} />
               </span>
             ))}

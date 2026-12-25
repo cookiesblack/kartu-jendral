@@ -1,26 +1,22 @@
 import type { CSSProperties } from "react";
 import type { CardCode, Kind } from "./types";
 
-const PIPS: Record<string, { path: string; name: string; red: boolean }> = {
-  C: {
-    name: "keriting",
-    red: false,
-    path: "M12 2.6a4.4 4.4 0 0 0-3.7 6.8 4.4 4.4 0 1 0 2.6 7.3c-.2 2-.9 3.5-2.4 4.7h7c-1.5-1.2-2.2-2.7-2.4-4.7a4.4 4.4 0 1 0 2.6-7.3A4.4 4.4 0 0 0 12 2.6z",
-  },
-  D: { name: "wajik", red: true, path: "M12 1.8c2 3.9 4.4 7.2 7.6 10.2-3.2 3-5.6 6.3-7.6 10.2-2-3.9-4.4-7.2-7.6-10.2C7.6 9 10 5.7 12 1.8z" },
-  H: {
-    name: "hati",
-    red: true,
-    path: "M12 21.4C7.5 17.8 3 13.9 3 8.9 3 5.7 5.3 3.3 8.1 3.3c1.7 0 3.1.9 3.9 2.3.8-1.4 2.2-2.3 3.9-2.3C18.7 3.3 21 5.7 21 8.9c0 5-4.5 8.9-9 12.5z",
-  },
-  S: {
-    name: "sekop",
-    red: false,
-    path: "M12 2.2c4 3.9 8.7 7 8.7 11.3a4.3 4.3 0 0 1-7.5 2.9c.2 2.1.9 3.7 2.4 5H8.4c1.5-1.3 2.2-2.9 2.4-5a4.3 4.3 0 0 1-7.5-2.9C3.3 9.2 8 6.1 12 2.2z",
-  },
-};
+// Gambar J, Q, K dan bentuk jenis kartu karya Adrian Kennard, CC0.
+// Lihat kartu/SUMBER.md.
+const art = import.meta.glob<string>("./kartu/*.svg", { eager: true, query: "?url", import: "default" });
+const artOf = (c: CardCode) => art[`./kartu/${c}.svg`];
 
-const STAR = "M12 1.8l3 6.5 7.1.8-5.3 4.8 1.5 7L12 17.3l-6.3 3.6 1.5-7L1.9 9.1 9 8.3z";
+/** Ambil gambar lebih dulu, supaya kartu pertama tidak muncul kosong. */
+export function preloadCards() {
+  for (const url of Object.values(art)) new Image().src = url;
+}
+
+const PIPS: Record<string, { path: string; name: string; red: boolean }> = {
+  C: { name: "keriting", red: false, path: "M30 150C35 385 85 400 130 500L-130 500C-85 400 -35 385 -30 150A10 10 0 0 0 -50 150A210 210 0 1 1 -124 -51A10 10 0 0 0 -110 -65A230 230 0 1 1 110 -65A10 10 0 0 0 124 -51A210 210 0 1 1 50 150A10 10 0 0 0 30 150Z" },
+  D: { name: "wajik", red: true, path: "M-400 0C-350 0 0 -450 0 -500C0 -450 350 0 400 0C350 0 0 450 0 500C0 450 -350 0 -400 0Z" },
+  H: { name: "hati", red: true, path: "M0 -300C0 -400 100 -500 200 -500C300 -500 400 -400 400 -250C400 0 0 400 0 500C0 400 -400 0 -400 -250C-400 -400 -300 -500 -200 -500C-100 -500 0 -400 -0 -300Z" },
+  S: { name: "sekop", red: false, path: "M0 -500C100 -250 355 -100 355 185A150 150 0 0 1 55 185A10 10 0 0 0 35 185C35 385 85 400 130 500L-130 500C-85 400 -35 385 -35 185A10 10 0 0 0 -55 185A150 150 0 0 1 -355 185C-355 -100 -100 -250 0 -500Z" },
+};
 
 export const isJoker = (c: CardCode) => c[0] === "J" && (c[1] === "B" || c[1] === "R");
 export const rankText = (c: CardCode) => (isJoker(c) ? "JOKER" : c[0] === "T" ? "10" : c[0]);
@@ -31,69 +27,68 @@ export function cardName(c: CardCode): string {
   return `${rankText(c)} ${PIPS[c[1]].name}`;
 }
 
-export function Pip({ suit }: { suit: string }) {
+function Pip({ suit }: { suit: string }) {
   return (
-    <svg className="pip" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="pip" viewBox="-500 -540 1000 1080" aria-hidden="true">
       <path d={PIPS[suit].path} fill="currentColor" />
     </svg>
   );
 }
 
-function Star() {
+// Letak gambar jenis pada kartu angka seperti kartu remi biasa: [kolom, baris].
+// Separuh bawah digambar terbalik.
+const sides = (...rows: number[]) => rows.flatMap((y) => [[-1, y], [1, y]]);
+const LAYOUT: Record<string, number[][]> = {
+  A: [[0, 0]],
+  "2": [[0, -1], [0, 1]],
+  "3": [[0, -1], [0, 0], [0, 1]],
+  "4": sides(-1, 1),
+  "5": [...sides(-1, 1), [0, 0]],
+  "6": sides(-1, 0, 1),
+  "7": [...sides(-1, 0, 1), [0, -0.5]],
+  "8": [...sides(-1, 0, 1), [0, -0.5], [0, 0.5]],
+  "9": [...sides(-1, -1 / 3, 1 / 3, 1), [0, 0]],
+  "10": [...sides(-1, -1 / 3, 1 / 3, 1), [0, -2 / 3], [0, 2 / 3]],
+};
+
+function Pips({ rank, suit }: { rank: string; suit: string }) {
+  const size = rank === "A" ? 0.13 : 0.058;
   return (
-    <svg className="pip" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={STAR} fill="currentColor" />
+    <svg className="face" viewBox="-83 -131 166 262" aria-hidden="true">
+      {LAYOUT[rank].map(([x, y]) => (
+        <path key={`${x},${y}`} d={PIPS[suit].path} fill="currentColor" transform={`translate(${x * 45} ${y * 99}) scale(${size}) rotate(${y > 0 ? 180 : 0})`} />
+      ))}
     </svg>
   );
 }
 
-// Kartu tinggi memakai tanda pangkat, jadi urutan kekuatannya terbaca sendiri:
-// J, Q, K bertakik satu sampai tiga, A berbintang satu, 2 berbintang dua.
-function Insignia({ rank }: { rank: string }) {
-  const chevrons = { J: 1, Q: 2, K: 3 }[rank];
-  if (chevrons) {
-    return (
-      <svg className="insignia" viewBox="0 0 24 24" aria-hidden="true">
-        {Array.from({ length: chevrons }, (_, i) => {
-          const y = 12 - (chevrons - 1) * 2.9 + i * 5.8;
-          return <path key={i} d={`M4 ${y - 2.2}l8 4.6 8-4.6`} fill="none" stroke="currentColor" strokeWidth="2.9" />;
-        })}
-      </svg>
-    );
-  }
+export function Card({ code, className = "", style }: { code: CardCode; className?: string; style?: CSSProperties }) {
+  const joker = isJoker(code);
+  const rank = rankText(code);
+  const index = joker ? (
+    [..."JOKER"].map((l, i) => <i key={i}>{l}</i>)
+  ) : (
+    <>
+      <b>{rank}</b>
+      <Pip suit={code[1]} />
+    </>
+  );
+  const red = joker ? code === "JR" : PIPS[code[1]].red;
   return (
-    <span className="insignia stars">
-      <Star />
-      {rank === "2" && <Star />}
+    <span className={`card ${red ? "red" : ""} ${joker ? "joker" : ""} ${className}`} style={style}>
+      <span className="index">{index}</span>
+      {artOf(code) ? <img className="face" src={artOf(code)} alt="" draggable={false} /> : <Pips rank={rank} suit={code[1]} />}
+      <span className="index end" aria-hidden="true">
+        {index}
+      </span>
     </span>
   );
 }
 
-export function Card({ code, className = "", style }: { code: CardCode; className?: string; style?: CSSProperties }) {
-  if (isJoker(code)) {
-    return (
-      <span className={`card joker ${code === "JR" ? "red" : ""} ${className}`} style={style}>
-        <span className="index">
-          {"JOKER".split("").map((l, i) => (
-            <i key={i}>{l}</i>
-          ))}
-        </span>
-        <span className="face">
-          <Star />
-        </span>
-      </span>
-    );
-  }
-  const rank = rankText(code);
-  return (
-    <span className={`card ${PIPS[code[1]].red ? "red" : ""} ${className}`} style={style}>
-      <span className="index">
-        <b>{rank}</b>
-        <Pip suit={code[1]} />
-      </span>
-      <span className="face">{"JQKA2".includes(rank) ? <Insignia rank={rank} /> : <Pip suit={code[1]} />}</span>
-    </span>
-  );
+/** Memberi nama unik per lembar, karena dengan beberapa pack kartunya bisa kembar. */
+export function copies(codes: CardCode[]): { id: string; code: CardCode }[] {
+  const seen: Record<string, number> = {};
+  return codes.map((code) => ({ code, id: `${code}.${(seen[code] = (seen[code] ?? 0) + 1)}` }));
 }
 
 export function comboName(kind: Kind, size: number): string {

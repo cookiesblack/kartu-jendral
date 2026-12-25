@@ -37,8 +37,9 @@ Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama
 | Hal | Bawaan sekarang | Pengaturan | Pilihan lain |
 |---|---|---|---|
 | Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6; di room publik dipilih saat membuat room |
-| Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | `0` untuk habis tanpa batas, atau 5 sampai 27 |
-| Jumlah Joker | 2 | `jokers` | 0 atau 1 |
+| Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | 5 sampai 27, atau `0` untuk dibagi habis dengan batas 27 |
+| Jumlah pack kartu | 1 | `packs` | 2 sampai 4, dipilih saat membuat room atau di lobi. Lihat bagian di bawah |
+| Jumlah Joker | 2 di tiap pack | `jokers` | 0 atau 1 |
 | Joker merah dan hitam | Merah lebih tinggi | `joker_order` | `equal`: sama kuat |
 | Joker melawan apa | Kartu satuan saja | `joker_beats` | `any`: bentuk apa pun |
 | Jenis kartu (♣♦♥♠) | Tidak menentukan | `suits_matter`, `suit_order` | Menentukan kalau nilainya sama |
@@ -51,6 +52,23 @@ Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama
 | Kalau menang tanpa KARTU JENDRAL | Selesai begitu ada pemenang | `end_mode` | `rank_all`: lanjut sampai semua dapat peringkat |
 | Yang memulai pertandingan ulang | Pemegang ♣3 lagi | `next_starter` | Pemenang, atau yang kalah |
 | Waktu per giliran | 30 detik | `turn_seconds` | `0` untuk tanpa batas, atau 5 sampai 300 |
+
+## Kalau memakai lebih dari satu pack
+
+Edwin meminta jumlah pack bisa dipilih, tapi belum menyebut aturan turunannya. Semua di bawah ini masih dugaan. Dengan satu pack, tidak ada yang berubah.
+
+| Hal | Bawaan sekarang | Pengaturan | Pilihan lain |
+|---|---|---|---|
+| ♣3 dipegang beberapa orang | Yang ♣3-nya lebih dulu dibagikan mulai. Pemegang lain tidak wajib mengeluarkan ♣3 | `opening_tie` | `most`: yang memegang paling banyak |
+| Joker dari pack tambahan | Ikut dipakai, jadi 2 pack berisi 4 Joker | `jokers_each` | `false`: hanya Joker dari satu pack |
+| Kartu kembar untuk KARTU JENDRAL | Boleh, misalnya 7♣ 7♣ 7♦ 7♥ | `four_suits` | `true`: harus ♣ ♦ ♥ ♠ |
+
+Yang berlaku tetap:
+
+- **Dua kartu yang sama persis** tidak bisa saling mengalahkan, begitu juga dua Joker sewarna. Keduanya boleh bersama dalam tiga sama.
+- **Lima kartu sama atau lebih** tidak dimainkan sekaligus. KARTU JENDRAL cukup empat, dan sisanya kartu biasa.
+- **Kartu per pemain** tidak pernah lebih dari 27, supaya masih terbaca di HP. Kartu yang tidak terbagi disisihkan tertutup.
+- **Jumlah pemain** tetap 2 sampai 6, berapa pun jumlah packnya.
 
 ## Celah yang tidak disebut di rencana
 
@@ -68,13 +86,27 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
 ## Seberapa sering empat kartu sama muncul
 
-Dihitung dari 40.000 pembagian acak untuk tiap jumlah pemain, dengan aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang empat kartu sama, sehingga pertandingan bisa selesai di awal.
+Dihitung dari 20.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL, sehingga permainan bisa selesai di putaran pertama.
 
-| Pemain | 2 | 3 | 4 | 5 | 6 |
+Paling banyak 18 kartu per pemain (bawaan):
+
+| Pack | 2 pemain | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|
-| Peluang | 23% | 31% | 13% | 6% | 3% |
+| 1 | 22% | 32% | 13% | 6% | 3% |
+| 2 | 52% | 66% | 76% | 82% | 87% |
+| 3 | 59% | 74% | 83% | 89% | 93% |
+| 4 | 62% | 78% | 86% | 91% | 95% |
 
-Kalau terasa terlalu sering, kurangi kartu per pemain (`max_hand`) atau batasi kapan boleh ditunjukkan (`four_when`).
+Dua cara menurunkannya, masing-masing diubah sendiri dari bawaan:
+
+| Pack | Pemain | Bawaan | Harus ♣ ♦ ♥ ♠ (`four_suits`) | Maks. 13 kartu (`max_hand`) | Keduanya |
+|---|---|---|---|---|---|
+| 2 | 4 | 76% | 30% | 31% | 9% |
+| 2 | 6 | 87% | 42% | 43% | 13% |
+| 3 | 4 | 83% | 28% | 38% | 8% |
+| 3 | 6 | 93% | 39% | 50% | 12% |
+
+Pengaturan room menampilkan peringatan kalau peluangnya 70% ke atas. Cara lain adalah membatasi kapan KARTU JENDRAL boleh keluar (`four_when`).
 
 ## Catatan dari internet, belum dipastikan
 

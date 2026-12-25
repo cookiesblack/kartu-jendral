@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
-import { HowToPlay } from "./Rules";
+import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { TermsText } from "./Terms";
 import type { Listing, Preset, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
@@ -182,7 +182,7 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
               <span>
                 <b>{r.host.name}</b>
                 <small>
-                  {r.players} dari {r.max} pemain
+                  {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                 </small>
               </span>
               {r.can_join ? (
@@ -213,13 +213,14 @@ function CreateRoom({
 }) {
   const [open, setOpen] = useState(false);
   const [max, setMax] = useState(rules?.max_players ?? 4);
+  const [packs, setPacks] = useState(rules?.packs ?? 1);
   const min = rules?.min_players ?? 2;
   return (
     <Dialog
       title="Buat room"
       onClose={onClose}
       footer={
-        <button className="primary" disabled={disabled} onClick={() => onCreate(open ? { public: true, max_players: max } : {})}>
+        <button className="primary" disabled={disabled} onClick={() => onCreate({ rules: rules && { ...rules, packs }, ...(open && { public: true, max_players: max }) })}>
           {open ? "Buat room publik" : "Buat room privat"}
         </button>
       }
@@ -246,6 +247,17 @@ function CreateRoom({
           </div>
         </div>
       )}
+      <div className="field" role="radiogroup" aria-label="Jumlah pack kartu">
+        <span>Jumlah pack kartu</span>
+        <div className="choices wide">
+          {PACKS.map((n) => (
+            <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      {rules && <JendralWarning rules={{ ...rules, packs, max_players: open ? max : rules.max_players }} />}
     </Dialog>
   );
 }

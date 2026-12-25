@@ -5,12 +5,15 @@ export type CardCode = string; // "3C", "TH", "2S", "JB", "JR"
 export interface RulesConfig {
   min_players: number;
   max_players: number;
+  packs: number;
   jokers: number;
+  jokers_each: boolean;
   joker_order: "red_high" | "equal";
   joker_beats: "single" | "any";
   max_hand: number;
   opening_card: CardCode;
   opening_must_play: boolean;
+  opening_tie: "first_dealt" | "most";
   next_starter: "opening_card" | "winner" | "loser";
   suits_matter: boolean;
   suit_order: string;
@@ -26,6 +29,7 @@ export interface RulesConfig {
   pass_locks: boolean;
   four_kind: "declare" | "instant" | "bomb" | "off";
   four_when: "anytime" | "lead" | "vs_single";
+  four_suits: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;
 }
@@ -91,6 +95,7 @@ export interface Listing {
   host: Profile;
   players: number;
   max: number;
+  packs: number;
   state: "open" | "full" | "playing";
   can_join: boolean;
 }

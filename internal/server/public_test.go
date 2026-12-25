@@ -41,7 +41,7 @@ func TestPublicRoomListedAndJoined(t *testing.T) {
 	}
 	code := a.room.Code
 
-	want := room.Listing{Code: code, Host: room.Player{Name: "Edwin", Avatar: "yaki"}, Players: 1, Max: 3, State: room.ListingOpen, CanJoin: true}
+	want := room.Listing{Code: code, Host: room.Player{Name: "Edwin", Avatar: "yaki"}, Players: 1, Max: 3, Packs: 1, State: room.ListingOpen, CanJoin: true}
 	if l := b.list(); len(l) != 1 || l[0] != want {
 		t.Fatalf("daftar %+v, mau %+v", l, want)
 	}
@@ -111,7 +111,7 @@ func TestPublicListShowsOnlyIntendedFields(t *testing.T) {
 		keys = append(keys, "host."+k)
 	}
 	slices.Sort(keys)
-	if got := strings.Join(keys, " "); got != "can_join code host host.avatar host.name max players state" {
+	if got := strings.Join(keys, " "); got != "can_join code host host.avatar host.name max packs players state" {
 		t.Fatalf("isi daftar berubah: %s", got)
 	}
 }

@@ -55,7 +55,7 @@ func Choose(v View) Decision {
 
 	best, bestCost := -1, 0.0
 	for i, m := range v.Moves {
-		rest := remove(v.Hand, m.Cards)
+		rest := rules.Without(v.Hand, m.Cards)
 		if len(rest) == 0 {
 			return Decision{Cards: m.Cards}
 		}
@@ -94,7 +94,7 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 	groups := func(count [rules.RankJokerRed + 1]int) int {
 		n, pairs := 0, 0 // pairs: pasangan lebih rendah yang belum menumpang
 		for _, k := range count {
-			if cfg.AllowTriples && k >= 3 {
+			for cfg.AllowTriples && k >= 3 { // bisa berulang dengan beberapa pack
 				n++
 				k -= 3
 				if cfg.AllowFull && pairs > 0 { // ikut keluar bersama tiga sama ini
@@ -139,18 +139,4 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 		runs++
 	}
 	return min(plain, runs+groups(count))
-}
-
-func remove(hand, cards []rules.Card) []rules.Card {
-	out := make([]rules.Card, 0, len(hand))
-next:
-	for _, h := range hand {
-		for _, c := range cards {
-			if h == c {
-				continue next
-			}
-		}
-		out = append(out, h)
-	}
-	return out
 }

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Avatar } from "./Avatar";
-import { Card, cardName, comboName, sortHand } from "./Card";
+import { Card, cardName, comboName, copies, sortHand } from "./Card";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
-import type { CardCode, GameEvent, Match, Room } from "./types";
+import type { GameEvent, Match, Room } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 export function Table({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
@@ -191,8 +191,8 @@ function Play({ event, depth, style }: { event: GameEvent; depth: number; style:
   const tilt = ((event.seq * 37) % 9) - 4;
   return (
     <div className="play" data-depth={depth} style={{ ...style, "--tilt": `${tilt}deg`, "--n": cards.length } as CSSProperties}>
-      {cards.map((c) => (
-        <Card key={c} code={c} />
+      {cards.map((c, i) => (
+        <Card key={i} code={c} />
       ))}
     </div>
   );
@@ -213,16 +213,16 @@ function useWide() {
 function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
   const { mine } = match;
   const myTurn = match.turn === room.you;
-  const [picked, setPicked] = useState<CardCode[]>([]);
+  const [picked, setPicked] = useState<string[]>([]); // lembar kartu, lihat copies
   const [bySuit, setBySuit] = useState(false);
   const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const wide = useWide();
   const left = useTimeLeft(match, receivedAt);
 
-  const hand = sortHand(mine.hand, bySuit);
-  const chosen = picked.filter((c) => mine.hand.includes(c));
-  const key = chosen.join();
+  const hand = copies(sortHand(mine.hand, bySuit));
+  const chosen = hand.filter((c) => picked.includes(c.id));
+  const key = chosen.map((c) => c.code).join();
 
   // Server yang memutuskan sah atau tidaknya pilihan, bukan tampilan ini.
   useEffect(() => {
@@ -247,11 +247,11 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
   }
   async function hint() {
     const r = await request("hint");
-    if (r.cards) setPicked(r.cards);
+    if (r.cards) setPicked(copies(r.cards).map((c) => c.id));
     else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Keluarkan Kartu Jendral" : "Saran: pass dulu" });
   }
 
-  const rows = hand.length > (wide ? 20 : 9) ? 2 : 1;
+  const rows = wide ? (hand.length > 20 ? 2 : 1) : hand.length > 20 ? 3 : hand.length > 9 ? 2 : 1;
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
   const me = match.passed[room.you] ? "Kamu pass di putaran ini" : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
@@ -260,7 +260,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className="line">
-          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak ada kartu yang bisa melawan" : "Giliranmu"}
+          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>
@@ -271,18 +271,18 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
       <div className="cards" data-rows={rows}>
         {Array.from({ length: rows }, (_, r) => (
           <div className="row" key={r}>
-            {hand.slice(r * perRow, (r + 1) * perRow).map((c) => {
-              const on = chosen.includes(c);
+            {hand.slice(r * perRow, (r + 1) * perRow).map(({ id, code }) => {
+              const on = picked.includes(id);
               return (
                 <button
-                  key={c}
+                  key={id}
                   className="slot"
                   aria-pressed={on}
-                  aria-label={cardName(c)}
+                  aria-label={cardName(code)}
                   disabled={!!match.result}
-                  onClick={() => setPicked(on ? chosen.filter((x) => x !== c) : [...chosen, c])}
+                  onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])}
                 >
-                  <Card code={c} className={myTurn && !mine.playable.includes(c) ? "dim" : ""} />
+                  <Card code={code} className={myTurn && !mine.playable.includes(code) ? "dim" : ""} />
                 </button>
               );
             })}
@@ -302,7 +302,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
         <button disabled={!myTurn || busy} onClick={hint}>
           Saran
         </button>
-        <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", { cards: chosen })}>
+        <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", { cards: chosen.map((c) => c.code) })}>
           Keluarkan
         </button>
       </div>

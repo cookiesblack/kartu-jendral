@@ -381,6 +381,7 @@ type Listing struct {
 	Host    Player `json:"host"`
 	Players int    `json:"players"` // termasuk bot
 	Max     int    `json:"max"`
+	Packs   int    `json:"packs"`
 	State   string `json:"state"`
 	CanJoin bool   `json:"can_join"`
 }
@@ -421,7 +422,7 @@ func (r *Room) listing(p Player) (Listing, bool) {
 	if r.kicked[p.ID] || r.online() == 0 {
 		return Listing{}, false
 	}
-	l := Listing{Code: r.code, Max: r.rules.MaxPlayers, State: ListingOpen}
+	l := Listing{Code: r.code, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen}
 	for _, s := range r.seats {
 		if !s.left || r.status == StatusPlaying { // kursi yang ditinggal dimainkan bot
 			l.Players++

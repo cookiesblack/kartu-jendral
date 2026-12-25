@@ -47,6 +47,7 @@ nav { display: flex; align-items: center; min-height: 48px; }
 .spacer { flex: 1; text-align: center; color: var(--redup); letter-spacing: .08em; font-size: 14px; }
 .quiet { color: var(--redup); text-align: center; }
 .error { color: var(--bahaya); }
+.warning { padding: 10px 12px; border-left: 4px solid var(--kuningan); border-radius: 6px; background: #0003; font-size: 15px; }
 .avatar { width: 100%; aspect-ratio: 1; border-radius: 50%; }
 
 /* Beranda dan lobi */
@@ -129,24 +130,21 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
   flex: none;
   width: var(--card);
   height: calc(var(--card) * 1.42);
-  border-radius: calc(var(--card) * .11);
-  background: var(--krem);
-  color: var(--tinta);
-  box-shadow: 0 0 0 1px #0003, 0 2px 5px #0005;
+  border-radius: calc(var(--card) * .08);
+  background: #fff;
+  color: #000;
+  box-shadow: 0 0 0 1px #0004, 0 2px 5px #0005;
   user-select: none;
 }
-.card.red { color: var(--merah); }
-.card .index { position: absolute; left: 7%; top: 3%; width: 32%; display: grid; justify-items: center; }
-.card .index b { font-size: calc(var(--card) * .41); line-height: 1; font-weight: 700; font-stretch: 68%; letter-spacing: -.03em; }
-.card .index .pip { width: calc(var(--card) * .25); }
-.card .face { position: absolute; right: 9%; bottom: 7%; width: 54%; display: grid; place-items: center; }
-.card .face .pip, .card .insignia { width: 100%; }
-.card .face .stars { display: grid; gap: 4%; justify-items: center; }
-.card .face .stars .pip { width: 72%; }
-.card.joker { background: var(--nila); color: var(--krem); }
-.card.joker.red { background: var(--merah); color: var(--kuningan); }
-.card.joker .index { top: 6%; width: 24%; }
-.card.joker .index i { font-style: normal; font-weight: 800; font-size: calc(var(--card) * .2); line-height: 1.02; }
+.card.red { color: #d11f2a; }
+.card .index { position: absolute; left: 3%; top: 3%; width: 24%; display: grid; justify-items: center; }
+.card .index.end { left: auto; top: auto; right: 3%; bottom: 3%; transform: rotate(180deg); }
+.card .index b { font-size: calc(var(--card) * .34); line-height: .95; font-weight: 700; font-stretch: 62%; letter-spacing: -.04em; }
+.card .index .pip { width: 78%; }
+.card .face { position: absolute; left: 23%; top: 14%; width: 54%; height: 72%; }
+.card.joker .index { top: 5%; }
+.card.joker .index.end { top: auto; bottom: 5%; }
+.card.joker .index i { font-style: normal; font-weight: 800; font-size: calc(var(--card) * .17); line-height: 1; }
 .card.dim::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #2a0f1573; }
 .card.small { --card: 40px; }
 
@@ -179,7 +177,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 }
 .count.low { background: var(--merah); animation: beat .9s ease-in-out infinite alternate; }
 
-.pile { position: relative; display: grid; place-items: center; min-height: 0; }
+.pile { container-type: size; position: relative; display: grid; place-items: center; min-height: 0; }
 .weave {
   position: absolute; inset: 6% 5% 4%;
   max-width: 760px; margin: 0 auto;
@@ -191,11 +189,17 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
   grid-area: 1 / 1;
   display: flex;
   max-width: 84%;
+  --card: clamp(40px, 50cqh, var(--big, 58px)); /* mengecil kalau mejanya pendek */
   transform: translate(calc(var(--depth-x, 0) * 1px), calc(var(--depth-y, 0) * 1px)) rotate(var(--tilt));
   transition: transform .25s, opacity .25s, filter .25s;
   animation: toss .3s cubic-bezier(.2, .8, .3, 1);
 }
-@media (max-width: 759px) and (min-height: 700px) { .play { --card: 72px; } }
+@media (max-width: 759px) and (min-height: 700px) { .play { --big: 72px; } }
+@container (max-height: 190px) {
+  .weave { display: none; }
+  .play { translate: 0 -14px; }
+  .caption { bottom: 0; padding: 0; font-size: 13px; white-space: nowrap; }
+}
 .play .card + .card { margin-left: calc(var(--card) * max(-.68, (3 - var(--n)) * .08 - .22)); }
 .play[data-depth="1"] { --depth-x: -16; --depth-y: -20; filter: brightness(.62); }
 .play[data-depth="2"] { --depth-x: 18; --depth-y: -34; filter: brightness(.42); }
@@ -213,6 +217,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .cards { padding: 16px 0 6px; }
 .row { display: flex; justify-content: center; }
 .row + .row { margin-top: calc(var(--card) * -.42); }
+.cards[data-rows="3"] .row + .row { margin-top: calc(var(--card) * -.66); }
 .slot { flex: 0 1 var(--card); min-width: 0; min-height: 0; height: calc(var(--card) * 1.42); padding: 0; border: 0; border-radius: 6px; transition: transform .12s; opacity: 1 !important; }
 .slot:last-child { flex-shrink: 0; }
 .slot[aria-pressed="true"] { transform: translateY(-15px); }
@@ -311,7 +316,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 
 @media (max-width: 359px) { :root { --card: 52px; } }
 @media (min-width: 760px) {
-  :root { --card: 84px; }
+  :root { --card: 84px; --big: 84px; }
   .home { justify-content: center; }
   .table nav { padding: 8px 20px 0; }
   .table .spacer { text-align: left; padding-left: 12px; }
@@ -331,7 +336,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 }
 /* HP diputar mendatar */
 @media (max-height: 520px) and (min-width: 600px) {
-  :root { --card: 56px; }
+  :root { --card: 56px; --big: 56px; }
   .table { min-height: 320px; }
   .opponents { max-width: calc(100% - 300px); margin-top: -46px; }
   .weave { display: none; }

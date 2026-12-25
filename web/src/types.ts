@@ -1,0 +1,101 @@
+// Bentuk data dari server. Lihat internal/room/view.go dan internal/rules.
+
+export type CardCode = string; // "3C", "TH", "2S", "JB", "JR"
+
+export interface RulesConfig {
+  min_players: number;
+  max_players: number;
+  jokers: number;
+  joker_order: "red_high" | "equal";
+  joker_beats: "single" | "any";
+  max_hand: number;
+  opening_card: CardCode;
+  opening_must_play: boolean;
+  next_starter: "opening_card" | "winner" | "loser";
+  suits_matter: boolean;
+  suit_order: string;
+  allow_pairs: boolean;
+  allow_triples: boolean;
+  allow_runs: boolean;
+  run_min: number;
+  run_with_two: boolean;
+  run_longer_beats: boolean;
+  flush_run_higher: boolean;
+  pass_rule: "free" | "stuck";
+  pass_locks: boolean;
+  four_kind: "declare" | "instant" | "bomb" | "off";
+  four_when: "anytime" | "lead" | "vs_single";
+  end_mode: "first_out" | "rank_all";
+  turn_seconds: number;
+}
+
+export interface Preset {
+  slug: string;
+  name: string;
+  description: string;
+  config: RulesConfig;
+}
+
+export type Kind = "single" | "pair" | "triple" | "run" | "four";
+
+export interface GameEvent {
+  seq: number;
+  kind: "play" | "pass" | "declare" | "clear";
+  seat: number;
+  combo?: { kind: Kind; cards: CardCode[] };
+}
+
+export interface Seat {
+  id: number;
+  name: string;
+  avatar: string;
+  bot: boolean;
+  connected: boolean;
+  left: boolean;
+  wants_next: boolean;
+}
+
+export interface Match {
+  no: number;
+  seq: number;
+  turn: number;
+  time_left_ms: number;
+  counts: number[];
+  passed: boolean[];
+  table: GameEvent[];
+  recent: GameEvent[];
+  mine: {
+    hand: CardCode[];
+    playable: CardCode[];
+    opening?: CardCode;
+    can_pass: boolean;
+    can_declare: boolean;
+  };
+  result?: { reason: "empty_hand" | "four_kind"; ranks: number[] };
+}
+
+export interface Room {
+  code: string;
+  mode: "private" | "practice";
+  status: "lobby" | "playing" | "finished";
+  rules: RulesConfig;
+  you: number;
+  host: number;
+  seats: Seat[];
+  match?: Match;
+}
+
+export interface Reply {
+  id: number;
+  ok: boolean;
+  code?: string;
+  message?: string;
+  kind?: Kind;
+  cards?: CardCode[];
+  declare?: boolean;
+}
+
+export interface Profile {
+  name: string;
+  avatar: string;
+}

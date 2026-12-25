@@ -1,0 +1,192 @@
+import { useSyncExternalStore } from "react";
+import type { Preset, Profile, Reply, Room } from "./types";
+
+// Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
+// dari server, jadi setelah tersambung ulang cukup memakai kiriman terbaru.
+
+export type Status = "connecting" | "online" | "replaced";
+
+interface State {
+  profile: Profile | null; // null berarti belum mendaftar
+  status: Status;
+  loaded: boolean; // sudah tahu sedang di room atau tidak
+  room: Room | null;
+  roomAt: number; // performance.now() saat room diterima
+  notice: { id: number; text: string } | null;
+}
+
+const TOKEN = "jendral.token";
+const PROFILE = "jendral.profil";
+
+function readProfile(): Profile | null {
+  try {
+    return localStorage.getItem(TOKEN) ? JSON.parse(localStorage.getItem(PROFILE) ?? "null") : null;
+  } catch {
+    return null;
+  }
+}
+
+let state: State = {
+  profile: readProfile(),
+  status: "connecting",
+  loaded: false,
+  room: null,
+  roomAt: 0,
+  notice: null,
+};
+const listeners = new Set<() => void>();
+
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((f) => f());
+}
+
+export function useNet(): State {
+  return useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    () => state,
+  );
+}
+
+let noticeID = 0;
+export function notify(text: string) {
+  const id = ++noticeID;
+  set({ notice: { id, text } });
+  setTimeout(() => state.notice?.id === id && set({ notice: null }), 4000);
+}
+
+let socket: WebSocket | null = null;
+let attempts = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let nextID = 0;
+const waiting = new Map<number, (r: Reply) => void>();
+
+const lost = (id: number): Reply => ({
+  id,
+  ok: false,
+  code: "offline",
+  message: "Sambungan terputus. Coba lagi setelah tersambung.",
+});
+
+export function connect() {
+  const token = localStorage.getItem(TOKEN);
+  if (!token) return;
+  clearTimeout(retry);
+  dropSocket();
+  set({ status: "connecting" });
+
+  const ws = new WebSocket(location.origin.replace(/^http/, "ws") + "/ws");
+  socket = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "room") {
+      attempts = 0;
+      set({ status: "online", loaded: true, room: msg.room, roomAt: performance.now() });
+      if (msg.reason) notify(msg.reason);
+    } else {
+      waiting.get(msg.id)?.(msg);
+    }
+  };
+  ws.onclose = (e) => {
+    if (socket !== ws) return;
+    dropSocket();
+    if (e.code === 4002) {
+      set({ status: "replaced" });
+    } else if (e.code === 4001) {
+      // Database diganti atau akun tamunya sudah tidak ada.
+      localStorage.removeItem(TOKEN);
+      set({ profile: null, loaded: false, room: null });
+    } else {
+      set({ status: "connecting" });
+      retry = setTimeout(connect, Math.min(8000, 400 * 2 ** attempts++));
+    }
+  };
+}
+
+function dropSocket() {
+  const old = socket;
+  socket = null;
+  old?.close();
+  for (const [id, done] of waiting) done(lost(id));
+  waiting.clear();
+}
+
+export function request(type: string, extra: object = {}): Promise<Reply> {
+  const id = ++nextID;
+  if (socket?.readyState !== WebSocket.OPEN || state.status !== "online") return Promise.resolve(lost(id));
+  socket.send(JSON.stringify({ id, type, ...extra }));
+  return new Promise((resolve) => {
+    const finish = (r: Reply) => {
+      clearTimeout(timer);
+      waiting.delete(id);
+      resolve(r);
+    };
+    const timer = setTimeout(() => {
+      finish(lost(id));
+      connect(); // jawaban tidak datang: sambungan dianggap mati
+    }, 6000);
+    waiting.set(id, finish);
+  });
+}
+
+// ask menampilkan pesan server kalau permintaan ditolak.
+export async function ask(type: string, extra: object = {}): Promise<boolean> {
+  const r = await request(type, extra);
+  if (!r.ok && r.message) notify(r.message);
+  return r.ok;
+}
+
+// HP sering mematikan sambungan saat layar terkunci tanpa memberi tahu
+// halaman, jadi sambungan diperiksa setiap kali halaman terlihat lagi.
+function probe() {
+  if (document.visibilityState !== "visible" || state.status === "replaced" || !state.profile) return;
+  if (state.status === "online") request("ping");
+  else connect();
+}
+document.addEventListener("visibilitychange", probe);
+window.addEventListener("online", probe);
+setInterval(probe, 20000);
+
+async function api<T>(method: string, path: string, body?: object): Promise<T> {
+  const token = localStorage.getItem(TOKEN);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Server tidak terjangkau. Periksa internetmu.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message ?? "Server sedang bermasalah. Coba lagi.");
+  return data;
+}
+
+export async function saveProfile(p: Profile) {
+  let saved: Profile;
+  if (localStorage.getItem(TOKEN)) {
+    saved = await api<Profile>("PUT", "/api/me", p);
+  } else {
+    const out = await api<{ token: string; player: Profile }>("POST", "/api/players", p);
+    localStorage.setItem(TOKEN, out.token);
+    saved = out.player;
+  }
+  localStorage.setItem(PROFILE, JSON.stringify(saved));
+  set({ profile: saved });
+  if (!socket) connect();
+}
+
+let presets: Promise<Preset[]> | undefined;
+export function loadPresets(): Promise<Preset[]> {
+  presets ??= api<Preset[]>("GET", "/api/presets").catch((e) => {
+    presets = undefined;
+    throw e;
+  });
+  return presets;
+}

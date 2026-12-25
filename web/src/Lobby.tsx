@@ -1,0 +1,137 @@
+import { useEffect, useState } from "react";
+import { Avatar } from "./Avatar";
+import { ask, loadPresets, notify } from "./net";
+import { HowToPlay, RulesForm } from "./Rules";
+import type { Preset, Room } from "./types";
+import { Dialog, HelpButton, SoundToggle } from "./ui";
+
+export function Lobby({ room }: { room: Room }) {
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [open, setOpen] = useState<"" | "rules" | "help">("");
+  const host = room.you === room.host;
+  const { rules, seats } = room;
+  const free = Math.max(0, rules.max_players - seats.length);
+  const missing = rules.min_players - seats.length;
+
+  useEffect(() => {
+    loadPresets().then(setPresets, () => {});
+  }, []);
+
+  const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+  const preset = presets.find((p) => same(p.config, rules));
+
+  async function share() {
+    const url = `${location.origin}/r/${room.code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "Jendral", text: `Main Jendral, kode room ${room.code}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        notify("Tautan disalin.");
+      }
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") notify(`Bagikan tautan ini: ${url}`);
+    }
+  }
+
+  return (
+    <main className="lobby">
+      <nav>
+        <button className="link" onClick={() => ask("leave")}>
+          Keluar
+        </button>
+        <span className="spacer" />
+        <SoundToggle />
+        <HelpButton onClick={() => setOpen("help")} />
+      </nav>
+
+      {room.mode === "private" ? (
+        <header className="invite">
+          <p>Kode room</p>
+          <strong>{room.code}</strong>
+          <button onClick={share}>Bagikan undangan</button>
+        </header>
+      ) : (
+        <header className="invite">
+          <strong className="words">Latihan</strong>
+        </header>
+      )}
+
+      <section className="panel">
+        <h2>
+          Pemain {seats.length}/{rules.max_players}
+        </h2>
+        <ul className="seats">
+          {seats.map((s, i) => (
+            <li key={s.id} className={s.connected ? "" : "offline"}>
+              <Avatar id={s.avatar} />
+              <span>
+                <b>{s.name}</b>
+                <small>
+                  {[i === room.you && "Kamu", i === room.host && "Pembuat room", s.bot && "Bot", !s.connected && "Terputus"]
+                    .filter(Boolean)
+                    .join(", ") || "Siap"}
+                </small>
+              </span>
+              {host && i !== room.you && (
+                <button className="link" onClick={() => ask("kick", { seat: s.id })} aria-label={`Keluarkan ${s.name}`}>
+                  Keluarkan
+                </button>
+              )}
+            </li>
+          ))}
+          {free > 0 && host && (
+            <li className="empty">
+              <button onClick={() => ask("add_bot")}>Tambah bot</button>
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <section className="panel">
+        <h2>Aturan</h2>
+        <p>
+          {preset ? (
+            <>
+              <b>{preset.name}.</b> {preset.description}
+            </>
+          ) : (
+            <b>Aturan sendiri</b>
+          )}
+        </p>
+        <button onClick={() => setOpen(host ? "rules" : "help")}>{host ? "Ubah aturan" : "Lihat aturan"}</button>
+      </section>
+
+      <div className="dock">
+        {host ? (
+          <button className="primary" disabled={missing > 0} onClick={() => ask("start")}>
+            {missing > 0 ? `Butuh ${missing} pemain lagi` : "Mulai main"}
+          </button>
+        ) : (
+          <p>Menunggu {seats[room.host]?.name} memulai</p>
+        )}
+      </div>
+
+      {open === "help" && <HowToPlay rules={rules} onClose={() => setOpen("")} />}
+      {open === "rules" && (
+        <Dialog
+          title="Aturan"
+          onClose={() => setOpen("")}
+          footer={
+            <button className="primary" onClick={() => setOpen("")}>
+              Selesai
+            </button>
+          }
+        >
+          <div className="choices wide" role="radiogroup" aria-label="Paket aturan">
+            {presets.map((p) => (
+              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: p.config })}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <RulesForm value={rules} onChange={(r) => ask("rules", { rules: r })} />
+        </Dialog>
+      )}
+    </main>
+  );
+}

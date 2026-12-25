@@ -1,0 +1,337 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Avatar } from "./Avatar";
+import { Card, cardName, comboName, sortHand } from "./Card";
+import { ask, request } from "./net";
+import { HowToPlay } from "./Rules";
+import { sounds } from "./sound";
+import type { CardCode, GameEvent, Match, Room } from "./types";
+import { Dialog, HelpButton, SoundToggle } from "./ui";
+
+export function Table({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
+  const { you, seats } = room;
+  const myTurn = match.turn === you;
+  const [open, setOpen] = useState<"" | "help" | "leave">("");
+  const showResult = useDelayed(!!match.result, 1400);
+  useEffects(room, match);
+
+  // Lawan diurutkan menurut giliran, mulai dari pemain sesudah kita.
+  const others = seats.map((_, i) => (you + 1 + i) % seats.length).slice(0, -1);
+  const from = (seat: number): CSSProperties => {
+    const i = others.indexOf(seat);
+    const x = i < 0 ? 0 : others.length === 1 ? 0 : (i / (others.length - 1)) * 2 - 1;
+    return { "--from-x": `${x * 38}vw`, "--from-y": i < 0 ? "32vh" : "-26vh" } as CSSProperties;
+  };
+
+  return (
+    <main className="table" data-turn={myTurn || undefined}>
+      <nav>
+        <button className="link" onClick={() => setOpen("leave")}>
+          Keluar
+        </button>
+        <span className="spacer">{room.mode === "private" ? room.code : "Latihan"}</span>
+        <SoundToggle />
+        <HelpButton onClick={() => setOpen("help")} />
+      </nav>
+
+      <ul className={`opponents n${others.length}`}>
+        {others.map((i) => (
+          <Opponent key={seats[i].id} room={room} match={match} seat={i} receivedAt={receivedAt} />
+        ))}
+      </ul>
+
+      <Pile room={room} match={match} from={from} />
+      <Hand key={match.no} room={room} match={match} receivedAt={receivedAt} />
+
+      {open === "help" && <HowToPlay rules={room.rules} onClose={() => setOpen("")} />}
+      {open === "leave" && (
+        <Dialog
+          title="Keluar dari meja?"
+          onClose={() => setOpen("")}
+          footer={
+            <>
+              <button onClick={() => setOpen("")}>Tetap main</button>
+              <button className="danger" onClick={() => ask("leave")}>
+                Keluar
+              </button>
+            </>
+          }
+        >
+          <p>
+            {room.mode === "practice"
+              ? "Latihan ini akan berakhir."
+              : match.result
+                ? "Kamu bisa masuk lagi dengan kode room."
+                : "Bot akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
+          </p>
+        </Dialog>
+      )}
+      {match.result && showResult && !open && <Result room={room} match={match} />}
+    </main>
+  );
+}
+
+function useDelayed(on: boolean, ms: number) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!on) return setLate(false);
+    const t = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return late;
+}
+
+/** Suara dan getar untuk kejadian baru sejak kiriman terakhir. */
+function useEffects(room: Room, match: Match) {
+  const last = useRef({ no: 0, seq: 0, low: "" });
+  useEffect(() => {
+    const seen = last.current;
+    const fresh = seen.no === match.no;
+    const events = match.recent.filter((e) => fresh && e.seq > seen.seq);
+    if (events.some((e) => e.kind === "play" || e.kind === "declare")) sounds.play();
+    else if (events.some((e) => e.kind === "pass")) sounds.pass();
+
+    const low = match.counts.map((n, i) => (i !== room.you && n === 1 ? i : "")).join();
+    if (match.result) {
+      if (events.length || !fresh) (match.result.ranks[room.you] === 1 ? sounds.win : sounds.lose)();
+    } else if (match.turn === room.you && (!fresh || events.length)) {
+      sounds.turn();
+      navigator.vibrate?.(30);
+    } else if (fresh && low !== seen.low && events.some((e) => match.counts[e.seat] === 1)) {
+      sounds.warn();
+    }
+    last.current = { no: match.no, seq: match.seq, low };
+  }, [room, match]);
+}
+
+function useTimeLeft(match: Match, receivedAt: number): number | null {
+  const [now, setNow] = useState(() => performance.now());
+  const limited = match.time_left_ms > 0;
+  useEffect(() => {
+    if (!limited) return;
+    const t = setInterval(() => setNow(performance.now()), 250);
+    return () => clearInterval(t);
+  }, [limited]);
+  return limited ? Math.max(0, match.time_left_ms - Math.max(0, now - receivedAt)) : null;
+}
+
+function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match; seat: number; receivedAt: number }) {
+  const s = room.seats[seat];
+  const count = match.counts[seat];
+  const turn = match.turn === seat;
+  const left = useTimeLeft(match, receivedAt);
+  const total = room.rules.turn_seconds * 1000;
+  const part = turn && left !== null && total > 0 ? Math.min(1, left / total) : 1;
+  const tag = match.result
+    ? `Peringkat ${match.result.ranks[seat]}`
+    : count === 0
+      ? "Habis"
+      : match.passed[seat]
+        ? "Pass"
+        : s.left
+          ? "Digantikan bot"
+          : !s.connected
+            ? "Terputus"
+            : "";
+  return (
+    <li className={[turn && "turn", match.passed[seat] && "passed", !s.connected && "offline"].filter(Boolean).join(" ")}>
+      <span className="ring" style={{ "--part": part } as CSSProperties}>
+        <Avatar id={s.avatar} />
+        <span className={`count ${count > 0 && count <= 3 ? "low" : ""}`} aria-label={`sisa ${count} kartu`}>
+          {count}
+        </span>
+      </span>
+      <b>{s.name}</b>
+      <small>{tag || (turn ? "Berpikir…" : count > 0 && count <= 3 ? `Sisa ${count}!` : " ")}</small>
+    </li>
+  );
+}
+
+function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: number) => CSSProperties }) {
+  const plays = match.table.slice(-3);
+  const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
+  const top = plays.at(-1);
+  const cleared = match.recent.at(-1)?.kind === "clear";
+  return (
+    <section className="pile" aria-label="Kartu di meja">
+      <div className="weave" aria-hidden="true" />
+      {plays.map((p, i) => (
+        <Play key={`${match.no}-${p.seq}`} event={p} depth={plays.length - 1 - i} style={from(p.seat)} />
+      ))}
+      <p className="caption">
+        {top ? (
+          <>
+            <b>{name(top.seat)}</b> {top.kind === "declare" ? "menunjukkan" : "mengeluarkan"}{" "}
+            {comboName(top.combo!.kind, top.combo!.cards.length).toLowerCase()}
+          </>
+        ) : match.turn === room.you ? (
+          <>{cleared ? "Semua pass. " : ""}Meja kosong, kamu yang buka</>
+        ) : (
+          <>
+            {cleared ? "Semua pass. " : ""}
+            {name(match.turn)} membuka putaran
+          </>
+        )}
+      </p>
+    </section>
+  );
+}
+
+function Play({ event, depth, style }: { event: GameEvent; depth: number; style: CSSProperties }) {
+  const cards = event.combo!.cards;
+  const tilt = ((event.seq * 37) % 9) - 4;
+  return (
+    <div className="play" data-depth={depth} style={{ ...style, "--tilt": `${tilt}deg`, "--n": cards.length } as CSSProperties}>
+      {cards.map((c) => (
+        <Card key={c} code={c} />
+      ))}
+    </div>
+  );
+}
+
+function useWide() {
+  const query = "(min-width: 760px)";
+  const [wide, set] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => set(m.matches);
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, []);
+  return wide;
+}
+
+function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
+  const { mine } = match;
+  const myTurn = match.turn === room.you;
+  const [picked, setPicked] = useState<CardCode[]>([]);
+  const [bySuit, setBySuit] = useState(false);
+  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const wide = useWide();
+  const left = useTimeLeft(match, receivedAt);
+
+  const hand = sortHand(mine.hand, bySuit);
+  const chosen = picked.filter((c) => mine.hand.includes(c));
+  const key = chosen.join();
+
+  // Server yang memutuskan sah atau tidaknya pilihan, bukan tampilan ini.
+  useEffect(() => {
+    setVerdict(null);
+    if (!key || !myTurn) return;
+    let stale = false;
+    request("check", { cards: key.split(",") }).then((r) => {
+      if (stale || r.code === "offline") return;
+      setVerdict(r.ok ? { ok: true, text: comboName(r.kind!, key.split(",").length) } : { ok: false, text: r.message ?? "" });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [key, myTurn, match.seq]);
+
+  const turn = { match: match.no, seq: match.seq };
+  async function act(type: string, extra?: object) {
+    setBusy(true);
+    const ok = await ask(type, { turn, ...extra });
+    setBusy(false);
+    if (ok) setPicked([]);
+  }
+  async function hint() {
+    const r = await request("hint");
+    if (r.cards) setPicked(r.cards);
+    else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Tunjukkan empat kartumu" : "Saran: pass dulu" });
+  }
+
+  const rows = hand.length > (wide ? 20 : 9) ? 2 : 1;
+  const perRow = Math.ceil(hand.length / rows);
+  const seconds = left === null ? null : Math.ceil(left / 1000);
+  const me = match.passed[room.you] ? "Kamu pass di putaran ini" : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
+
+  return (
+    <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
+      <div className="status" role="status">
+        <span className="line">
+          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak ada kartu yang bisa melawan" : "Giliranmu"}
+        </span>
+        {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
+        <button className="link" onClick={() => setBySuit(!bySuit)}>
+          Urut {bySuit ? "nilai" : "jenis"}
+        </button>
+      </div>
+
+      <div className="cards" data-rows={rows}>
+        {Array.from({ length: rows }, (_, r) => (
+          <div className="row" key={r}>
+            {hand.slice(r * perRow, (r + 1) * perRow).map((c) => {
+              const on = chosen.includes(c);
+              return (
+                <button
+                  key={c}
+                  className="slot"
+                  aria-pressed={on}
+                  aria-label={cardName(c)}
+                  disabled={!!match.result}
+                  onClick={() => setPicked(on ? chosen.filter((x) => x !== c) : [...chosen, c])}
+                >
+                  <Card code={c} className={myTurn && !mine.playable.includes(c) ? "dim" : ""} />
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div className="actions">
+        {mine.can_declare && (
+          <button className="declare" disabled={busy} onClick={() => act("declare")}>
+            Tunjukkan empat kartu sama dan menang
+          </button>
+        )}
+        <button className={myTurn && mine.playable.length === 0 ? "primary" : ""} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
+          Pass
+        </button>
+        <button disabled={!myTurn || busy} onClick={hint}>
+          Saran
+        </button>
+        <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", { cards: chosen })}>
+          Keluarkan
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Result({ room, match }: { room: Room; match: Match }) {
+  const { ranks, reason } = match.result!;
+  const winner = ranks.indexOf(1);
+  const won = winner === room.you;
+  const me = room.seats[room.you];
+  const waiting = room.seats.filter((s) => !s.bot && !s.left && s.connected && !s.wants_next && s !== me);
+  const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
+  return (
+    <Dialog
+      title={won ? "Kamu menang!" : `${room.seats[winner].name} menang`}
+      footer={
+        <>
+          <button onClick={() => ask("leave")}>Keluar</button>
+          {room.mode === "private" && room.you === room.host && <button onClick={() => ask("lobby")}>Ke room</button>}
+          <button className="primary" disabled={me.wants_next} onClick={() => ask("rematch")}>
+            {me.wants_next ? "Menunggu…" : "Main lagi"}
+          </button>
+        </>
+      }
+    >
+      <p>{reason === "four_kind" ? "Menang dengan empat kartu bernilai sama." : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
+      <ol className="standings">
+        {order.map((i) => (
+          <li key={room.seats[i].id} className={i === room.you ? "you" : ""}>
+            <span className="rank">{ranks[i]}</span>
+            <Avatar id={room.seats[i].avatar} />
+            <b>{room.seats[i].name}</b>
+            <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : i === winner ? "" : `sisa ${match.counts[i]} kartu`}</span>
+          </li>
+        ))}
+      </ol>
+      {me.wants_next && waiting.length > 0 && <p className="quiet">Menunggu {waiting.map((s) => s.name).join(", ")}</p>}
+    </Dialog>
+  );
+}

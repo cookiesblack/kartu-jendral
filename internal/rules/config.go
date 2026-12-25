@@ -93,8 +93,8 @@ type Config struct {
 
 	FourKind string `json:"four_kind"`
 	FourWhen string `json:"four_when"`
-	// FourSuits mensyaratkan keempat kartu berbeda jenis. Dengan satu pack
-	// selalu begitu; dengan lebih, kartu kembar jadi tidak dihitung.
+	// FourSuits mensyaratkan empat simbol lengkap. Dengan satu pack selalu
+	// begitu; dengan lebih, kartu kembar jadi tidak dihitung.
 	FourSuits bool `json:"four_suits"`
 
 	EndMode string `json:"end_mode"`
@@ -130,6 +130,7 @@ func DefaultConfig() Config {
 		PassLocks:       true,
 		FourKind:        FourDeclare,
 		FourWhen:        FourAnytime,
+		FourSuits:       true,
 		EndMode:         EndFirstOut,
 		TurnSeconds:     30,
 	}

@@ -25,7 +25,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
     },
   ].filter((c) => c.show);
 
-  const kind = rules.packs > 1 && rules.four_suits ? "Empat kartu bernilai sama dan berbeda jenis" : "Empat kartu bernilai sama";
+  const kind = rules.four_suits ? "Empat kartu bernilai sama dengan simbol lengkap ♣ ♦ ♥ ♠" : "Empat kartu bernilai sama";
   const four = {
     declare: `${kind} adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang lain kalah.`,
     instant: `${kind} adalah KARTU JENDRAL. Siapa yang mendapatkannya langsung menang begitu kartu selesai dibagikan, dan semua yang lain kalah.`,
@@ -111,6 +111,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         <p>
           {four}
           {rules.four_kind === "declare" && when}
+          {rules.packs > 1 && rules.four_kind !== "off" && rules.four_suits && " Kartu kembar tidak dihitung, jadi 7♣ 7♣ 7♦ 7♥ belum cukup."}
         </p>
 
         <h3>Akhir permainan</h3>
@@ -187,7 +188,7 @@ export function JendralWarning({ rules }: { rules: RulesConfig }) {
     <p className="warning" role="status">
       Dengan {max_players} pemain, {chance > 0.95 ? "hampir semua" : `sekitar ${Math.round(chance * 20) * 5}%`} permainan
       langsung selesai karena ada yang menerima KARTU JENDRAL. Supaya lebih lama, kurangi kartu per pemain
-      {packs > 1 && !four_suits && " atau wajibkan empat jenis berbeda"} di aturan room.
+      {packs > 1 && !four_suits && " atau wajibkan empat simbol lengkap"} di aturan room.
     </p>
   );
 }
@@ -303,11 +304,11 @@ const groups: { title: string; fields: Field[] }[] = [
       },
       {
         key: "four_suits",
-        label: "Kartu kembar untuk empat sama",
+        label: "Simbol empat kartu sama",
         show: (r) => r.packs > 1 && r.four_kind !== "off",
         options: [
-          { value: false, text: "Boleh" },
-          { value: true, text: "Harus ♣ ♦ ♥ ♠" },
+          { value: true, text: "Harus lengkap ♣ ♦ ♥ ♠" },
+          { value: false, text: "Boleh kembar" },
         ],
       },
       {

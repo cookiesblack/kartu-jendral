@@ -16,6 +16,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026.
 6. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
 7. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
 8. Empat kartu sama adalah **KARTU JENDRAL**. Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
+9. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
 
 Urutan yang dipakai: 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2, Joker.
 
@@ -28,7 +29,8 @@ Contoh:
 | 6 6 6 3 3 | 8 8 8 5 5 | Sah |
 | 6 6 6 3 3 | 8 8 8 J J | Ditolak, pasangannya lebih tinggi dari 8 |
 | 8 8 8 7 7 | 9 9 9 3 3 | Sah, yang dibandingkan tiga samanya |
-| apa pun | Q Q Q Q | KARTU JENDRAL, permainan selesai |
+| apa pun | Q♣ Q♦ Q♥ Q♠ | KARTU JENDRAL, permainan selesai |
+| apa pun | Q♣ Q♣ Q♦ Q♥ | Ditolak, kurang ♠ |
 
 Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya, dan KARTU JENDRAL dikeluarkan pada giliran sendiri.
 
@@ -55,18 +57,18 @@ Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama
 
 ## Kalau memakai lebih dari satu pack
 
-Edwin meminta jumlah pack bisa dipilih, tapi belum menyebut aturan turunannya. Semua di bawah ini masih dugaan. Dengan satu pack, tidak ada yang berubah.
+Edwin sudah memastikan KARTU JENDRAL harus empat simbol lengkap (`four_suits`, bisa dilonggarkan per room). Sisanya di bawah ini masih dugaan. Dengan satu pack, tidak ada yang berubah.
 
 | Hal | Bawaan sekarang | Pengaturan | Pilihan lain |
 |---|---|---|---|
 | ♣3 dipegang beberapa orang | Yang ♣3-nya lebih dulu dibagikan mulai. Pemegang lain tidak wajib mengeluarkan ♣3 | `opening_tie` | `most`: yang memegang paling banyak |
 | Joker dari pack tambahan | Ikut dipakai, jadi 2 pack berisi 4 Joker | `jokers_each` | `false`: hanya Joker dari satu pack |
-| Kartu kembar untuk KARTU JENDRAL | Boleh, misalnya 7♣ 7♣ 7♦ 7♥ | `four_suits` | `true`: harus ♣ ♦ ♥ ♠ |
 
 Yang berlaku tetap:
 
 - **Dua kartu yang sama persis** tidak bisa saling mengalahkan, begitu juga dua Joker sewarna. Keduanya boleh bersama dalam tiga sama.
 - **Lima kartu sama atau lebih** tidak dimainkan sekaligus. KARTU JENDRAL cukup empat, dan sisanya kartu biasa.
+- **Empat kartu sama yang simbolnya belum lengkap** dimainkan sebagai tiga sama dan satuan. Game menyebutkan simbol mana yang kurang.
 - **Kartu per pemain** tidak pernah lebih dari 27, supaya masih terbaca di HP. Kartu yang tidak terbagi disisihkan tertutup.
 - **Jumlah pemain** tetap 2 sampai 6, berapa pun jumlah packnya.
 
@@ -84,29 +86,31 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 - **Peringkat sesudah ada pemenang biasa.** Diurutkan dari sisa kartu paling sedikit. Jumlah yang sama berbagi peringkat.
 - **Waktu habis.** Pemain otomatis pass. Kalau ia yang harus membuka putaran, server memilihkan kartu. KARTU JENDRAL tidak pernah dikeluarkan otomatis.
 
-## Seberapa sering empat kartu sama muncul
+## Seberapa sering KARTU JENDRAL muncul
 
-Dihitung dari 20.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL, sehingga permainan bisa selesai di putaran pertama.
+Dihitung dari 40.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL (empat simbol lengkap), sehingga permainan bisa selesai di putaran pertama.
 
 Paling banyak 18 kartu per pemain (bawaan):
 
 | Pack | 2 pemain | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|
-| 1 | 22% | 32% | 13% | 6% | 3% |
-| 2 | 52% | 66% | 76% | 82% | 87% |
-| 3 | 59% | 74% | 83% | 89% | 93% |
-| 4 | 62% | 78% | 86% | 91% | 95% |
+| 1 | 23% | 31% | 13% | 6% | 3% |
+| 2 | 17% | 24% | 30% | 36% | 42% |
+| 3 | 15% | 22% | 28% | 34% | 39% |
+| 4 | 15% | 21% | 27% | 33% | 38% |
 
-Dua cara menurunkannya, masing-masing diubah sendiri dari bawaan:
+Paling banyak 13 kartu per pemain (`max_hand`):
 
-| Pack | Pemain | Bawaan | Harus ♣ ♦ ♥ ♠ (`four_suits`) | Maks. 13 kartu (`max_hand`) | Keduanya |
+| Pack | 2 pemain | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|
-| 2 | 4 | 76% | 30% | 31% | 9% |
-| 2 | 6 | 87% | 42% | 43% | 13% |
-| 3 | 4 | 83% | 28% | 38% | 8% |
-| 3 | 6 | 93% | 39% | 50% | 12% |
+| 1 | 6% | 9% | 11% | 6% | 3% |
+| 2 | 5% | 7% | 9% | 11% | 13% |
+| 3 | 4% | 7% | 9% | 10% | 12% |
+| 4 | 4% | 7% | 8% | 10% | 12% |
 
-Pengaturan room menampilkan peringatan kalau peluangnya 70% ke atas. Cara lain adalah membatasi kapan KARTU JENDRAL boleh keluar (`four_when`).
+Kalau kartu dibagi habis (`max_hand` 0), 2 pack mencapai 75% untuk 3 pemain dan 83% untuk 4 pemain. Kalau kartu kembar dibolehkan (`four_suits` false), 2 pack dengan 4 pemain naik dari 30% menjadi 76%.
+
+Pengaturan room menampilkan peringatan kalau peluangnya 70% ke atas. Dengan aturan bawaan, peringatan itu tidak muncul untuk jumlah pack mana pun.
 
 ## Catatan dari internet, belum dipastikan
 

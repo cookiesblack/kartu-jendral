@@ -47,6 +47,8 @@ var (
 	JokerRed   = Card{Rank: RankJokerRed}
 )
 
+var suitSign = map[Suit]string{Clubs: "♣", Diamonds: "♦", Hearts: "♥", Spades: "♠"}
+
 const rankChars = "3456789TJQKA2"
 
 // IsJoker melaporkan apakah kartu ini Joker.
@@ -192,5 +194,5 @@ func (c Card) Label() string {
 	if face == "T" {
 		face = "10"
 	}
-	return face + map[Suit]string{Clubs: "♣", Diamonds: "♦", Hearts: "♥", Spades: "♠"}[c.Suit]
+	return face + suitSign[c.Suit]
 }

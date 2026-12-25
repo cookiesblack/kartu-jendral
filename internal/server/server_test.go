@@ -338,7 +338,7 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 		{"aturan bawaan", nil},
 		{"semua peringkat, bom", func(c *rules.Config) { c.EndMode = rules.EndRankAll; c.FourKind = rules.FourBomb }},
 		{"empat sama saat dibagi", func(c *rules.Config) { c.FourKind = rules.FourInstant }},
-		{"dua pack", func(c *rules.Config) { c.Packs, c.FourSuits = 2, true }},
+		{"dua pack", func(c *rules.Config) { c.Packs = 2 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

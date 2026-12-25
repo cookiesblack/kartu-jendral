@@ -91,6 +91,17 @@ export function copies(codes: CardCode[]): { id: string; code: CardCode }[] {
   return codes.map((code) => ({ code, id: `${code}.${(seen[code] = (seen[code] ?? 0) + 1)}` }));
 }
 
+/** Simbol yang masih kurang dari empat kartu sama di tangan, atau null kalau tidak ada yang nyaris. */
+export function almostFour(hand: CardCode[]): string | null {
+  const groups = new Map<string, string>();
+  for (const c of hand) if (!isJoker(c)) groups.set(c[0], (groups.get(c[0]) ?? "") + c[1]);
+  for (const [rank, suits] of groups) {
+    const missing = [...SUITS].filter((s) => !suits.includes(s));
+    if (suits.length >= 4 && missing.length) return `${rankText(rank + "C")} belum Jendral, kurang ${missing.map((s) => SIGNS[s]).join(" ")}`;
+  }
+  return null;
+}
+
 export function comboName(kind: Kind, size: number): string {
   return {
     single: "Satuan",
@@ -104,6 +115,7 @@ export function comboName(kind: Kind, size: number): string {
 
 const RANKS = "3456789TJQKA2";
 const SUITS = "CDHS";
+const SIGNS: Record<string, string> = { C: "♣", D: "♦", H: "♥", S: "♠" };
 
 const strength = (c: CardCode) => (isJoker(c) ? (c === "JR" ? 14 : 13) : RANKS.indexOf(c[0]));
 

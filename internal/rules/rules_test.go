@@ -194,25 +194,49 @@ func TestMoreThanFourSame(t *testing.T) {
 	if got := g.Hand(0); !slices.Equal(got, cards(t, "3C 7C KS")) {
 		t.Errorf("sisa %v", got)
 	}
-	g = game(t, config(func(c *Config) { c.Packs = 2 }), hand, "4C 5C")
-	play(t, g, 0, "7C 7C 7D 7H") // kembar boleh ikut
+	g = game(t, config(func(c *Config) { c.Packs, c.FourSuits = 2, false }), hand, "4C 5C")
+	play(t, g, 0, "7C 7C 7D 7H") // kembar boleh ikut kalau diatur begitu
 	if g.Reason() != WinFourKind {
 		t.Error("empat kartu sama dengan kembar tetap KARTU JENDRAL")
 	}
 }
 
+// KARTU JENDRAL harus empat simbol lengkap, berapa pun jumlah packnya.
 func TestFourSuits(t *testing.T) {
-	cfg := config(func(c *Config) { c.Packs, c.FourSuits = 2, true })
-	g := game(t, cfg, "3C 7C 7C 7D 7H", "4C 4D 4H 4S 4S")
-	wantErr(t, g.Declare(0), "no_four")
-	if err := g.Play(0, cards(t, "7C 7C 7D 7H")); err != ErrTwinFour {
-		t.Errorf("dapat %v", err)
+	for packs := 1; packs <= HardMaxPacks; packs++ {
+		cfg := config(func(c *Config) { c.Packs = packs })
+		g := game(t, cfg, "3C 7C 7C 7D 7H 7H", "4C 4D 4H 4S 4S")
+		wantErr(t, g.Declare(0), "no_four")
+		if len(g.Fours(0)) != 0 || len(g.Fours(1)) != 1 {
+			t.Errorf("%d pack: Fours %v %v", packs, g.Fours(0), g.Fours(1))
+		}
+		for _, set := range []string{"7C 7C 7D 7H", "7C 7C 7D 7H 7H"} {
+			err := g.Play(0, cards(t, set))
+			wantErr(t, err, "invalid_combo")
+			if !strings.Contains(err.Error(), "Belum KARTU JENDRAL, kurang ♠.") {
+				t.Errorf("%s: %v", set, err)
+			}
+		}
+		play(t, g, 0, "3C")
+		if err := g.Play(1, cards(t, "4H 4H 4S 4S")); err == nil {
+			t.Error("kartu yang tidak dipegang diterima")
+		}
+		if err := g.Play(1, cards(t, "4C 4D 4S 4S")); err == nil || !strings.Contains(err.Error(), "kurang ♥") {
+			t.Errorf("dapat %v", err)
+		}
+		play(t, g, 1, "4C 4D 4H 4S")
+		if g.Winner() != 1 || g.Reason() != WinFourKind {
+			t.Error("empat simbol lengkap harus menang")
+		}
 	}
-	play(t, g, 0, "3C")
-	wantErr(t, g.Play(1, cards(t, "4D 4H 4S 4S")), "invalid_combo")
-	play(t, g, 1, "4C 4D 4H 4S")
-	if g.Winner() != 1 {
-		t.Error("empat jenis berbeda harus menang")
+
+	instant := config(func(c *Config) { c.Packs, c.FourKind = 2, FourInstant })
+	if game(t, instant, "3C 7C 7C 7D 7H", "4C 5C").Over() {
+		t.Error("menang saat dibagikan juga butuh simbol lengkap")
+	}
+	bomb := config(func(c *Config) { c.Packs, c.FourKind = 2, FourBomb })
+	if _, ok := bomb.Identify(cards(t, "7C 7C 7D 7H")); ok {
+		t.Error("penggebuk juga butuh simbol lengkap")
 	}
 }
 

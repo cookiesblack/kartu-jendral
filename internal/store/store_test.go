@@ -104,6 +104,15 @@ func TestSeed(t *testing.T) {
 	if presets, err = s.Presets(ctx); err != nil || presets[0].Config.Jokers != 1 || presets[0].Config.MaxHand != 18 {
 		t.Fatalf("aturan sebagian harus dilengkapi bawaan: %+v %v", presets, err)
 	}
+	// Aturan ubahan yang tidak menyebut syarat simbol ikut bawaan; yang sengaja
+	// membolehkan kartu kembar tetap.
+	for config, want := range map[string]bool{`{}`: true, `{"packs":2}`: true, `{"packs":2,"four_suits":false}`: false} {
+		s.db.ExecContext(ctx, `UPDATE rule_presets SET config = ? WHERE slug = 'manado'`, config)
+		s.Seed(ctx, false)
+		if presets, err = s.Presets(ctx); err != nil || presets[0].Config.FourSuits != want {
+			t.Fatalf("%s: %+v %v", config, presets, err)
+		}
+	}
 	s.Seed(ctx, true)
 	if presets, _ = s.Presets(ctx); presets[0].Config.Jokers != 2 {
 		t.Fatal("--force harus mengembalikan aturan")
@@ -128,7 +137,7 @@ func TestOldPresetsAreUpdatedByMigration(t *testing.T) {
 		check        func(rules.Config) bool
 	}{
 		{"belum diubah", manado, func(c rules.Config) bool { return c == rules.DefaultConfig() }},
-		{"sudah diubah", changed, func(c rules.Config) bool { return c.Jokers == 1 && c.AllowPairs }},
+		{"sudah diubah", changed, func(c rules.Config) bool { return c.Jokers == 1 && c.AllowPairs && c.FourSuits }},
 	} {
 		s := open(t)
 		ctx := t.Context()

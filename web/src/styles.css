@@ -210,6 +210,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .status { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 6px; }
 .status .line { flex: 1; font-weight: 600; line-height: 1.2; }
 .mine.turn .line { color: var(--kuningan); font-size: 18px; }
+.mine.turn .line.long { font-size: 16px; }
 .status .ok { color: #a9e2a0; }
 .status .no { color: var(--bahaya); font-size: 15px; }
 .clock { min-width: 38px; padding: 2px 8px; border-radius: 8px; background: #0005; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }

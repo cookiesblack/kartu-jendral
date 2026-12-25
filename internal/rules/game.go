@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // Error adalah langkah yang ditolak mesin. Code stabil untuk program,
@@ -23,7 +24,6 @@ var (
 	ErrLonePair    = &Error{"invalid_combo", "Pasangan harus menyertai tiga kartu sama yang lebih tinggi."}
 	ErrPairTooHigh = &Error{"invalid_combo", "Pasangannya harus lebih rendah dari tiga kartu samanya."}
 	ErrTooManySame = &Error{"invalid_combo", "Cukup empat kartu bernilai sama, tidak boleh lebih."}
-	ErrTwinFour    = &Error{"invalid_combo", "Empat kartu samanya harus berbeda jenis, tanpa kartu kembar."}
 	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
@@ -213,16 +213,31 @@ func (c Config) explain(cards []Card) error {
 	c.SortCards(sorted)
 	four := len(sorted) >= 4 && sameRank(sorted) && !sorted[0].IsJoker() && (c.FourKind == FourDeclare || c.FourKind == FourBomb)
 	switch {
-	case four && len(sorted) > 4:
-		return ErrTooManySame
+	case four && c.FourSuits && suitCount(sorted) < 4:
+		return c.errMissingSuits(sorted)
 	case four:
-		return ErrTwinFour
+		return ErrTooManySame
 	case len(sorted) == 2 && sameRank(sorted) && c.AllowFull && !sorted[0].IsJoker():
 		return ErrLonePair
 	case len(sorted) == 5 && c.AllowFull && sameRank(sorted[:3]) && sameRank(sorted[3:]):
 		return ErrPairTooHigh
 	}
 	return ErrBadCombo
+}
+
+// errMissingSuits menjelaskan kenapa empat kartu sama belum dihitung.
+func (c Config) errMissingSuits(cards []Card) error {
+	var missing []string
+	for _, s := range []Suit{Clubs, Diamonds, Hearts, Spades} {
+		if !slices.ContainsFunc(cards, func(card Card) bool { return card.Suit == s }) {
+			missing = append(missing, suitSign[s])
+		}
+	}
+	name := "KARTU JENDRAL"
+	if c.FourKind != FourDeclare {
+		name = "empat kartu sama yang sah"
+	}
+	return &Error{"invalid_combo", "Belum " + name + ", kurang " + strings.Join(missing, " ") + "."}
 }
 
 func (g *Game) checkCombo(combo Combo) error {

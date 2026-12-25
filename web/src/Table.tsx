@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Avatar } from "./Avatar";
-import { Card, cardName, comboName, copies, sortHand } from "./Card";
+import { Card, almostFour, cardName, comboName, copies, sortHand } from "./Card";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
@@ -251,6 +251,8 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
     else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Keluarkan Kartu Jendral" : "Saran: pass dulu" });
   }
 
+  // Kartu kembar: jelaskan kenapa tombol KARTU JENDRAL tidak muncul.
+  const almost = room.rules.four_kind === "declare" && room.rules.four_suits && !mine.can_declare ? almostFour(mine.hand) : null;
   const rows = wide ? (hand.length > 20 ? 2 : 1) : hand.length > 20 ? 3 : hand.length > 9 ? 2 : 1;
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
@@ -259,8 +261,8 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
   return (
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
-        <span className="line">
-          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : "Giliranmu"}
+        <span className={`line ${almost ? "long" : ""}`}>
+          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>

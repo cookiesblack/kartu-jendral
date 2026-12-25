@@ -21,19 +21,22 @@ import (
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
+	"github.com/cookiesblack/kartu-jendral/internal/terms"
 )
 
 // memPlayers menggantikan database untuk tes.
 type memPlayers struct {
-	mu   sync.Mutex
-	list []room.Player
+	mu    sync.Mutex
+	list  []room.Player
+	terms []string
 }
 
-func (m *memPlayers) CreatePlayer(_ context.Context, name, avatar string) (room.Player, string, error) {
+func (m *memPlayers) CreatePlayer(_ context.Context, name, avatar, terms string) (room.Player, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p := room.Player{ID: int64(len(m.list) + 1), Name: name, Avatar: avatar}
 	m.list = append(m.list, p)
+	m.terms = append(m.terms, terms)
 	return p, fmt.Sprintf("token-%d", p.ID), nil
 }
 
@@ -58,6 +61,19 @@ func (m *memPlayers) UpdatePlayer(_ context.Context, p room.Player) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.list[p.ID-1] = p
+	return nil
+}
+
+func (m *memPlayers) AcceptedTerms(_ context.Context, id int64) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.terms[id-1], nil
+}
+
+func (m *memPlayers) AcceptTerms(_ context.Context, id int64, version string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.terms[id-1] = version
 	return nil
 }
 
@@ -93,6 +109,7 @@ func (r *memRecorder) MatchEnded(x room.MatchRecord) {
 type env struct {
 	t    *testing.T
 	url  string
+	srv  *Server
 	rec  *memRecorder
 	rate float64
 
@@ -128,11 +145,13 @@ func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
 	s := &Server{
 		Players: &memPlayers{}, Rooms: rooms, Presets: store.SeedPresets(),
 		MessageRate: e.rate,
+		Terms:       terms.Current(),
 		Static: fstest.MapFS{
 			"index.html":    {Data: []byte("<!doctype html><title>Jendral</title>")},
 			"assets/app.js": {Data: []byte("1")},
 		},
 	}
+	e.srv = s
 	srv := httptest.NewServer(s.Handler())
 	e.url = srv.URL
 	t.Cleanup(func() { rooms.Shutdown(); srv.CloseClientConnections(); srv.Close() })
@@ -142,7 +161,7 @@ func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
 func (e *env) signup(name string) string {
 	e.t.Helper()
 	res, err := http.Post(e.url+"/api/players", "application/json",
-		strings.NewReader(fmt.Sprintf(`{"name":%q,"avatar":"yaki"}`, name)))
+		strings.NewReader(fmt.Sprintf(`{"name":%q,"avatar":"yaki","terms":%q}`, name, e.srv.Terms.Version)))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -472,6 +491,7 @@ func TestServerRejectsIllegalAndDoubleActions(t *testing.T) {
 		{a, "play", start, cards("3C", "3C"), "card_not_in_hand"},
 		{a, "play", start, cards("4C"), "opening_card_required"},
 		{a, "play", start, cards("3C", "4C"), "invalid_combo"},
+		{a, "play", start, cards("3C", "3H"), "invalid_combo"}, // pasangan saja
 		{a, "play", start, nil, "invalid_combo"},
 		{a, "pass", start, nil, "cannot_pass_lead"},
 		{a, "declare", start, nil, "no_four"},
@@ -489,7 +509,7 @@ func TestServerRejectsIllegalAndDoubleActions(t *testing.T) {
 		t.Fatal("langkah yang ditolak mengubah meja")
 	}
 
-	if r := a.must("check", "cards", cards("3C", "3H")); r.Kind != rules.Pair {
+	if r := a.must("check", "cards", cards("3C", "4H", "5C")); r.Kind != rules.Run {
 		t.Fatalf("check: %+v", r)
 	}
 	a.must("play", "turn", start, "cards", cards("3C"))

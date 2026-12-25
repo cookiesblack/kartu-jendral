@@ -53,12 +53,13 @@ func Open(ctx context.Context, c config.Config) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 // CreatePlayer membuat pemain tamu. Token hanya dikembalikan sekali; yang
-// disimpan hanya hash-nya.
-func (s *Store) CreatePlayer(ctx context.Context, name, avatar string) (room.Player, string, error) {
+// disimpan hanya hash-nya. terms adalah versi ketentuan yang ia setujui.
+func (s *Store) CreatePlayer(ctx context.Context, name, avatar, terms string) (room.Player, string, error) {
 	token := rand.Text() + rand.Text()
 	hash := sha256.Sum256([]byte(token))
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO players (token_hash, display_name, avatar) VALUES (?, ?, ?)`, hash[:], name, avatar)
+		`INSERT INTO players (token_hash, display_name, avatar, terms_version, terms_accepted_at)
+		 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(3))`, hash[:], name, avatar, terms)
 	if err != nil {
 		return room.Player{}, "", err
 	}
@@ -91,6 +92,21 @@ func (s *Store) player(ctx context.Context, where string, arg any) (room.Player,
 func (s *Store) UpdatePlayer(ctx context.Context, p room.Player) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE players SET display_name = ?, avatar = ? WHERE id = ?`, p.Name, p.Avatar, p.ID)
+	return err
+}
+
+// AcceptedTerms membaca versi ketentuan yang terakhir disetujui pemain, atau
+// teks kosong kalau belum pernah.
+func (s *Store) AcceptedTerms(ctx context.Context, id int64) (string, error) {
+	var v sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT terms_version FROM players WHERE id = ?`, id).Scan(&v)
+	return v.String, err
+}
+
+// AcceptTerms mencatat persetujuan pemain atas satu versi ketentuan.
+func (s *Store) AcceptTerms(ctx context.Context, id int64, version string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE players SET terms_version = ?, terms_accepted_at = CURRENT_TIMESTAMP(3) WHERE id = ?`, version, id)
 	return err
 }
 

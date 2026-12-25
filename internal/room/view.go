@@ -122,7 +122,14 @@ func (r *Room) matchView(me int) *MatchView {
 		m.Result = &Result{Reason: g.Reason(), Ranks: g.Ranks()}
 	} else if g.Turn() == me {
 		seen := map[rules.Card]bool{}
-		for _, combo := range g.LegalMoves(me) {
+		m.Mine.CanPass = g.CheckPass(me) == nil
+		m.Mine.CanDeclare = g.CheckDeclare(me) == nil
+		m.Mine.Opening = g.Opening()
+		playable := g.LegalMoves(me)
+		if m.Mine.CanDeclare {
+			playable = append(playable, g.Fours(me)...)
+		}
+		for _, combo := range playable {
 			for _, c := range combo.Cards {
 				if !seen[c] {
 					seen[c] = true
@@ -130,9 +137,6 @@ func (r *Room) matchView(me int) *MatchView {
 				}
 			}
 		}
-		m.Mine.Opening = g.Opening()
-		m.Mine.CanPass = g.CheckPass(me) == nil
-		m.Mine.CanDeclare = g.CheckDeclare(me) == nil
 	}
 	return m
 }

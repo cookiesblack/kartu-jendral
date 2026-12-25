@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -19,11 +20,13 @@ var (
 	ErrNotTurn     = &Error{"not_your_turn", "Belum giliranmu."}
 	ErrNotInHand   = &Error{"card_not_in_hand", "Kartu itu tidak ada di tanganmu."}
 	ErrBadCombo    = &Error{"invalid_combo", "Kartu itu bukan kombinasi yang sah."}
+	ErrLonePair    = &Error{"invalid_combo", "Pasangan saja tidak boleh, harus menyertai tiga kartu sama yang lebih tinggi."}
+	ErrPairTooHigh = &Error{"invalid_combo", "Pasangannya harus lebih rendah dari tiga kartu samanya."}
 	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
-	ErrNoFour      = &Error{"no_four", "Kamu tidak punya empat kartu bernilai sama."}
-	ErrFourNotNow  = &Error{"four_not_now", "Empat kartu sama belum boleh ditunjukkan sekarang."}
+	ErrNoFour      = &Error{"no_four", "Kamu tidak punya Kartu Jendral, yaitu empat kartu bernilai sama."}
+	ErrFourNotNow  = &Error{"four_not_now", "Kartu Jendral belum boleh dikeluarkan sekarang."}
 	errOpeningCode = "opening_card_required"
 )
 
@@ -158,14 +161,38 @@ func (g *Game) Check(seat int, cards []Card) (Combo, error) {
 	if !containsAll(g.hands[seat], cards) {
 		return Combo{}, ErrNotInHand
 	}
+	if g.isJendral(cards) {
+		if err := g.CheckDeclare(seat); err != nil {
+			return Combo{}, err
+		}
+		return Combo{Kind: Four, Cards: cards}, nil
+	}
 	combo, ok := g.cfg.Identify(cards)
 	if !ok {
-		return Combo{}, ErrBadCombo
+		return Combo{}, g.cfg.explain(cards)
 	}
 	if err := g.checkCombo(combo); err != nil {
 		return Combo{}, err
 	}
 	return combo, nil
+}
+
+// isJendral melaporkan apakah cards adalah KARTU JENDRAL menurut aturan ini.
+func (g *Game) isJendral(cards []Card) bool {
+	return g.cfg.FourKind == FourDeclare && len(cards) == 4 && sameRank(cards) && !cards[0].IsJoker()
+}
+
+// explain memilih penjelasan untuk kartu yang bukan kombinasi sah.
+func (c Config) explain(cards []Card) error {
+	sorted := append([]Card(nil), cards...)
+	c.SortCards(sorted)
+	switch {
+	case len(sorted) == 2 && sameRank(sorted) && c.AllowFull && !sorted[0].IsJoker():
+		return ErrLonePair
+	case len(sorted) == 5 && c.AllowFull && sameRank(sorted[:3]) && sameRank(sorted[3:]):
+		return ErrPairTooHigh
+	}
+	return ErrBadCombo
 }
 
 func (g *Game) checkCombo(combo Combo) error {
@@ -194,6 +221,10 @@ func (g *Game) Play(seat int, cards []Card) error {
 	if err != nil {
 		return err
 	}
+	if g.isJendral(combo.Cards) {
+		g.winByFour(seat, combo.Cards[0].Rank)
+		return nil
+	}
 	g.hands[seat] = without(g.hands[seat], combo.Cards)
 	g.trick = &Trick{Combo: combo, By: seat}
 	g.opening = nil
@@ -204,7 +235,7 @@ func (g *Game) Play(seat int, cards []Card) error {
 	if len(g.hands[seat]) == 0 {
 		g.out = append(g.out, seat)
 		if g.cfg.EndMode == EndFirstOut || len(g.out) == len(g.hands)-1 {
-			g.finish(WinEmptyHand)
+			g.finish()
 			return nil
 		}
 	}
@@ -237,7 +268,8 @@ func (g *Game) CheckPass(seat int) error {
 	return nil
 }
 
-// Declare menunjukkan empat kartu bernilai sama untuk langsung menang.
+// Declare mengeluarkan KARTU JENDRAL, yaitu empat kartu bernilai sama. Sama
+// dengan memainkan keempat kartunya lewat Play.
 func (g *Game) Declare(seat int) error {
 	if err := g.CheckDeclare(seat); err != nil {
 		return err
@@ -262,6 +294,7 @@ func (g *Game) CheckDeclare(seat int) error {
 	return nil
 }
 
+// winByFour mengakhiri permainan: seat menang, semua yang lain kalah.
 func (g *Game) winByFour(seat int, rank Rank) {
 	four := Combo{Kind: Four}
 	for _, card := range g.hands[seat] {
@@ -272,9 +305,12 @@ func (g *Game) winByFour(seat int, rank Rank) {
 	g.hands[seat] = without(g.hands[seat], four.Cards)
 	g.trick = &Trick{Combo: four, By: seat}
 	g.record(Action{Kind: ActDeclare, Seat: seat, Combo: &four})
-	// Yang sudah habis kartunya lebih dulu tetap di depan.
-	g.out = append(g.out, seat)
-	g.finish(WinFourKind)
+	g.over, g.reason, g.opening = true, WinFourKind, nil
+	g.ranks = make([]int, len(g.hands))
+	for i := range g.ranks {
+		g.ranks[i] = 2 // tidak ada peringkat di antara yang kalah
+	}
+	g.ranks[seat] = 1
 }
 
 // advance memindahkan giliran, dan membersihkan meja kalau tidak ada lagi yang
@@ -305,11 +341,11 @@ func (g *Game) record(a Action) {
 	g.history = append(g.history, a)
 }
 
-// finish mengunci hasil. Pemain yang masih memegang kartu diurutkan menurut
+// finish mengunci hasil setelah ada yang kartunya habis. Pemain yang masih memegang kartu diurutkan menurut
 // sisa kartu; jumlah yang sama berbagi peringkat.
-func (g *Game) finish(reason WinReason) {
+func (g *Game) finish() {
 	g.over = true
-	g.reason = reason
+	g.reason = WinEmptyHand
 	g.opening = nil
 	g.ranks = make([]int, len(g.hands))
 	for i, seat := range g.out {
@@ -336,10 +372,19 @@ func (g *Game) LegalMoves(seat int) []Combo {
 		return nil
 	}
 	var out []Combo
-	for _, combo := range g.cfg.combosIn(g.hands[seat]) {
+	for _, combo := range g.cfg.combosIn(g.hands[seat], g.opening) {
 		if g.checkCombo(combo) == nil {
 			out = append(out, combo)
 		}
+	}
+	return out
+}
+
+// Fours mendaftar empat kartu bernilai sama di tangan seat, dari terlemah.
+func (g *Game) Fours(seat int) []Combo {
+	var out []Combo
+	for _, rank := range fourRanks(g.hands[seat]) {
+		out = append(out, Combo{Kind: Four, Cards: slices.DeleteFunc(g.Hand(seat), func(c Card) bool { return c.Rank != rank })})
 	}
 	return out
 }

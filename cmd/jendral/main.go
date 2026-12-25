@@ -16,6 +16,7 @@ import (
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/server"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
+	"github.com/cookiesblack/kartu-jendral/internal/terms"
 	"github.com/cookiesblack/kartu-jendral/web"
 )
 
@@ -146,7 +147,7 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 
 	recorder := store.NewRecorder(db)
 	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots})
-	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Static: web.Dist(), TrustProxy: cfg.TrustProxy}
+	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy}
 	srv := &http.Server{Addr: cfg.Addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	failed := make(chan error, 1)

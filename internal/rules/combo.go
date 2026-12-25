@@ -1,5 +1,7 @@
 package rules
 
+import "slices"
+
 // Kind adalah bentuk kartu yang dimainkan.
 type Kind string
 
@@ -7,18 +9,26 @@ const (
 	Single Kind = "single"
 	Pair   Kind = "pair"
 	Triple Kind = "triple"
+	Full   Kind = "full" // tiga sama ditambah pasangan yang lebih rendah
 	Run    Kind = "run"
 	Four   Kind = "four"
 )
 
 // Combo adalah sekumpulan kartu yang sudah dikenali bentuknya.
+// Cards urut dari terlemah, kecuali Full yang mendahulukan tiga samanya.
 type Combo struct {
 	Kind  Kind   `json:"kind"`
 	Cards []Card `json:"cards"`
 	Flush bool   `json:"flush,omitempty"`
 }
 
-func (c Combo) top() Card { return c.Cards[len(c.Cards)-1] }
+// Top adalah kartu yang menentukan kekuatan kombinasi.
+func (c Combo) Top() Card {
+	if c.Kind == Full {
+		return c.Cards[0]
+	}
+	return c.Cards[len(c.Cards)-1]
+}
 
 func (c Combo) isJoker() bool { return c.Kind == Single && c.Cards[0].IsJoker() }
 
@@ -54,6 +64,15 @@ func (c Config) Identify(cards []Card) (Combo, bool) {
 		return combo, true
 	}
 
+	// Pasangan lebih rendah selalu berada di depan setelah diurutkan. Tiga sama
+	// dengan pasangan yang lebih tinggi sengaja tidak dikenali.
+	if len(sorted) == 5 && sameRank(sorted[:2]) && sameRank(sorted[2:]) {
+		if !c.AllowFull {
+			return Combo{}, false
+		}
+		return Combo{Kind: Full, Cards: slices.Concat(sorted[2:], sorted[:2])}, true
+	}
+
 	if !c.AllowRuns || len(sorted) < c.RunMin {
 		return Combo{}, false
 	}
@@ -86,7 +105,7 @@ func sameRank(cards []Card) bool {
 func (c Config) Beats(a, b Combo) bool {
 	if a.Kind == Four || b.Kind == Four {
 		if a.Kind == b.Kind {
-			return a.top().Rank > b.top().Rank
+			return a.Top().Rank > b.Top().Rank
 		}
 		return a.Kind == Four
 	}
@@ -97,7 +116,7 @@ func (c Config) Beats(a, b Combo) bool {
 		return false
 	}
 	if a.isJoker() && b.isJoker() {
-		return c.JokerOrder == JokerRedHigh && a.top().Rank > b.top().Rank
+		return c.JokerOrder == JokerRedHigh && a.Top().Rank > b.Top().Rank
 	}
 	if a.Kind == Run {
 		if len(a.Cards) != len(b.Cards) {
@@ -107,18 +126,19 @@ func (c Config) Beats(a, b Combo) bool {
 			return a.Flush
 		}
 	}
-	if a.top().Rank != b.top().Rank {
-		return a.top().Rank > b.top().Rank
+	if a.Top().Rank != b.Top().Rank {
+		return a.Top().Rank > b.Top().Rank
 	}
-	return c.SuitsMatter && c.suitStrength(a.top().Suit) > c.suitStrength(b.top().Suit)
+	return c.SuitsMatter && c.suitStrength(a.Top().Suit) > c.suitStrength(b.Top().Suit)
 }
 
-// combosIn mendaftar kombinasi yang bisa dibentuk dari hand. Kartu bernilai
-// sama yang saling menggantikan tidak dijabarkan satu per satu: untuk setiap
-// bentuk dan setiap kartu c, daftar memuat versi terlemah dan terkuat yang
-// memakai c. Itu cukup untuk menjawab "kartu mana yang bisa dipakai" dan
-// "apa langkah termurah" tanpa ledakan jumlah kombinasi.
-func (c Config) combosIn(hand []Card) []Combo {
+// combosIn mendaftar kombinasi yang bisa dibentuk dari hand. Untuk seri, kartu
+// bernilai sama yang saling menggantikan tidak dijabarkan satu per satu: untuk
+// setiap seri dan setiap kartu c, daftar memuat versi terlemah dan terkuat yang
+// memakai c. Itu cukup untuk menjawab "kartu mana yang bisa dipakai" dan "apa
+// langkah termurah" tanpa ledakan jumlah kombinasi. Kalau must diisi, seri yang
+// melewati nilai must selalu memakai kartu itu.
+func (c Config) combosIn(hand []Card, must *Card) []Combo {
 	sorted := append([]Card(nil), hand...)
 	c.SortCards(sorted)
 	byRank := map[Rank][]Card{}
@@ -147,12 +167,19 @@ func (c Config) combosIn(hand []Card) []Combo {
 		add([]Card{card})
 	}
 	for r := Rank3; r <= Rank2; r++ {
-		group := byRank[r]
-		for size := 2; size <= len(group); size++ {
-			for _, card := range group {
-				rest := without(group, []Card{card})
-				add(append([]Card{card}, rest[:size-1]...))
-				add(append([]Card{card}, rest[len(rest)-(size-1):]...))
+		for size := 2; size <= len(byRank[r]); size++ {
+			for _, set := range subsets(byRank[r], size) {
+				add(set)
+			}
+		}
+		if !c.AllowFull {
+			continue
+		}
+		for _, triple := range subsets(byRank[r], 3) {
+			for q := Rank3; q < r; q++ {
+				for _, pair := range subsets(byRank[q], 2) {
+					add(slices.Concat(triple, pair))
+				}
 			}
 		}
 	}
@@ -164,6 +191,12 @@ func (c Config) combosIn(hand []Card) []Combo {
 	if c.RunWithTwo {
 		last = Rank2
 	}
+	pick := func(q Rank, i int) Card {
+		if must != nil && must.Rank == q && contains(byRank[q], *must) {
+			return *must
+		}
+		return byRank[q][i]
+	}
 	for lo := Rank3; lo <= last; lo++ {
 		for hi := lo; hi <= last && len(byRank[hi]) > 0; hi++ {
 			if int(hi-lo)+1 < c.RunMin {
@@ -174,8 +207,8 @@ func (c Config) combosIn(hand []Card) []Combo {
 					low, high := []Card{card}, []Card{card}
 					for q := lo; q <= hi; q++ {
 						if q != r {
-							low = append(low, byRank[q][0])
-							high = append(high, byRank[q][len(byRank[q])-1])
+							low = append(low, pick(q, 0))
+							high = append(high, pick(q, len(byRank[q])-1))
 						}
 					}
 					add(low)
@@ -191,6 +224,20 @@ func (c Config) combosIn(hand []Card) []Combo {
 					add(flush)
 				}
 			}
+		}
+	}
+	return out
+}
+
+// subsets mendaftar semua himpunan bagian cards berukuran size.
+func subsets(cards []Card, size int) [][]Card {
+	if size == 0 {
+		return [][]Card{nil}
+	}
+	var out [][]Card
+	for i := 0; i+size <= len(cards); i++ {
+		for _, rest := range subsets(cards[i+1:], size-1) {
+			out = append(out, append([]Card{cards[i]}, rest...))
 		}
 	}
 	return out

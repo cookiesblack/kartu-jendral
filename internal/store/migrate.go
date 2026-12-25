@@ -144,7 +144,13 @@ func runSQL(ctx context.Context, conn *sql.Conn, file string) error {
 	if err != nil {
 		return err
 	}
-	for _, stmt := range strings.Split(string(b), ";\n") {
+	var sqlText strings.Builder
+	for line := range strings.Lines(string(b)) {
+		if !strings.HasPrefix(line, "--") { // catatan boleh memuat apa saja
+			sqlText.WriteString(line)
+		}
+	}
+	for _, stmt := range strings.Split(sqlText.String(), ";\n") {
 		if stmt = strings.TrimSpace(stmt); stmt == "" {
 			continue
 		}

@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func TestMigrateUpDown(t *testing.T) {
 		t.Fatalf("status: %+v %v", all, err)
 	}
 	// Turun dengan room publik di dalamnya: datanya tidak boleh menghalangi.
-	p, _, err := s.CreatePlayer(t.Context(), "Edwin", "yaki")
+	p, _, err := s.CreatePlayer(t.Context(), "Edwin", "yaki", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,10 +114,59 @@ func TestSeed(t *testing.T) {
 	}
 }
 
+// Database yang diisi seed versi lama harus mendapat aturan baru lewat migrate
+// biasa, kecuali aturan yang sudah diubah sendiri.
+func TestOldPresetsAreUpdatedByMigration(t *testing.T) {
+	const manado = `{"min_players":2,"max_players":4,"jokers":2,"joker_order":"red_high","joker_beats":"single","max_hand":18,"opening_card":"3C","opening_must_play":true,"next_starter":"opening_card","suits_matter":false,"suit_order":"CDHS","allow_pairs":true,"allow_triples":true,"allow_runs":true,"run_min":3,"run_with_two":false,"run_longer_beats":false,"flush_run_higher":false,"pass_rule":"free","pass_locks":true,"four_kind":"declare","four_when":"anytime","end_mode":"first_out","turn_seconds":30}`
+	umum := strings.NewReplacer(`"min_players":2`, `"min_players":3`, `"four_kind":"declare"`, `"four_kind":"bomb"`,
+		`"end_mode":"first_out"`, `"end_mode":"rank_all"`, `"next_starter":"opening_card"`, `"next_starter":"loser"`,
+		`"flush_run_higher":false`, `"flush_run_higher":true`).Replace(manado)
+	changed := strings.Replace(manado, `"jokers":2`, `"jokers":1`, 1)
+
+	for _, tc := range []struct {
+		name, manado string
+		check        func(rules.Config) bool
+	}{
+		{"belum diubah", manado, func(c rules.Config) bool { return c == rules.DefaultConfig() }},
+		{"sudah diubah", changed, func(c rules.Config) bool { return c.Jokers == 1 && c.AllowPairs }},
+	} {
+		s := open(t)
+		ctx := t.Context()
+		for { // mundur sampai sebelum 0003
+			down, err := s.MigrateDown(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if down == "0003_aturan_manado" {
+				break
+			}
+		}
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO rule_presets (slug, name, description, sort_order, config) VALUES ('manado','Jendral Manado','lama',0,?), ('umum','Jendral umum','lama',1,?)`, tc.manado, umum); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MigrateUp(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Seed(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Presets(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !tc.check(got[0].Config) {
+			t.Errorf("%s: %+v", tc.name, got[0].Config)
+		}
+		if got[1].Config != SeedPresets()[1].Config {
+			t.Errorf("%s: aturan umum %+v", tc.name, got[1].Config)
+		}
+	}
+}
+
 func TestPlayersAndMatches(t *testing.T) {
 	s := open(t)
 	ctx := t.Context()
-	p, token, err := s.CreatePlayer(ctx, "Edu 🃏", "yaki")
+	p, token, err := s.CreatePlayer(ctx, "Edu 🃏", "yaki", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,6 +175,20 @@ func TestPlayersAndMatches(t *testing.T) {
 	}
 	if _, err := s.PlayerByToken(ctx, token+"x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("token salah: %v", err)
+	}
+	if v, err := s.AcceptedTerms(ctx, p.ID); err != nil || v != "v1" {
+		t.Fatalf("ketentuan %q %v", v, err)
+	}
+	if err := s.AcceptTerms(ctx, p.ID, "v2"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.AcceptedTerms(ctx, p.ID); v != "v2" {
+		t.Fatalf("ketentuan %q, mau v2", v)
+	}
+	// Pemain dari sebelum ada ketentuan.
+	s.db.ExecContext(ctx, `UPDATE players SET terms_version = NULL WHERE id = ?`, p.ID)
+	if v, err := s.AcceptedTerms(ctx, p.ID); err != nil || v != "" {
+		t.Fatalf("pemain lama: %q %v", v, err)
 	}
 	p.Name = "Edwin"
 	if err := s.UpdatePlayer(ctx, p); err != nil {

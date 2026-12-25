@@ -21,7 +21,7 @@ const (
 	PassFree  = "free"  // boleh pass kapan saja saat melawan kartu
 	PassStuck = "stuck" // hanya boleh pass kalau tidak punya kartu yang sah
 
-	FourDeclare = "declare" // pemilik menunjukkan empat kartu lalu langsung menang
+	FourDeclare = "declare" // KARTU JENDRAL: dikeluarkan, permainan selesai, yang lain kalah
 	FourInstant = "instant" // langsung menang begitu kartu selesai dibagikan
 	FourBomb    = "bomb"    // tidak langsung menang, tapi mengalahkan apa pun
 	FourOff     = "off"     // tidak punya arti khusus
@@ -61,8 +61,11 @@ type Config struct {
 	// SuitOrder adalah urutan jenis kartu dari yang paling lemah.
 	SuitOrder string `json:"suit_order"`
 
+	// AllowPairs mengizinkan pasangan berdiri sendiri. Pasangan yang menyertai
+	// tiga kartu sama diatur AllowFull.
 	AllowPairs     bool `json:"allow_pairs"`
 	AllowTriples   bool `json:"allow_triples"`
+	AllowFull      bool `json:"allow_full"`
 	AllowRuns      bool `json:"allow_runs"`
 	RunMin         int  `json:"run_min"`
 	RunWithTwo     bool `json:"run_with_two"`
@@ -81,9 +84,8 @@ type Config struct {
 	TurnSeconds int `json:"turn_seconds"`
 }
 
-// DefaultConfig adalah aturan Jendral Manado sementara. Yang sudah pasti dari
-// rencana game: pembuka ♣3, kartu harus lebih tinggi, 2 tertinggi, Joker
-// mengalahkan 2, dan empat kartu sama langsung menang. Sisanya masih dugaan.
+// DefaultConfig adalah aturan Jendral Manado. Yang sudah dipastikan Edwin dan
+// yang masih dugaan dipisahkan di docs/ATURAN.md.
 func DefaultConfig() Config {
 	return Config{
 		MinPlayers:      2,
@@ -97,8 +99,9 @@ func DefaultConfig() Config {
 		NextStarter:     StartOpeningCard,
 		SuitsMatter:     false,
 		SuitOrder:       "CDHS",
-		AllowPairs:      true,
+		AllowPairs:      false,
 		AllowTriples:    true,
+		AllowFull:       true,
 		AllowRuns:       true,
 		RunMin:          3,
 		PassRule:        PassFree,

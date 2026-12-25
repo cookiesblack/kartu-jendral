@@ -24,6 +24,7 @@ const (
 	// Alasan tutup yang dikenali frontend.
 	closeUnauthorized websocket.StatusCode = 4001
 	closeReplaced     websocket.StatusCode = 4002
+	closeTerms        websocket.StatusCode = 4003
 )
 
 // request adalah semua bentuk pesan dari pemain. ID dikembalikan di jawaban.
@@ -64,6 +65,7 @@ type client struct {
 var (
 	errReplaced = errors.New("dibuka di tempat lain")
 	errTooSlow  = errors.New("sambungan terlalu lambat")
+	errTerms    = errors.New("ketentuan belum disetujui")
 )
 
 // Send mengubah pesan menjadi JSON saat itu juga, karena isinya dijaga kunci
@@ -94,9 +96,12 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 
 	player, err := s.authenticate(r.Context(), conn)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
 			conn.Close(closeUnauthorized, "sesi tidak dikenal")
-		} else {
+		case errors.Is(err, errTerms):
+			conn.Close(closeTerms, "ketentuan belum disetujui")
+		default:
 			conn.Close(websocket.StatusPolicyViolation, "gagal masuk")
 		}
 		return
@@ -123,7 +128,15 @@ func (s *Server) authenticate(ctx context.Context, conn *websocket.Conn) (room.P
 	if json.Unmarshal(data, &req) != nil || req.Type != "auth" {
 		return room.Player{}, errors.New("pesan pertama harus auth")
 	}
-	return s.Players.PlayerByToken(ctx, req.Token)
+	p, err := s.Players.PlayerByToken(ctx, req.Token)
+	if err != nil {
+		return p, err
+	}
+	accepted, err := s.Players.AcceptedTerms(ctx, p.ID)
+	if err == nil && accepted != s.Terms.Version {
+		err = errTerms // tanpa ini permainan tidak bisa dimasuki lewat jalan lain
+	}
+	return p, err
 }
 
 func (c *client) write(ctx context.Context, conn *websocket.Conn) {

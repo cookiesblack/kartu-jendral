@@ -19,14 +19,17 @@ import (
 
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
+	"github.com/cookiesblack/kartu-jendral/internal/terms"
 )
 
 // Players adalah bagian database yang dibutuhkan server.
 type Players interface {
-	CreatePlayer(ctx context.Context, name, avatar string) (room.Player, string, error)
+	CreatePlayer(ctx context.Context, name, avatar, terms string) (room.Player, string, error)
 	PlayerByToken(ctx context.Context, token string) (room.Player, error)
 	PlayerByID(ctx context.Context, id int64) (room.Player, error)
 	UpdatePlayer(ctx context.Context, p room.Player) error
+	AcceptedTerms(ctx context.Context, id int64) (string, error)
+	AcceptTerms(ctx context.Context, id int64, version string) error
 }
 
 // Avatars adalah avatar yang digambar di frontend.
@@ -36,6 +39,7 @@ type Server struct {
 	Players    Players
 	Rooms      *room.Manager
 	Presets    []store.Preset
+	Terms      terms.Document
 	Static     fs.FS // hasil build frontend
 	TrustProxy bool
 	// MessageRate adalah batas pesan per detik per sambungan, bawaannya 15.
@@ -53,6 +57,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Presets) })
+	mux.HandleFunc("GET /api/terms", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Terms) })
+	mux.HandleFunc("POST /api/terms", s.acceptTerms)
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PUT /api/me", s.updateMe)
@@ -79,6 +85,7 @@ func securityHeaders(next http.Handler) http.Handler {
 type profile struct {
 	Name   string `json:"name"`
 	Avatar string `json:"avatar"`
+	Terms  string `json:"terms"` // versi yang disetujui, hanya untuk pemain baru
 }
 
 func (p *profile) clean() error {
@@ -119,12 +126,39 @@ func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, token, err := s.Players.CreatePlayer(r.Context(), in.Name, in.Avatar)
+	if in.Terms != s.Terms.Version {
+		termsRequired(w)
+		return
+	}
+	p, token, err := s.Players.CreatePlayer(r.Context(), in.Name, in.Avatar, in.Terms)
 	if err != nil {
 		serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "player": p})
+}
+
+func termsRequired(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "terms_required", "Setujui dulu ketentuan penggunaan yang berlaku.")
+}
+
+// acceptTerms mencatat persetujuan pemain lama atas versi yang berlaku. Versi
+// lain ditolak, supaya yang tercatat pasti teks yang ia lihat.
+func (s *Server) acceptTerms(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.authorize(w, r)
+	if !ok {
+		return
+	}
+	var in struct{ Version string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&in); err != nil || in.Version != s.Terms.Version {
+		termsRequired(w)
+		return
+	}
+	if err := s.Players.AcceptTerms(r.Context(), p.ID, in.Version); err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"version": in.Version})
 }
 
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (room.Player, bool) {

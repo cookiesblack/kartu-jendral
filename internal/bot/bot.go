@@ -7,6 +7,7 @@ import "github.com/cookiesblack/kartu-jendral/internal/rules"
 
 // View adalah semua yang diketahui satu pemain pada gilirannya.
 type View struct {
+	Rules      rules.Config
 	Hand       []rules.Card
 	Moves      []rules.Combo // langkah yang sah
 	Leading    bool          // membuka putaran, tidak ada kartu yang dilawan
@@ -25,6 +26,7 @@ type Decision struct {
 func ViewOf(g *rules.Game) View {
 	seat := g.Turn()
 	v := View{
+		Rules:      g.Config(),
 		Hand:       g.Hand(seat),
 		Moves:      g.LegalMoves(seat),
 		Leading:    g.Trick() == nil,
@@ -57,8 +59,8 @@ func Choose(v View) Decision {
 		if len(rest) == 0 {
 			return Decision{Cards: m.Cards}
 		}
-		top := m.Cards[len(m.Cards)-1].Rank
-		cost := 10*float64(turnsLeft(rest)) + 0.4*float64(top)
+		top := m.Top().Rank
+		cost := 10*float64(turnsLeft(v.Rules, rest)) + 0.4*float64(top)
 		switch {
 		case danger && !v.Leading:
 			// Lawan hampir habis: rebut putaran, kartu kuat boleh keluar.
@@ -76,7 +78,7 @@ func Choose(v View) Decision {
 	if best < 0 {
 		return Decision{}
 	}
-	if v.CanPass && bestCost > 10*float64(turnsLeft(v.Hand))+5 && !danger {
+	if v.CanPass && bestCost > 10*float64(turnsLeft(v.Rules, v.Hand))+5 && !danger {
 		return Decision{}
 	}
 	return Decision{Cards: v.Moves[best].Cards}
@@ -84,21 +86,42 @@ func Choose(v View) Decision {
 
 // turnsLeft menaksir berapa kali lagi harus mengeluarkan kartu sampai habis,
 // yaitu yang terkecil antara "kumpulkan seri dulu" dan "nilai sama dulu".
-func turnsLeft(hand []rules.Card) int {
+func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 	var count [rules.RankJokerRed + 1]int
 	for _, c := range hand {
 		count[c.Rank]++
 	}
 	groups := func(count [rules.RankJokerRed + 1]int) int {
-		n := 0
+		n, pairs := 0, 0 // pairs: pasangan lebih rendah yang belum menumpang
 		for _, k := range count {
-			if k > 0 {
-				n += (k + 2) / 3
+			if cfg.AllowTriples && k >= 3 {
+				n++
+				k -= 3
+				if cfg.AllowFull && pairs > 0 { // ikut keluar bersama tiga sama ini
+					pairs--
+					n--
+					if !cfg.AllowPairs {
+						n--
+					}
+				}
+			}
+			switch {
+			case k == 2 && cfg.AllowPairs:
+				n++
+				pairs++
+			case k == 2:
+				n += 2
+				pairs++
+			default:
+				n += k
 			}
 		}
 		return n
 	}
 	plain := groups(count)
+	if !cfg.AllowRuns {
+		return plain
+	}
 
 	runs := 0
 	for lo := rules.Rank3; lo <= rules.RankAce; {

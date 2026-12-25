@@ -124,7 +124,8 @@ func TestConfigValidateRejects(t *testing.T) {
 
 func TestIdentify(t *testing.T) {
 	bomb := func(c *Config) { c.FourKind = FourBomb }
-	noPair := func(c *Config) { c.AllowPairs = false }
+	pairs := func(c *Config) { c.AllowPairs = true }
+	noFull := func(c *Config) { c.AllowFull = false }
 	noTriple := func(c *Config) { c.AllowTriples = false }
 	noRun := func(c *Config) { c.AllowRuns = false }
 	run4 := func(c *Config) { c.RunMin = 4 }
@@ -136,13 +137,23 @@ func TestIdentify(t *testing.T) {
 	}{
 		{"5H", config(), Single},
 		{"JB", config(), Single},
-		{"5H 5C", config(), Pair},
-		{"5H 5C", config(noPair), ""},
+		{"5H 5C", config(), ""}, // pasangan saja tidak boleh
+		{"5H 5C", config(pairs), Pair},
 		{"5H 6C", config(), ""},
 		{"JB JR", config(), ""},
 		{"5H JR", config(), ""},
 		{"5H 5C 5D", config(), Triple},
 		{"5H 5C 5D", config(noTriple), ""},
+		{"8H 8C 8D 5S 5C", config(), Full},
+		{"5S 8C 5C 8D 8H", config(), Full},
+		{"2H 2C 2D AS AC", config(), Full},
+		{"8H 8C 8D 9S 9C", config(), ""}, // pasangan lebih tinggi
+		{"3H 3C 3D 2S 2C", config(), ""},
+		{"8H 8C 8D 5S 5C", config(noFull), ""},
+		{"8H 8C 8D 5S 6C", config(), ""},
+		{"8H 8C 8D 5S", config(), ""},
+		{"8H 8C 8D 8S 5C", config(), ""},
+		{"8H 8C 8D JB JR", config(), ""},
 		{"5H 5C 5D 5S", config(), ""},
 		{"5H 5C 5D 5S", config(bomb), Four},
 		{"7C 5H 6D", config(), Run},
@@ -171,6 +182,7 @@ func TestBeats(t *testing.T) {
 	longer := func(c *Config) { c.RunLongerBeats = true }
 	flush := func(c *Config) { c.FlushRunHigher = true }
 	bomb := func(c *Config) { c.FourKind = FourBomb }
+	pairs := func(c *Config) { c.AllowPairs = true }
 	for _, tc := range []struct {
 		name, a, b string
 		cfg        Config
@@ -189,13 +201,24 @@ func TestBeats(t *testing.T) {
 		{"Joker merah di atas hitam", "JR", "JB", config(), true},
 		{"Joker hitam di bawah merah", "JB", "JR", config(), false},
 		{"Joker sama kuat", "JR", "JB", config(equal), false},
-		{"Joker lawan pasangan", "JR", "3C 3D", config(), false},
-		{"Joker lawan pasangan, diizinkan", "JR", "3C 3D", config(anyc), true},
+		{"Joker lawan pasangan", "JR", "3C 3D", config(pairs), false},
+		{"Joker lawan pasangan, diizinkan", "JR", "3C 3D", config(anyc, pairs), true},
 		{"Joker lawan seri, diizinkan", "JB", "3C 4C 5C", config(anyc), true},
-		{"pasangan lawan pasangan", "5C 5D", "4C 4D", config(), true},
-		{"pasangan lawan satuan", "5C 5D", "4C", config(), false},
-		{"satuan lawan pasangan", "2C", "4C 4D", config(), false},
-		{"tiga lawan tiga", "5C 5D 5H", "4C 4D 4H", config(), true},
+		{"pasangan lawan pasangan", "5C 5D", "4C 4D", config(pairs), true},
+		{"pasangan lawan satuan", "5C 5D", "4C", config(pairs), false},
+		{"satuan lawan pasangan", "2C", "4C 4D", config(pairs), false},
+		{"tiga lebih tinggi", "5C 5D 5H", "4C 4D 4H", config(), true},
+		{"tiga lebih rendah", "4C 4D 4H", "5C 5D 5H", config(), false},
+		{"satuan lawan tiga", "2C", "4C 4D 4H", config(), false},
+		{"seri lawan tiga", "7C 8D 9H", "4C 4D 4H", config(), false},
+		{"Joker lawan tiga", "JR", "4C 4D 4H", config(), false},
+		{"3+2 lebih tinggi", "9C 9D 9H 3C 3D", "8C 8D 8H 7C 7D", config(), true}, // pasangannya tidak ikut dihitung
+		{"3+2 lebih rendah", "8C 8D 8H 7C 7D", "9C 9D 9H 3C 3D", config(), false},
+		{"3+2 lawan tiga", "9C 9D 9H 3C 3D", "8C 8D 8H", config(), false},
+		{"tiga lawan 3+2", "9C 9D 9H", "8C 8D 8H 3C 3D", config(), false},
+		{"3+2 lawan satuan", "9C 9D 9H 3C 3D", "8C", config(), false},
+		{"3+2 lawan seri 5 kartu", "9C 9D 9H 3C 3D", "3H 4D 5H 6H 7H", config(), false},
+		{"seri 5 kartu lawan 3+2", "7C 8D 9H TH JH", "8C 8D 8H 3C 3D", config(), false},
 		{"seri lebih tinggi", "5C 6D 7H", "4C 5D 6H", config(), true},
 		{"seri lebih panjang", "3C 4D 5H 6H", "7C 8D 9H", config(), false},
 		{"seri lebih panjang, diizinkan", "3C 4D 5H 6H", "7C 8D 9H", config(longer), true},
@@ -265,10 +288,14 @@ func TestOpening(t *testing.T) {
 	}
 	wantErr(t, g.Play(1, cards(t, "3D")), "opening_card_required")
 	wantErr(t, g.Pass(1), "cannot_pass_lead")
-	play(t, g, 1, "3D 3C")
+	play(t, g, 1, "3C")
 	if g.Opening() != nil {
 		t.Error("syarat kartu pembuka harus hilang setelah langkah pertama")
 	}
+
+	// 3♣ boleh ikut sebagai pasangan di bawah tiga kartu sama.
+	full := game(t, config(), "4C 5C", "3C 3D 8H 8S 8C 9H")
+	play(t, full, 1, "8H 8S 8C 3D 3C")
 
 	free := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "4C 5C", "3C 8H")
 	play(t, free, 1, "8H")
@@ -308,7 +335,7 @@ func TestIllegalMoves(t *testing.T) {
 	wantErr(t, g.Play(0, cards(t, "3C 9C")), "invalid_combo")
 	wantErr(t, g.Play(0, nil), "invalid_combo")
 	play(t, g, 0, "3C")
-	wantErr(t, g.Play(1, cards(t, "5D 5H")), "does_not_beat")
+	wantErr(t, g.Play(1, cards(t, "5D 5H")), "invalid_combo")
 	wantErr(t, g.Pass(0), "not_your_turn")
 	if g.Seq() != 1 || g.Counts()[1] != 3 {
 		t.Error("langkah yang ditolak tidak boleh mengubah keadaan")
@@ -389,6 +416,80 @@ func TestFourDeclare(t *testing.T) {
 	wantErr(t, g.Play(2, cards(t, "6C")), "match_over")
 }
 
+// KARTU JENDRAL: yang mengeluarkan menang, semua yang lain kalah tanpa
+// peringkat, berapa pun sisa kartunya.
+func TestJendralEndsGameEveryoneElseLoses(t *testing.T) {
+	g := game(t, config(), "3C 9C", "5C 5D 5H 5S 8H 9H TH", "6C", "7C JD QD")
+	play(t, g, 0, "3C")
+	play(t, g, 1, "5S 5C 5H 5D") // memainkan keempat kartunya sama dengan Declare
+	if !g.Over() || g.Reason() != WinFourKind {
+		t.Fatal("Kartu Jendral harus mengakhiri permainan")
+	}
+	want := []int{2, 1, 2, 2}
+	for i, r := range g.Ranks() {
+		if r != want[i] {
+			t.Fatalf("peringkat %v, mau %v", g.Ranks(), want)
+		}
+	}
+	last := g.History()[len(g.History())-1]
+	if last.Kind != ActDeclare || last.Combo.Kind != Four || len(g.Hand(1)) != 3 {
+		t.Fatalf("riwayat atau tangan salah: %+v", last)
+	}
+
+	// Mengalahkan apa pun di meja, termasuk Joker dan 3+2, dan boleh di langkah pertama.
+	for _, table := range []string{"JR", "8C 8D 8S 4C 4D"} {
+		g := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "3C 9C "+table, "5C 5D 5H 5S 8H")
+		play(t, g, 0, table)
+		play(t, g, 1, "5C 5D 5H 5S")
+		if g.Winner() != 1 {
+			t.Fatalf("Jendral di atas %s tidak menang", table)
+		}
+	}
+	first := game(t, config(), "3C 5C 5D 5H 5S", "4C 8H")
+	play(t, first, 0, "5C 5D 5H 5S")
+
+	// Yang sudah lebih dulu habis kartunya pun ikut kalah.
+	all := game(t, config(func(c *Config) { c.EndMode = EndRankAll }), "3C", "5C 5D 5H 5S 8H", "6C 7C")
+	play(t, all, 0, "3C")
+	play(t, all, 1, "5C 5D 5H 5S")
+	if all.Winner() != 1 || all.Ranks()[0] != 2 {
+		t.Fatalf("peringkat %v", all.Ranks())
+	}
+}
+
+func TestJendralWithTwoSetsPlaysChosenOne(t *testing.T) {
+	g := game(t, config(), "3C 5C 5D 5H 5S 9C 9D 9H 9S", "4C 8H")
+	if n := len(g.Fours(0)); n != 2 {
+		t.Fatalf("%d set, mau 2", n)
+	}
+	play(t, g, 0, "5C 5D 5H 5S")
+	if g.Trick().Combo.Top().Rank != 5 {
+		t.Fatal("yang dikeluarkan harus yang dipilih")
+	}
+}
+
+func TestTripleAndFullInPlay(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.OpeningMustPlay = false }),
+		"3C 4C 4D 4H KC", "6C 6D 6H 3D 3H 9C", "8C 8D 8S 7C 7D TC")
+	play(t, g, 0, "4C 4D 4H")
+	wantErr(t, g.Play(1, cards(t, "6C 6D 6H 3D 3H")), "does_not_beat")
+	play(t, g, 1, "6C 6D 6H")
+	play(t, g, 2, "8C 8D 8S")
+
+	f := game(t, config(func(c *Config) { c.OpeningMustPlay = false }),
+		"3C 3S 4C 4D 4H KC", "6C 6D 6H 9D 9H 5C 5D", "8C 8D 8S 7C 7D TC")
+	wantErr(t, f.Play(0, cards(t, "3C 3S")), "invalid_combo")
+	play(t, f, 0, "4C 4D 4H 3C 3S")
+	wantErr(t, f.Play(1, cards(t, "6C 6D 6H")), "does_not_beat")
+	err := f.Play(1, cards(t, "6C 6D 6H 9D 9H"))
+	wantErr(t, err, "invalid_combo")
+	if err != ErrPairTooHigh {
+		t.Fatalf("penjelasan salah: %v", err)
+	}
+	play(t, f, 1, "6C 6D 6H 5C 5D")
+	play(t, f, 2, "8C 8D 8S 7C 7D")
+}
+
 func TestFourWhen(t *testing.T) {
 	lead := game(t, config(func(c *Config) { c.FourWhen = FourOnLead }), "3C 9C", "5C 5D 5H 5S 8H")
 	play(t, lead, 0, "3C")
@@ -399,7 +500,7 @@ func TestFourWhen(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	vs := game(t, config(func(c *Config) { c.FourWhen = FourVsSingle }), "3C 3D 9C", "5C 5D 5H 5S 8H 8D")
+	vs := game(t, config(func(c *Config) { c.FourWhen = FourVsSingle; c.AllowPairs = true }), "3C 3D 9C", "5C 5D 5H 5S 8H 8D")
 	play(t, vs, 0, "3C 3D")
 	wantErr(t, vs.Declare(1), "four_not_now")
 	play(t, vs, 1, "8H 8D")
@@ -489,7 +590,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.NextStarter = pick(StartOpeningCard, StartWinner, StartLoser)
 		c.SuitsMatter = flip()
 		c.SuitOrder = pick("CDHS", "DCHS", "SHDC")
-		c.AllowPairs, c.AllowTriples, c.AllowRuns = flip(), flip(), flip()
+		c.AllowPairs, c.AllowTriples, c.AllowFull, c.AllowRuns = flip(), flip(), flip(), flip()
 		c.RunMin = 3 + r.IntN(3)
 		c.RunWithTwo, c.RunLongerBeats, c.FlushRunHigher = flip(), flip(), flip()
 		c.PassRule = pick(PassFree, PassStuck)
@@ -557,7 +658,7 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 
 // Membandingkan LegalMoves dengan pencarian semua himpunan bagian.
 func TestLegalMovesMatchBruteForce(t *testing.T) {
-	for seed := range uint64(250) {
+	for seed := range uint64(1200) {
 		r := rand.New(rand.NewPCG(seed, 99))
 		cfg := randomConfig(r)
 		cfg.MaxHand = 10

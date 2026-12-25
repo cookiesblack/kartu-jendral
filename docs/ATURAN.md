@@ -17,6 +17,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026.
 7. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
 8. Empat kartu sama adalah **KARTU JENDRAL**. Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
 9. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
+10. **Seri** ada di Manado, misalnya 5-6-7. Rinciannya, seperti panjang minimal, masih dugaan di bawah.
 
 Urutan yang dipakai: 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2, Joker.
 
@@ -45,7 +46,8 @@ Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama
 | Joker merah dan hitam | Merah lebih tinggi | `joker_order` | `equal`: sama kuat |
 | Joker melawan apa | Kartu satuan saja | `joker_beats` | `any`: bentuk apa pun |
 | Jenis kartu (♣♦♥♠) | Tidak menentukan | `suits_matter`, `suit_order` | Menentukan kalau nilainya sama |
-| Seri | Boleh, minimal 3 kartu, 2 tidak ikut | `allow_runs`, `run_min`, `run_with_two` | Tidak boleh, atau batas lain |
+| Panjang seri | Minimal 3 kartu | `run_min` | Minimal 4 atau 5 |
+| Kartu 2 di dalam seri | Tidak ikut, jadi A yang tertinggi | `run_with_two` | Boleh ikut |
 | Seri melawan seri | Harus sama panjang | `run_longer_beats` | Yang lebih panjang menang |
 | Seri satu jenis | Sama saja dengan seri biasa | `flush_run_higher` | Di atas seri biasa |
 | Pass | Boleh kapan saja, kecuali saat membuka putaran | `pass_rule` | `stuck`: hanya kalau tidak bisa melawan |
@@ -123,7 +125,7 @@ Dicari pada 25 Desember 2026. Tidak ada sumber yang menyebut Manado, jadi ini ha
 - Boleh pass walaupun punya kartu yang bisa melawan. Permainan memakai peringkat dan nilai, dan yang kalah menukar kartu dengan yang menang ([1], [2]).
 - Aplikasi lain bernama Jend'ral dimainkan 2 sampai 4 orang, dengan empat kartu 2 sebagai kombinasi terkuat ([3]).
 
-Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`allow_pairs`, `allow_triples`, `allow_full`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
+Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`allow_pairs`, `allow_triples`, `allow_full`, `allow_runs`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
 
 [1]: https://tipstrikmainpokeronline.blogspot.com/2019/12/tips-cara-bermain-kartu-jendral.html
 [2]: http://suarrich-netmark.blogspot.com/2011/02/bermain-jendral-bisa-mengurangi-stress.html

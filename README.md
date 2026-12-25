@@ -1,0 +1,117 @@
+# Jendral
+
+Game kartu Jendral ala Manado untuk web, di HP maupun desktop. Bisa main bersama teman lewat kode room, atau latihan lawan bot.
+
+- **Backend:** Go, satu binary yang juga membawa frontend
+- **Frontend:** React, TypeScript, Vite
+- **Database:** MySQL 8
+- **Real-time:** WebSocket
+
+Aturan permainan, termasuk yang masih menunggu kepastian, ada di [docs/ATURAN.md](docs/ATURAN.md).
+
+## Menjalankan di Mac
+
+### 1. Pasang yang dibutuhkan
+
+```sh
+brew install go node mysql
+brew services start mysql
+```
+
+Butuh Go 1.27 dan Node 22 atau yang lebih baru.
+
+### 2. Buat database
+
+```sh
+mysql -u root
+```
+
+Kalau root punya sandi, pakai `mysql -u root -p`. Lalu jalankan, dengan sandi pilihanmu:
+
+```sql
+CREATE DATABASE jendral CHARACTER SET utf8mb4;
+CREATE USER 'jendral'@'localhost' IDENTIFIED BY 'sandi-lokalmu';
+GRANT ALL ON jendral.* TO 'jendral'@'localhost';
+```
+
+### 3. Isi pengaturan
+
+```sh
+cp .env.example .env
+```
+
+Buka `.env` dan ganti `DB_PASSWORD` dengan sandi tadi.
+
+### 4. Bangun dan jalankan
+
+```sh
+make build
+./bin/jendral migrate
+./bin/jendral seed
+./bin/jendral serve
+```
+
+Buka http://localhost:8080.
+
+Untuk mencoba dari HP di Wi-Fi yang sama, buka `http://IP-MAC:8080`. IP-nya bisa dilihat dengan `ipconfig getifaddr en0`.
+
+## Perintah
+
+| Perintah | Guna |
+|---|---|
+| `jendral serve` | Jalankan server |
+| `jendral migrate` | Jalankan migrasi yang belum jalan |
+| `jendral migrate status` | Lihat migrasi yang sudah dan belum jalan |
+| `jendral migrate down` | Batalkan migrasi terakhir, **datanya ikut terhapus** |
+| `jendral seed` | Isi aturan dan bot awal; yang sudah ada dibiarkan |
+| `jendral seed --force` | Sama, tapi aturan bawaan ditimpa kembali |
+
+## Pengembangan
+
+Jalankan server dan Vite di dua terminal:
+
+```sh
+go run ./cmd/jendral serve
+cd web && npm install && npm run dev
+```
+
+Buka http://localhost:5173. Perubahan frontend langsung terlihat, dan permintaan ke `/api` serta `/ws` diteruskan ke server Go.
+
+Tes:
+
+```sh
+make test
+```
+
+Tes MySQL perlu database sendiri, karena **isinya dihapus setiap kali jalan**:
+
+```sql
+CREATE DATABASE jendral_test CHARACTER SET utf8mb4;
+GRANT ALL ON jendral_test.* TO 'jendral'@'localhost';
+```
+
+```sh
+export $(grep -v '^#' .env | xargs)
+make test-db
+```
+
+## Susunan kode
+
+| Folder | Isi |
+|---|---|
+| `cmd/jendral` | Perintah `serve`, `migrate`, `seed` |
+| `internal/rules` | Mesin aturan: kartu, kombinasi, giliran, menang |
+| `internal/bot` | Pemilih langkah untuk bot dan tombol Saran |
+| `internal/room` | Room, batas waktu, sambung ulang, main lagi |
+| `internal/server` | HTTP dan WebSocket |
+| `internal/store` | MySQL, migrasi, seed |
+| `web` | Frontend, ditanam ke binary dari `web/dist` |
+
+Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, dan mencatat hasil. Browser hanya menerima kartu miliknya sendiri dan kartu yang sudah dibuka di meja (`internal/room/view.go`). Tes `TestNoPayloadLeaksOtherHands` memeriksa setiap pesan sepanjang beberapa pertandingan.
+
+## Yang perlu diketahui
+
+- Meja yang sedang berjalan disimpan di memori. Kalau server dimatikan, pertandingan itu tercatat batal.
+- Karena itu jalankan satu proses server saja untuk satu database.
+- Pemain adalah tamu, tanpa sandi. Identitasnya tersimpan di browser, jadi menghapus data situs berarti mulai sebagai pemain baru.
+- Untuk dipasang di internet, taruh di belakang reverse proxy dengan HTTPS yang meneruskan WebSocket serta header `Host` dan `X-Forwarded-For`, lalu isi `TRUST_PROXY=true`.

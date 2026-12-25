@@ -28,7 +28,7 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
         <button className="link" onClick={() => setOpen("leave")}>
           Keluar
         </button>
-        <span className="spacer">{room.mode === "private" ? room.code : "Latihan"}</span>
+        <span className="spacer">{room.mode === "practice" ? "Latihan" : room.code}</span>
         <SoundToggle />
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
@@ -313,7 +313,7 @@ function Result({ room, match }: { room: Room; match: Match }) {
       footer={
         <>
           <button onClick={() => ask("leave")}>Keluar</button>
-          {room.mode === "private" && room.you === room.host && <button onClick={() => ask("lobby")}>Ke room</button>}
+          {room.mode !== "practice" && room.you === room.host && <button onClick={() => ask("lobby")}>Ke room</button>}
           <button className="primary" disabled={me.wants_next} onClick={() => ask("rematch")}>
             {me.wants_next ? "Menunggu…" : "Main lagi"}
           </button>

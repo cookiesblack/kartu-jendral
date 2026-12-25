@@ -218,7 +218,7 @@ func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 				return err
 			}
 			// Latihan melawan bot tidak dihitung ke statistik.
-			if p.ID != 0 && m.Mode == room.ModePrivate {
+			if p.ID != 0 && m.Mode != room.ModePractice {
 				if _, err := tx.ExecContext(ctx,
 					`UPDATE players SET matches = matches + 1, wins = wins + ? WHERE id = ?`,
 					m.Ranks[seat] == 1, p.ID); err != nil {

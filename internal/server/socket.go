@@ -34,21 +34,25 @@ type request struct {
 	Code  string        `json:"code"`
 	Rules *rules.Config `json:"rules"`
 	Bots  int           `json:"bots"`
-	Seat  int           `json:"seat"`
-	Turn  room.Turn     `json:"turn"`
-	Cards []rules.Card  `json:"cards"`
+	// Public dan MaxPlayers dipakai create. MaxPlayers 0 mengikuti aturan.
+	Public     bool         `json:"public"`
+	MaxPlayers int          `json:"max_players"`
+	Seat       int          `json:"seat"`
+	Turn       room.Turn    `json:"turn"`
+	Cards      []rules.Card `json:"cards"`
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
 type reply struct {
-	Type    string       `json:"type"`
-	ID      int          `json:"id"`
-	OK      bool         `json:"ok"`
-	Code    string       `json:"code,omitempty"`
-	Message string       `json:"message,omitempty"`
-	Kind    rules.Kind   `json:"kind,omitempty"`    // jawaban check
-	Cards   []rules.Card `json:"cards,omitempty"`   // jawaban hint
-	Declare bool         `json:"declare,omitempty"` // jawaban hint
+	Type    string         `json:"type"`
+	ID      int            `json:"id"`
+	OK      bool           `json:"ok"`
+	Code    string         `json:"code,omitempty"`
+	Message string         `json:"message,omitempty"`
+	Kind    rules.Kind     `json:"kind,omitempty"`    // jawaban check
+	Cards   []rules.Card   `json:"cards,omitempty"`   // jawaban hint
+	Declare bool           `json:"declare,omitempty"` // jawaban hint
+	Rooms   []room.Listing `json:"rooms,omitempty"`   // jawaban list
 }
 
 // client menghubungkan satu WebSocket dengan paket room.
@@ -204,10 +208,19 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 			cfg = *req.Rules
 		}
 		mode := room.ModePrivate
-		if req.Type == "practice" {
+		switch {
+		case req.Type == "practice":
 			mode = room.ModePractice
+		case req.Public:
+			mode = room.ModePublic
+		}
+		if req.MaxPlayers != 0 {
+			cfg.MaxPlayers = req.MaxPlayers
 		}
 		return s.Rooms.Create(p, c, mode, cfg, req.Bots)
+	case "list":
+		res.Rooms = s.Rooms.PublicRooms(p)
+		return nil
 	case "join":
 		p = s.refresh(p)
 		return s.Rooms.Join(p, c, req.Code)

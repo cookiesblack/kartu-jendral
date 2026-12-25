@@ -76,13 +76,22 @@ export interface Match {
 
 export interface Room {
   code: string;
-  mode: "private" | "practice";
+  mode: "private" | "public" | "practice";
   status: "lobby" | "playing" | "finished";
   rules: RulesConfig;
   you: number;
   host: number;
   seats: Seat[];
   match?: Match;
+}
+
+export interface Listing {
+  code: string;
+  host: Profile;
+  players: number;
+  max: number;
+  state: "open" | "full" | "playing";
+  can_join: boolean;
 }
 
 export interface Reply {
@@ -93,6 +102,7 @@ export interface Reply {
   kind?: Kind;
   cards?: CardCode[];
   declare?: boolean;
+  rooms?: Listing[];
 }
 
 export interface Profile {

@@ -26,7 +26,7 @@ export function App() {
     });
   }, [invite, status, room]);
 
-  const path = room?.mode === "private" ? `/r/${room.code}` : invite ? `/r/${invite}` : "/";
+  const path = room && room.mode !== "practice" ? `/r/${room.code}` : invite ? `/r/${invite}` : "/";
   useEffect(() => {
     if (location.pathname !== path) history.replaceState(null, "", path);
   }, [path]);
@@ -73,12 +73,19 @@ export function App() {
           </button>
         </div>
       )}
-      {net.notice && (
-        <div className="toast" role="alert" key={net.notice.id}>
-          {net.notice.text}
-        </div>
-      )}
+      {net.notice && <Toast key={net.notice.id} text={net.notice.text} />}
     </>
+  );
+}
+
+/** Popover supaya pesan tetap terlihat di atas dialog yang sedang terbuka. */
+function Toast({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.showPopover(), []);
+  return (
+    <div className="toast" role="alert" popover="manual" ref={ref}>
+      {text}
+    </div>
   );
 }
 

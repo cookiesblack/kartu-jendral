@@ -1,9 +1,11 @@
 package room
 
 import (
+	"cmp"
 	crand "crypto/rand"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +24,12 @@ type Options struct {
 	BotDelay func() time.Duration
 	// DisconnectGrace adalah waktu tunggu pemain terputus pada gilirannya.
 	DisconnectGrace time.Duration
+	// HostGrace adalah waktu tunggu sebelum hak pembuat room yang terputus
+	// berpindah ke pemain lain. Tidak berlaku saat pertandingan berjalan.
+	HostGrace time.Duration
+	// SeatGrace adalah waktu tunggu sebelum pemain yang terputus kehilangan
+	// kursinya di room publik yang sedang tidak bermain.
+	SeatGrace time.Duration
 	// IdleTTL menutup room yang tidak punya pemain tersambung.
 	IdleTTL  time.Duration
 	MaxRooms int
@@ -74,6 +82,12 @@ func NewManager(o Options) *Manager {
 	if o.DisconnectGrace == 0 {
 		o.DisconnectGrace = 20 * time.Second
 	}
+	if o.HostGrace == 0 {
+		o.HostGrace = 30 * time.Second
+	}
+	if o.SeatGrace == 0 {
+		o.SeatGrace = time.Minute
+	}
 	if o.IdleTTL == 0 {
 		o.IdleTTL = 10 * time.Minute
 	}
@@ -89,27 +103,60 @@ func NewManager(o Options) *Manager {
 }
 
 func (m *Manager) janitor() {
-	tick := time.NewTicker(max(m.opts.IdleTTL/10, 10*time.Millisecond))
+	shortest := min(m.opts.IdleTTL, m.opts.HostGrace, m.opts.SeatGrace)
+	tick := time.NewTicker(max(shortest/6, 10*time.Millisecond))
 	defer tick.Stop()
 	for {
 		select {
 		case <-m.stop:
 			return
 		case <-tick.C:
-			m.closeIdle()
+			m.sweep()
 		}
 	}
 }
 
-func (m *Manager) closeIdle() {
+// sweep merapikan room yang ditinggal: menutup yang kosong, mengosongkan kursi
+// room publik yang pemiliknya hilang, dan memindahkan hak pembuat room.
+func (m *Manager) sweep() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, r := range m.rooms {
 		r.mu.Lock()
-		if !r.emptySince.IsZero() && time.Since(r.emptySince) > m.opts.IdleTTL {
-			m.closeRoom(r)
-		}
+		m.sweepRoom(r)
 		r.mu.Unlock()
+	}
+}
+
+func (m *Manager) sweepRoom(r *Room) {
+	if !r.emptySince.IsZero() && time.Since(r.emptySince) > m.opts.IdleTTL {
+		m.closeRoom(r)
+		return
+	}
+	if r.status == StatusPlaying {
+		return
+	}
+	for r.mode == ModePublic {
+		i := slices.IndexFunc(r.seats, func(s *seat) bool {
+			return s.human() && s.client == nil && time.Since(s.goneSince) > m.opts.SeatGrace
+		})
+		if i < 0 {
+			break
+		}
+		m.detach(r, i)
+		// Pertandingan ulang bisa langsung mulai begitu kursi itu lepas.
+		if r.closed || r.status == StatusPlaying {
+			return
+		}
+	}
+	if r.hostGone(m.opts.HostGrace) {
+		for _, s := range r.seats {
+			if s.client != nil {
+				r.hostID = s.player.ID
+				break
+			}
+		}
+		r.broadcast()
 	}
 }
 
@@ -207,16 +254,14 @@ func (m *Manager) Disconnect(p Player, c Client) {
 	if r.closed || s == nil || s.client != c {
 		return // sudah digantikan sambungan baru
 	}
-	s.client = nil
+	s.client, s.goneSince = nil, time.Now()
 	r.connectionChanged(s)
 }
 
 func (r *Room) connectionChanged(s *seat) {
-	r.emptySince = time.Now()
-	for _, o := range r.seats {
-		if o.client != nil {
-			r.emptySince = time.Time{}
-		}
+	r.emptySince = time.Time{}
+	if r.online() == 0 {
+		r.emptySince = time.Now()
 	}
 	if r.status == StatusPlaying && r.seats[r.game.Turn()] == s {
 		r.schedule()
@@ -291,7 +336,7 @@ func (m *Manager) Join(p Player, c Client, code string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.rooms[strings.ToUpper(strings.TrimSpace(code))]
-	if r == nil || r.mode != ModePrivate {
+	if r == nil || r.mode == ModePractice {
 		return ErrRoomNotFound
 	}
 	if cur := m.byPlayer[p.ID]; cur != nil && cur != r {
@@ -306,6 +351,9 @@ func (m *Manager) Join(p Player, c Client, code string) error {
 		r.connectionChanged(s)
 		return nil
 	}
+	if r.kicked[p.ID] {
+		return ErrKicked
+	}
 	if r.status != StatusLobby {
 		return ErrRoomPlaying
 	}
@@ -317,6 +365,80 @@ func (m *Manager) Join(p Player, c Client, code string) error {
 	m.byPlayer[p.ID] = r
 	r.broadcast()
 	return nil
+}
+
+// Keadaan room di daftar publik.
+const (
+	ListingOpen    = "open"
+	ListingFull    = "full"
+	ListingPlaying = "playing"
+)
+
+// Listing adalah satu baris daftar room publik. Isinya sengaja sedikit, karena
+// semua orang bisa membacanya.
+type Listing struct {
+	Code    string `json:"code"`
+	Host    Player `json:"host"`
+	Players int    `json:"players"` // termasuk bot
+	Max     int    `json:"max"`
+	State   string `json:"state"`
+	CanJoin bool   `json:"can_join"`
+}
+
+const maxListings = 50
+
+// PublicRooms mendaftar room publik untuk p, yang bisa dimasuki lebih dulu.
+// Room tanpa pemain tersambung dan room yang pernah mengeluarkan p tidak
+// ditampilkan.
+func (m *Manager) PublicRooms(p Player) []Listing {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []Listing{}
+	for _, r := range m.rooms {
+		if r.mode != ModePublic { // mode tidak pernah berubah
+			continue
+		}
+		r.mu.Lock()
+		if l, ok := r.listing(p); ok {
+			out = append(out, l)
+		}
+		r.mu.Unlock()
+	}
+	slices.SortFunc(out, func(a, b Listing) int {
+		if a.CanJoin != b.CanJoin {
+			if a.CanJoin {
+				return -1
+			}
+			return 1
+		}
+		// Yang hampir penuh lebih dulu, supaya cepat bisa mulai.
+		return cmp.Or(cmp.Compare(a.Max-a.Players, b.Max-b.Players), cmp.Compare(a.Code, b.Code))
+	})
+	return out[:min(len(out), maxListings)]
+}
+
+func (r *Room) listing(p Player) (Listing, bool) {
+	if r.kicked[p.ID] || r.online() == 0 {
+		return Listing{}, false
+	}
+	l := Listing{Code: r.code, Max: r.rules.MaxPlayers, State: ListingOpen}
+	for _, s := range r.seats {
+		if !s.left || r.status == StatusPlaying { // kursi yang ditinggal dimainkan bot
+			l.Players++
+		}
+	}
+	if _, host := r.seatOf(r.hostID); host != nil {
+		l.Host = host.player
+	}
+	switch {
+	case r.status != StatusLobby:
+		l.State = ListingPlaying
+	case len(r.seats) >= r.rules.MaxPlayers:
+		l.State = ListingFull
+	}
+	_, mine := r.seatOf(p.ID) // yang sempat keluar boleh kembali ke kursinya
+	l.CanJoin = l.State == ListingOpen || mine != nil
+	return l, true
 }
 
 // Leave mengeluarkan pemain. Di tengah pertandingan kursinya diteruskan bot
@@ -381,6 +503,12 @@ func (m *Manager) Kick(p Player, seatID int) error {
 			r.removeSeat(i)
 			r.broadcast()
 			return nil
+		}
+		if r.mode == ModePublic {
+			if r.kicked == nil {
+				r.kicked = map[int64]bool{}
+			}
+			r.kicked[s.player.ID] = true
 		}
 		c := s.client
 		m.detach(r, i)

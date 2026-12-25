@@ -20,7 +20,7 @@ Urutan yang dipakai: 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2, Joker.
 
 | Hal | Bawaan sekarang | Pengaturan | Pilihan lain |
 |---|---|---|---|
-| Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6 |
+| Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6; di room publik dipilih saat membuat room |
 | Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | `0` untuk habis tanpa batas, atau 5 sampai 27 |
 | Jumlah Joker | 2 | `jokers` | 0 atau 1 |
 | Joker merah dan hitam | Merah lebih tinggi | `joker_order` | `equal`: sama kuat |

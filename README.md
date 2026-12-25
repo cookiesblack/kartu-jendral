@@ -1,6 +1,6 @@
 # Jendral
 
-Game kartu Jendral ala Manado untuk web, di HP maupun desktop. Bisa main bersama teman lewat kode room, atau latihan lawan bot.
+Game kartu Jendral ala Manado untuk web, di HP maupun desktop. Bisa main bersama teman lewat kode room, bertemu orang lain di room publik, atau latihan lawan bot.
 
 - **Backend:** Go, satu binary yang juga membawa frontend
 - **Frontend:** React, TypeScript, Vite
@@ -66,6 +66,22 @@ Untuk mencoba dari HP di Wi-Fi yang sama, buka `http://IP-MAC:8080`. IP-nya bisa
 | `jendral seed` | Isi aturan dan bot awal; yang sudah ada dibiarkan |
 | `jendral seed --force` | Sama, tapi aturan bawaan ditimpa kembali |
 
+## Room publik dan privat
+
+| | Privat | Publik |
+|---|---|---|
+| Cara masuk | Kode atau tautan undangan | Dari daftar di beranda; kode dan tautan juga bisa |
+| Batas pemain | Mengikuti aturan, bisa diubah di lobi | Dipilih saat membuat, 2 sampai 6 |
+| Pemain terputus di lobi | Kursinya disimpan | Kursinya dibuka lagi setelah 1 menit |
+| Pemain yang dikeluarkan | Bisa masuk lagi lewat kode | Tidak bisa masuk lagi |
+
+Berlaku untuk keduanya:
+
+- Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
+- Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
+
+Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama dan avatar pembuat, kode, jumlah pemain, dan keadaan room. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
+
 ## Pengembangan
 
 Jalankan server dan Vite di dua terminal:
@@ -102,7 +118,7 @@ make test-db
 | `cmd/jendral` | Perintah `serve`, `migrate`, `seed` |
 | `internal/rules` | Mesin aturan: kartu, kombinasi, giliran, menang |
 | `internal/bot` | Pemilih langkah untuk bot dan tombol Saran |
-| `internal/room` | Room, batas waktu, sambung ulang, main lagi |
+| `internal/room` | Room publik dan privat, batas waktu, sambung ulang, main lagi |
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |
 | `web` | Frontend, ditanam ke binary dari `web/dist` |

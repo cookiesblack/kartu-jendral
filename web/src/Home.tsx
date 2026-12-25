@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
-import { ask, loadPresets, notify, saveProfile, useNet } from "./net";
+import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { HowToPlay } from "./Rules";
-import type { Preset } from "./types";
+import type { Listing, Preset, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
@@ -55,7 +55,7 @@ export function Home() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
   const [code, setCode] = useState("");
-  const [open, setOpen] = useState<"" | "profile" | "help">("");
+  const [open, setOpen] = useState<"" | "profile" | "help" | "create">("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export function Home() {
 
       <section className="panel">
         <h2>Main bersama teman</h2>
-        <button className="primary" disabled={off} onClick={() => run("create")}>
+        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
           Buat room
         </button>
         <form
@@ -109,6 +109,8 @@ export function Home() {
         </form>
       </section>
 
+      <PublicRooms disabled={off} onJoin={(code) => run("join", { code })} />
+
       <section className="panel">
         <h2>Latihan lawan bot</h2>
         <div className="choices wide" role="radiogroup" aria-label="Jumlah bot">
@@ -128,7 +130,112 @@ export function Home() {
           <ProfileForm submit="Simpan" onDone={() => setOpen("")} />
         </Dialog>
       )}
+      {open === "create" && <CreateRoom rules={rules} disabled={off} onCreate={(extra) => run("create", extra)} onClose={() => setOpen("")} />}
       {open === "help" && rules && <HowToPlay rules={rules} onClose={() => setOpen("")} />}
     </main>
+  );
+}
+
+/** Daftar room publik, disegarkan selama beranda terbuka. */
+function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: string) => void }) {
+  const { status } = useNet();
+  const [rooms, setRooms] = useState<Listing[] | null>(null);
+
+  useEffect(() => {
+    if (status !== "online") return;
+    let live = true;
+    const load = async () => {
+      if (document.visibilityState !== "visible") return;
+      const r = await request("list");
+      if (live && r.ok) setRooms(r.rooms ?? []);
+    };
+    load();
+    const t = setInterval(load, 2500);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [status]);
+
+  return (
+    <section className="panel">
+      <h2>Room publik</h2>
+      {!rooms ? (
+        <p className="quiet left">Memuat daftar…</p>
+      ) : rooms.length === 0 ? (
+        <p className="quiet left">Belum ada room publik. Buat satu supaya orang lain bisa masuk.</p>
+      ) : (
+        <ul className="rooms">
+          {rooms.map((r) => (
+            <li key={r.code} className={r.can_join ? "" : "closed"}>
+              <Avatar id={r.host.avatar} />
+              <span>
+                <b>{r.host.name}</b>
+                <small>
+                  {r.players} dari {r.max} pemain
+                </small>
+              </span>
+              {r.can_join ? (
+                <button disabled={disabled} onClick={() => onJoin(r.code)} aria-label={`Masuk room ${r.host.name}`}>
+                  {r.state === "open" ? "Masuk" : "Kembali"}
+                </button>
+              ) : (
+                <small>{r.state === "full" ? "Penuh" : "Sedang main"}</small>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function CreateRoom({
+  rules,
+  disabled,
+  onCreate,
+  onClose,
+}: {
+  rules?: RulesConfig;
+  disabled: boolean;
+  onCreate: (extra: object) => void;
+  onClose: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [max, setMax] = useState(rules?.max_players ?? 4);
+  const min = rules?.min_players ?? 2;
+  return (
+    <Dialog
+      title="Buat room"
+      onClose={onClose}
+      footer={
+        <button className="primary" disabled={disabled} onClick={() => onCreate(open ? { public: true, max_players: max } : {})}>
+          {open ? "Buat room publik" : "Buat room privat"}
+        </button>
+      }
+    >
+      <div className="kinds" role="radiogroup" aria-label="Jenis room">
+        <button role="radio" aria-checked={!open} onClick={() => setOpen(false)}>
+          <b>Privat</b>
+          <span>Hanya yang punya kode bisa masuk.</span>
+        </button>
+        <button role="radio" aria-checked={open} onClick={() => setOpen(true)}>
+          <b>Publik</b>
+          <span>Muncul di daftar, siapa pun bisa masuk.</span>
+        </button>
+      </div>
+      {open && (
+        <div className="field" role="radiogroup" aria-label="Pemain paling banyak">
+          <span>Pemain paling banyak</span>
+          <div className="choices wide">
+            {Array.from({ length: 6 - min + 1 }, (_, i) => i + min).map((n) => (
+              <button key={n} role="radio" aria-checked={max === n} onClick={() => setMax(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }

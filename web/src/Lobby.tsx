@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { ask, loadPresets, notify } from "./net";
 import { HowToPlay, RulesForm } from "./Rules";
-import type { Preset, Room } from "./types";
+import type { Preset, Room, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 export function Lobby({ room }: { room: Room }) {
@@ -17,8 +17,9 @@ export function Lobby({ room }: { room: Room }) {
     loadPresets().then(setPresets, () => {});
   }, []);
 
-  const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
-  const preset = presets.find((p) => same(p.config, rules));
+  // Batas pemain dipilih sendiri per room, jadi tidak dihitung sebagai beda aturan.
+  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0 });
+  const preset = presets.find((p) => essence(p.config) === essence(rules));
 
   async function share() {
     const url = `${location.origin}/r/${room.code}`;
@@ -44,9 +45,9 @@ export function Lobby({ room }: { room: Room }) {
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
 
-      {room.mode === "private" ? (
+      {room.mode !== "practice" ? (
         <header className="invite">
-          <p>Kode room</p>
+          <p>{room.mode === "public" ? "Room publik, kode" : "Room privat, kode"}</p>
           <strong>{room.code}</strong>
           <button onClick={share}>Bagikan undangan</button>
         </header>
@@ -124,7 +125,7 @@ export function Lobby({ room }: { room: Room }) {
         >
           <div className="choices wide" role="radiogroup" aria-label="Paket aturan">
             {presets.map((p) => (
-              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: p.config })}>
+              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players } })}>
                 {p.name}
               </button>
             ))}

@@ -61,6 +61,14 @@ func TestMigrateUpDown(t *testing.T) {
 	if err != nil || len(all) == 0 || all[0].AppliedAt == nil {
 		t.Fatalf("status: %+v %v", all, err)
 	}
+	// Turun dengan room publik di dalamnya: datanya tidak boleh menghalangi.
+	p, _, err := s.CreatePlayer(t.Context(), "Edwin", "yaki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.roomOpened(t.Context(), room.RoomRecord{ID: "r1", Code: "ABCDE", Mode: room.ModePublic, HostID: p.ID, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	for range all {
 		if _, err := s.MigrateDown(t.Context()); err != nil {
 			t.Fatal(err)
@@ -189,9 +197,9 @@ func TestPlayersAndMatches(t *testing.T) {
 		t.Fatalf("%d room tertutup, mau 1", n)
 	}
 
-	// Pertandingan privat menambah statistik.
+	// Pertandingan dengan orang lain menambah statistik.
 	now := time.Now()
-	m := room.MatchRecord{ID: "m2", RoomID: "r2", Mode: room.ModePrivate, No: 1, Players: []room.Player{p, {Name: "Utu"}}, Rules: rules.DefaultConfig(), StartedAt: now}
+	m := room.MatchRecord{ID: "m2", RoomID: "r2", Mode: room.ModePublic, No: 1, Players: []room.Player{p, {Name: "Utu"}}, Rules: rules.DefaultConfig(), StartedAt: now}
 	if err := errors.Join(s.roomOpened(ctx, room.RoomRecord{ID: "r2", Code: "ABCDE", Mode: room.ModePrivate, HostID: p.ID, At: now}), s.matchStarted(ctx, m)); err != nil {
 		t.Fatal(err)
 	}

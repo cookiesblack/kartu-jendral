@@ -97,6 +97,19 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .dock button { width: 100%; min-height: 54px; font-size: 18px; }
 .dock p { text-align: center; padding: 12px; }
 
+.quiet.left { text-align: left; }
+.rooms { display: grid; gap: 8px; max-height: 292px; overflow-y: auto; }
+.rooms li { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.rooms .avatar { width: 44px; }
+.rooms li > span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.rooms b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms small { color: var(--redup); }
+.rooms .closed .avatar { filter: brightness(.55); }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kinds button { display: grid; align-content: start; gap: 4px; padding: 14px; text-align: left; font-weight: 500; line-height: 1.3; }
+.kinds b { font-size: 19px; }
+.kinds [aria-checked="true"] { background: var(--krem); border-color: var(--krem); color: var(--tinta); }
+
 /* Kartu */
 .card {
   position: relative;
@@ -232,7 +245,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 
 .banner, .toast { position: fixed; z-index: 10; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 10px; font-weight: 600; text-align: center; box-shadow: 0 6px 20px #0008; }
 .banner { top: calc(52px + env(safe-area-inset-top)); background: var(--krem); color: var(--tinta); }
-.toast { top: calc(100px + env(safe-area-inset-top)); background: var(--nila); border: 1px solid #5767a8; animation: rise .2s ease-out; }
+.toast { inset: auto; left: 50%; margin: 0; color: inherit; top: calc(100px + env(safe-area-inset-top)); background: var(--nila); border: 1px solid #5767a8; animation: rise .2s ease-out; }
 .cover { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; font-size: 18px; background: #14060af0; }
 
 @keyframes toss { from { transform: translate(var(--from-x), var(--from-y)) rotate(calc(var(--tilt) * 6)) scale(.7); opacity: .2; } }

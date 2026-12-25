@@ -15,8 +15,9 @@ import (
 
 // Mode room.
 const (
-	ModePrivate  = "private"
-	ModePractice = "practice"
+	ModePrivate  = "private"  // hanya bisa dimasuki lewat kode
+	ModePublic   = "public"   // muncul di daftar, kodenya juga bisa dipakai
+	ModePractice = "practice" // sendirian lawan bot
 )
 
 // Status room.
@@ -85,6 +86,7 @@ var (
 	ErrNotFinished  = &Error{"not_finished", "Pertandingan belum selesai."}
 	ErrStale        = &Error{"stale_action", "Meja sudah berubah, langkah itu tidak dipakai."}
 	ErrBadSeat      = &Error{"bad_seat", "Kursi itu tidak bisa dikosongkan."}
+	ErrKicked       = &Error{"kicked", "Kamu sudah dikeluarkan dari room ini."}
 	ErrBusy         = &Error{"server_full", "Server sedang penuh. Coba lagi nanti."}
 )
 
@@ -95,6 +97,7 @@ type seat struct {
 	client    Client // nil kalau bot atau terputus
 	left      bool   // keluar di tengah pertandingan, dimainkan bot
 	wantsNext bool
+	goneSince time.Time // kapan terputus, kalau client nil
 }
 
 func (s *seat) human() bool { return !s.bot && !s.left }
@@ -111,6 +114,7 @@ type Room struct {
 	seats          []*seat
 	nextSeatID     int
 	closed         bool
+	kicked         map[int64]bool // tidak boleh masuk lagi, hanya untuk room publik
 
 	game        *rules.Game
 	matchID     string
@@ -195,16 +199,37 @@ func (r *Room) humans() int {
 }
 
 // passHost memberikan hak pembuat room ke pemain lain kalau yang lama pergi.
+// Pemain yang sedang tersambung didahulukan.
 func (r *Room) passHost() {
 	if _, s := r.seatOf(r.hostID); s != nil && s.human() {
 		return
 	}
-	for _, s := range r.seats {
-		if s.human() {
-			r.hostID = s.player.ID
-			return
+	for _, needClient := range []bool{true, false} {
+		for _, s := range r.seats {
+			if s.human() && (s.client != nil || !needClient) {
+				r.hostID = s.player.ID
+				return
+			}
 		}
 	}
+}
+
+// hostGone melaporkan apakah pembuat room sudah terputus lebih lama dari
+// batas, sementara ada pemain lain yang menunggu.
+func (r *Room) hostGone(limit time.Duration) bool {
+	_, host := r.seatOf(r.hostID)
+	return host != nil && host.client == nil && time.Since(host.goneSince) > limit && r.online() > 0
+}
+
+// online menghitung pemain yang sedang tersambung.
+func (r *Room) online() int {
+	n := 0
+	for _, s := range r.seats {
+		if s.client != nil {
+			n++
+		}
+	}
+	return n
 }
 
 func (r *Room) startMatch() error {

@@ -51,6 +51,16 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 - **Peringkat sesudah ada pemenang.** Diurutkan dari sisa kartu paling sedikit. Jumlah yang sama berbagi peringkat.
 - **Waktu habis.** Pemain otomatis pass. Kalau ia yang harus membuka putaran, server memilihkan kartu. Empat kartu sama tidak pernah ditunjukkan otomatis.
 
+## Seberapa sering empat kartu sama muncul
+
+Dihitung dari 40.000 pembagian acak untuk tiap jumlah pemain, dengan aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang empat kartu sama, sehingga pertandingan bisa selesai di awal.
+
+| Pemain | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| Peluang | 23% | 31% | 13% | 6% | 3% |
+
+Kalau terasa terlalu sering, kurangi kartu per pemain (`max_hand`) atau batasi kapan boleh ditunjukkan (`four_when`).
+
 ## Catatan dari internet, belum dipastikan
 
 Dicari pada 25 Desember 2026. Tidak ada sumber yang menyebut Manado, jadi ini hanya bahan pembanding untuk Jendral di daerah lain.

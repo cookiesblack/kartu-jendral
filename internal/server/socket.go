@@ -1,0 +1,256 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/cookiesblack/kartu-jendral/internal/room"
+	"github.com/cookiesblack/kartu-jendral/internal/rules"
+	"github.com/cookiesblack/kartu-jendral/internal/store"
+)
+
+const (
+	authTimeout  = 10 * time.Second
+	writeTimeout = 10 * time.Second
+	pingEvery    = 15 * time.Second
+	pingTimeout  = 10 * time.Second
+
+	// Alasan tutup yang dikenali frontend.
+	closeUnauthorized websocket.StatusCode = 4001
+	closeReplaced     websocket.StatusCode = 4002
+)
+
+// request adalah semua bentuk pesan dari pemain. ID dikembalikan di jawaban.
+type request struct {
+	ID    int           `json:"id"`
+	Type  string        `json:"type"`
+	Token string        `json:"token"`
+	Code  string        `json:"code"`
+	Rules *rules.Config `json:"rules"`
+	Bots  int           `json:"bots"`
+	Seat  int           `json:"seat"`
+	Turn  room.Turn     `json:"turn"`
+	Cards []rules.Card  `json:"cards"`
+}
+
+// reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
+type reply struct {
+	Type    string       `json:"type"`
+	ID      int          `json:"id"`
+	OK      bool         `json:"ok"`
+	Code    string       `json:"code,omitempty"`
+	Message string       `json:"message,omitempty"`
+	Kind    rules.Kind   `json:"kind,omitempty"`    // jawaban check
+	Cards   []rules.Card `json:"cards,omitempty"`   // jawaban hint
+	Declare bool         `json:"declare,omitempty"` // jawaban hint
+}
+
+// client menghubungkan satu WebSocket dengan paket room.
+type client struct {
+	out    chan []byte
+	cancel context.CancelCauseFunc
+}
+
+var (
+	errReplaced = errors.New("dibuka di tempat lain")
+	errTooSlow  = errors.New("sambungan terlalu lambat")
+)
+
+// Send mengubah pesan menjadi JSON saat itu juga, karena isinya dijaga kunci
+// room. Sambungan yang antreannya penuh diputus; pemain akan tersambung ulang
+// dan menerima keadaan terbaru.
+func (c *client) Send(msg any) {
+	b, err := json.Marshal(msg)
+	if err != nil {
+		slog.Error("pesan tidak bisa disusun", "error", err)
+		return
+	}
+	select {
+	case c.out <- b:
+	default:
+		c.cancel(errTooSlow)
+	}
+}
+
+func (c *client) Replaced() { c.cancel(errReplaced) }
+
+func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil) // Origin harus sama dengan Host
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(4096)
+
+	player, err := s.authenticate(r.Context(), conn)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			conn.Close(closeUnauthorized, "sesi tidak dikenal")
+		} else {
+			conn.Close(websocket.StatusPolicyViolation, "gagal masuk")
+		}
+		return
+	}
+
+	ctx, cancel := context.WithCancelCause(r.Context())
+	defer cancel(nil)
+	c := &client{out: make(chan []byte, 64), cancel: cancel}
+	go c.write(ctx, conn)
+
+	s.Rooms.Connect(player, c)
+	defer s.Rooms.Disconnect(player, c)
+	s.read(ctx, conn, player, c)
+}
+
+func (s *Server) authenticate(ctx context.Context, conn *websocket.Conn) (room.Player, error) {
+	ctx, cancel := context.WithTimeout(ctx, authTimeout)
+	defer cancel()
+	_, data, err := conn.Read(ctx)
+	if err != nil {
+		return room.Player{}, err
+	}
+	var req request
+	if json.Unmarshal(data, &req) != nil || req.Type != "auth" {
+		return room.Player{}, errors.New("pesan pertama harus auth")
+	}
+	return s.Players.PlayerByToken(ctx, req.Token)
+}
+
+func (c *client) write(ctx context.Context, conn *websocket.Conn) {
+	ping := time.NewTicker(pingEvery)
+	defer ping.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			if errors.Is(context.Cause(ctx), errReplaced) {
+				conn.Close(closeReplaced, "dibuka di tempat lain")
+			} else {
+				conn.CloseNow()
+			}
+			return
+		case b := <-c.out:
+			wctx, done := context.WithTimeout(ctx, writeTimeout)
+			err := conn.Write(wctx, websocket.MessageText, b)
+			done()
+			if err != nil {
+				c.cancel(err)
+			}
+		case <-ping.C:
+			pctx, done := context.WithTimeout(ctx, pingTimeout)
+			err := conn.Ping(pctx)
+			done()
+			if err != nil {
+				c.cancel(err)
+			}
+		}
+	}
+}
+
+func (s *Server) read(ctx context.Context, conn *websocket.Conn, p room.Player, c *client) {
+	burst := 3 * s.MessageRate
+	tokens, last := burst, time.Now()
+	for {
+		// Pembacaan sengaja tidak memakai ctx: ctx yang batal akan memutus
+		// sambungan sebelum alasan tutup sempat terkirim.
+		_, data, err := conn.Read(context.WithoutCancel(ctx))
+		if err != nil || ctx.Err() != nil {
+			return
+		}
+		now := time.Now()
+		tokens = min(burst, tokens+now.Sub(last).Seconds()*s.MessageRate) - 1
+		last = now
+		if tokens < 0 {
+			conn.Close(websocket.StatusPolicyViolation, "terlalu banyak pesan")
+			return
+		}
+		var req request
+		if err := json.Unmarshal(data, &req); err != nil {
+			c.Send(reply{Type: "reply", ID: req.ID, Code: "bad_request", Message: "Pesan tidak terbaca."})
+			continue
+		}
+		res := reply{Type: "reply", ID: req.ID, OK: true}
+		if err := s.handle(p, c, req, &res); err != nil {
+			res.OK = false
+			var re *rules.Error
+			var me *room.Error
+			switch {
+			case errors.As(err, &re):
+				res.Code, res.Message = re.Code, re.Message
+			case errors.As(err, &me):
+				res.Code, res.Message = me.Code, me.Message
+			default:
+				slog.Error("pesan gagal diproses", "type", req.Type, "error", err)
+				res.Code, res.Message = "server_error", "Server sedang bermasalah. Coba lagi."
+			}
+		}
+		c.Send(res)
+	}
+}
+
+func (s *Server) handle(p room.Player, c *client, req request, res *reply) error {
+	switch req.Type {
+	case "create", "practice":
+		p = s.refresh(p)
+		cfg := s.Presets[0].Config
+		if req.Rules != nil {
+			cfg = *req.Rules
+		}
+		mode := room.ModePrivate
+		if req.Type == "practice" {
+			mode = room.ModePractice
+		}
+		return s.Rooms.Create(p, c, mode, cfg, req.Bots)
+	case "join":
+		p = s.refresh(p)
+		return s.Rooms.Join(p, c, req.Code)
+	case "leave":
+		return s.Rooms.Leave(p)
+	case "add_bot":
+		return s.Rooms.AddBot(p)
+	case "kick":
+		return s.Rooms.Kick(p, req.Seat)
+	case "rules":
+		if req.Rules == nil {
+			return &room.Error{Code: "bad_request", Message: "Aturan kosong."}
+		}
+		return s.Rooms.SetRules(p, *req.Rules)
+	case "start":
+		return s.Rooms.Start(p)
+	case "play":
+		return s.Rooms.Play(p, req.Turn, req.Cards)
+	case "pass":
+		return s.Rooms.Pass(p, req.Turn)
+	case "declare":
+		return s.Rooms.Declare(p, req.Turn)
+	case "rematch":
+		return s.Rooms.Rematch(p)
+	case "lobby":
+		return s.Rooms.BackToLobby(p)
+	case "check":
+		combo, err := s.Rooms.Check(p, req.Cards)
+		res.Kind = combo.Kind
+		return err
+	case "hint":
+		d, err := s.Rooms.Hint(p)
+		res.Cards, res.Declare = d.Cards, d.Declare
+		return err
+	}
+	return &room.Error{Code: "bad_request", Message: "Perintah tidak dikenal."}
+}
+
+// refresh membaca ulang nama dan avatar, karena bisa diganti lewat /api/me
+// sesudah sambungan ini dibuka.
+func (s *Server) refresh(p room.Player) room.Player {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if fresh, err := s.Players.PlayerByID(ctx, p.ID); err == nil {
+		return fresh
+	}
+	return p
+}

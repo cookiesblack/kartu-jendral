@@ -1,0 +1,246 @@
+// Package server adalah pintu HTTP dan WebSocket, serta penyaji frontend.
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/cookiesblack/kartu-jendral/internal/room"
+	"github.com/cookiesblack/kartu-jendral/internal/store"
+)
+
+// Players adalah bagian database yang dibutuhkan server.
+type Players interface {
+	CreatePlayer(ctx context.Context, name, avatar string) (room.Player, string, error)
+	PlayerByToken(ctx context.Context, token string) (room.Player, error)
+	PlayerByID(ctx context.Context, id int64) (room.Player, error)
+	UpdatePlayer(ctx context.Context, p room.Player) error
+}
+
+// Avatars adalah avatar yang digambar di frontend.
+var Avatars = []string{"tarsius", "yaki", "maleo", "anoa", "babirusa", "penyu"}
+
+type Server struct {
+	Players    Players
+	Rooms      *room.Manager
+	Presets    []store.Preset
+	Static     fs.FS // hasil build frontend
+	TrustProxy bool
+	// MessageRate adalah batas pesan per detik per sambungan, bawaannya 15.
+	MessageRate float64
+
+	signups limiter
+}
+
+// Handler merangkai semua rute.
+func (s *Server) Handler() http.Handler {
+	s.signups = limiter{max: 20, window: time.Minute}
+	if s.MessageRate == 0 {
+		s.MessageRate = 15
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Presets) })
+	mux.HandleFunc("POST /api/players", s.createPlayer)
+	mux.HandleFunc("GET /api/me", s.me)
+	mux.HandleFunc("PUT /api/me", s.updateMe)
+	mux.HandleFunc("GET /ws", s.socket)
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak ditemukan.")
+	})
+	mux.HandleFunc("/", s.static)
+	return securityHeaders(mux)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy",
+			"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+type profile struct {
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
+}
+
+func (p *profile) clean() error {
+	p.Name = strings.Join(strings.Fields(p.Name), " ")
+	if n := utf8.RuneCountInString(p.Name); n < 2 || n > 16 {
+		return errors.New("Nama harus 2 sampai 16 huruf.")
+	}
+	for _, c := range p.Name {
+		if !unicode.IsPrint(c) {
+			return errors.New("Nama memuat karakter yang tidak didukung.")
+		}
+	}
+	if !slices.Contains(Avatars, p.Avatar) {
+		return errors.New("Avatar tidak dikenal.")
+	}
+	return nil
+}
+
+func readProfile(w http.ResponseWriter, r *http.Request) (profile, bool) {
+	var p profile
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&p); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Isian tidak terbaca.")
+		return p, false
+	}
+	if err := p.clean(); err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "bad_profile", err.Error())
+		return p, false
+	}
+	return p, true
+}
+
+func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {
+	if !s.signups.allow(s.clientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "Terlalu banyak percobaan. Tunggu sebentar.")
+		return
+	}
+	in, ok := readProfile(w, r)
+	if !ok {
+		return
+	}
+	p, token, err := s.Players.CreatePlayer(r.Context(), in.Name, in.Avatar)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "player": p})
+}
+
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (room.Player, bool) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	p, err := s.Players.PlayerByToken(r.Context(), token)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Sesi tidak dikenal.")
+		return p, false
+	}
+	if err != nil {
+		serverError(w, err)
+		return p, false
+	}
+	return p, true
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	if p, ok := s.authorize(w, r); ok {
+		writeJSON(w, 200, p)
+	}
+}
+
+func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.authorize(w, r)
+	if !ok {
+		return
+	}
+	in, ok := readProfile(w, r)
+	if !ok {
+		return
+	}
+	p.Name, p.Avatar = in.Name, in.Avatar
+	if err := s.Players.UpdatePlayer(r.Context(), p); err != nil {
+		serverError(w, err)
+		return
+	}
+	s.Rooms.Rename(p)
+	writeJSON(w, 200, p)
+}
+
+// static menyajikan berkas frontend. Alamat yang bukan berkas, seperti
+// /r/ABCDE, dilayani index.html.
+func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "metode tidak didukung", http.StatusMethodNotAllowed)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if name != "" {
+		if info, err := fs.Stat(s.Static, name); err == nil && !info.IsDir() {
+			if strings.HasPrefix(name, "assets/") { // namanya memuat hash isi
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			http.ServeFileFS(w, r, s.Static, name)
+			return
+		}
+		if strings.HasPrefix(name, "assets/") {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	index, err := fs.ReadFile(s.Static, "index.html")
+	if err != nil {
+		http.Error(w, "Frontend belum dibangun. Jalankan: make build", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write(index)
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.TrustProxy {
+		// Alamat paling kanan ditambahkan proxy kita sendiri, jadi tidak bisa
+		// dipalsukan pengirim.
+		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+			return ip
+		}
+	}
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return host
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{"code": code, "message": message})
+}
+
+func serverError(w http.ResponseWriter, err error) {
+	slog.Error("permintaan gagal", "error", err)
+	writeError(w, http.StatusInternalServerError, "server_error", "Server sedang bermasalah. Coba lagi.")
+}
+
+// limiter membatasi jumlah kejadian per kunci dalam satu jendela waktu.
+type limiter struct {
+	max    int
+	window time.Duration
+
+	mu    sync.Mutex
+	start time.Time
+	count map[string]int
+}
+
+func (l *limiter) allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if now := time.Now(); now.Sub(l.start) > l.window {
+		l.start, l.count = now, map[string]int{}
+	}
+	l.count[key]++
+	return l.count[key] <= l.max
+}

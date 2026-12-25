@@ -1,0 +1,552 @@
+package room
+
+import (
+	crand "crypto/rand"
+	"log/slog"
+	"math/rand/v2"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cookiesblack/kartu-jendral/internal/bot"
+	"github.com/cookiesblack/kartu-jendral/internal/rules"
+)
+
+// Options mengatur Manager. Field kosong diisi nilai bawaan.
+type Options struct {
+	Recorder Recorder
+	Bots     []Player
+	// Shuffle mengacak dek. Tes boleh menggantinya.
+	Shuffle func([]rules.Card)
+	// BotDelay adalah jeda sebelum bot melangkah.
+	BotDelay func() time.Duration
+	// DisconnectGrace adalah waktu tunggu pemain terputus pada gilirannya.
+	DisconnectGrace time.Duration
+	// IdleTTL menutup room yang tidak punya pemain tersambung.
+	IdleTTL  time.Duration
+	MaxRooms int
+	Log      func(msg string, args ...any)
+}
+
+// DefaultBots adalah lawan komputer bawaan, memakai panggilan akrab Manado.
+func DefaultBots() []Player {
+	return []Player{
+		{Name: "Utu", Avatar: "anoa"},
+		{Name: "Keke", Avatar: "maleo"},
+		{Name: "Ungke", Avatar: "yaki"},
+		{Name: "Noni", Avatar: "penyu"},
+		{Name: "Nyong", Avatar: "babirusa"},
+		{Name: "Tole", Avatar: "tarsius"},
+	}
+}
+
+// SecureShuffle mengacak dek dengan benih dari sumber acak sistem.
+func SecureShuffle(deck []rules.Card) {
+	var seed [32]byte
+	crand.Read(seed[:])
+	rand.New(rand.NewChaCha8(seed)).Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
+}
+
+// Manager memegang semua room yang sedang hidup.
+//
+// Urutan kunci: Manager.mu dulu, baru Room.mu. Kode yang memegang Room.mu
+// tidak boleh memanggil Manager.
+type Manager struct {
+	opts Options
+
+	mu       sync.Mutex
+	rooms    map[string]*Room // menurut kode
+	byPlayer map[int64]*Room
+	stopped  bool
+	stop     chan struct{}
+}
+
+func NewManager(o Options) *Manager {
+	if o.Bots == nil {
+		o.Bots = DefaultBots()
+	}
+	if o.Shuffle == nil {
+		o.Shuffle = SecureShuffle
+	}
+	if o.BotDelay == nil {
+		o.BotDelay = func() time.Duration { return time.Duration(900+rand.IntN(900)) * time.Millisecond }
+	}
+	if o.DisconnectGrace == 0 {
+		o.DisconnectGrace = 20 * time.Second
+	}
+	if o.IdleTTL == 0 {
+		o.IdleTTL = 10 * time.Minute
+	}
+	if o.MaxRooms == 0 {
+		o.MaxRooms = 2000
+	}
+	if o.Log == nil {
+		o.Log = slog.Warn
+	}
+	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, stop: make(chan struct{})}
+	go m.janitor()
+	return m
+}
+
+func (m *Manager) janitor() {
+	tick := time.NewTicker(max(m.opts.IdleTTL/10, 10*time.Millisecond))
+	defer tick.Stop()
+	for {
+		select {
+		case <-m.stop:
+			return
+		case <-tick.C:
+			m.closeIdle()
+		}
+	}
+}
+
+func (m *Manager) closeIdle() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.rooms {
+		r.mu.Lock()
+		if !r.emptySince.IsZero() && time.Since(r.emptySince) > m.opts.IdleTTL {
+			m.closeRoom(r)
+		}
+		r.mu.Unlock()
+	}
+}
+
+// Shutdown menutup semua room. Pertandingan yang berjalan dicatat batal.
+func (m *Manager) Shutdown() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped {
+		return
+	}
+	m.stopped = true
+	close(m.stop)
+	for _, r := range m.rooms {
+		r.mu.Lock()
+		m.closeRoom(r)
+		r.mu.Unlock()
+	}
+}
+
+// closeRoom dipanggil dengan kedua kunci dipegang.
+func (m *Manager) closeRoom(r *Room) {
+	if r.closed {
+		return
+	}
+	r.closed = true
+	r.stopTimer()
+	if r.status == StatusPlaying {
+		rec := r.record()
+		rec.EndedAt = time.Now()
+		m.opts.Recorder.MatchEnded(rec)
+	}
+	for _, s := range r.seats {
+		if s.human() && m.byPlayer[s.player.ID] == r {
+			delete(m.byPlayer, s.player.ID)
+		}
+		if s.client != nil {
+			s.client.Send(RoomMessage{Type: "room", Reason: "Room ditutup."})
+		}
+	}
+	delete(m.rooms, r.code)
+	m.opts.Recorder.RoomClosed(r.id, time.Now())
+}
+
+const codeChars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789" // tanpa huruf yang mirip angka
+
+func newCode() string {
+	b := make([]byte, 5)
+	for i := range b {
+		for {
+			var x [1]byte
+			crand.Read(x[:])
+			if int(x[0]) < 256/len(codeChars)*len(codeChars) {
+				b[i] = codeChars[int(x[0])%len(codeChars)]
+				break
+			}
+		}
+	}
+	return string(b)
+}
+
+// Connect mendaftarkan sambungan pemain. Kalau pemain masih punya kursi, ia
+// langsung kembali ke sana dan menerima keadaan meja terbaru.
+func (m *Manager) Connect(p Player, c Client) {
+	m.mu.Lock()
+	r := m.byPlayer[p.ID]
+	if r == nil {
+		m.mu.Unlock()
+		c.Send(RoomMessage{Type: "room"})
+		return
+	}
+	r.mu.Lock()
+	m.mu.Unlock()
+	defer r.mu.Unlock()
+	_, s := r.seatOf(p.ID)
+	if s.client != nil && s.client != c {
+		s.client.Replaced()
+	}
+	s.client = c
+	if r.status == StatusLobby {
+		s.player = p
+	}
+	r.connectionChanged(s)
+}
+
+// Disconnect melepas sambungan. Kursinya tetap disimpan supaya pemain bisa
+// kembali.
+func (m *Manager) Disconnect(p Player, c Client) {
+	r := m.roomOf(p.ID)
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, s := r.seatOf(p.ID)
+	if r.closed || s == nil || s.client != c {
+		return // sudah digantikan sambungan baru
+	}
+	s.client = nil
+	r.connectionChanged(s)
+}
+
+func (r *Room) connectionChanged(s *seat) {
+	r.emptySince = time.Now()
+	for _, o := range r.seats {
+		if o.client != nil {
+			r.emptySince = time.Time{}
+		}
+	}
+	if r.status == StatusPlaying && r.seats[r.game.Turn()] == s {
+		r.schedule()
+	}
+	if s.client == nil {
+		// Yang terputus tidak menahan pertandingan ulang yang ditunggu lainnya.
+		if err := r.tryNextMatch(); err != nil {
+			r.opts.Log("pertandingan ulang gagal", "room", r.code, "error", err)
+		}
+	}
+	r.broadcast()
+}
+
+func (m *Manager) roomOf(playerID int64) *Room {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.byPlayer[playerID]
+}
+
+// Create membuat room. Room latihan langsung diisi bot dan dimulai.
+func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int) error {
+	if err := cfg.Validate(); err != nil {
+		return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.byPlayer[p.ID] != nil {
+		return ErrInRoom
+	}
+	if m.stopped || len(m.rooms) >= m.opts.MaxRooms {
+		return ErrBusy
+	}
+	code := newCode()
+	for m.rooms[code] != nil {
+		code = newCode()
+	}
+	r := &Room{
+		opts: &m.opts, id: crand.Text(), code: code, mode: mode,
+		hostID: p.ID, rules: cfg, status: StatusLobby,
+	}
+	r.addSeat(p, false, c)
+	if mode == ModePractice {
+		// Dek dan kursi diperiksa sebelum room didaftarkan, supaya kegagalan
+		// tidak meninggalkan room setengah jadi.
+		if n := bots + 1; n < cfg.MinPlayers || n > cfg.MaxPlayers {
+			return &Error{"bad_bots", "Jumlah bot tidak cocok dengan aturan ini."}
+		}
+		for range bots {
+			if err := r.addBot(); err != nil {
+				return err
+			}
+		}
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m.opts.Recorder.RoomOpened(RoomRecord{ID: r.id, Code: code, Mode: mode, HostID: p.ID, At: time.Now()})
+	m.rooms[code] = r
+	m.byPlayer[p.ID] = r
+	if mode == ModePractice {
+		if err := r.startMatch(); err != nil {
+			m.closeRoom(r)
+			return err
+		}
+	}
+	r.broadcast()
+	return nil
+}
+
+// Join memasukkan pemain ke room lewat kode.
+func (m *Manager) Join(p Player, c Client, code string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.rooms[strings.ToUpper(strings.TrimSpace(code))]
+	if r == nil || r.mode != ModePrivate {
+		return ErrRoomNotFound
+	}
+	if cur := m.byPlayer[p.ID]; cur != nil && cur != r {
+		return ErrInRoom
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, s := r.seatOf(p.ID); s != nil {
+		// Kembali ke kursi sendiri, termasuk setelah sempat menekan keluar.
+		s.left, s.client = false, c
+		m.byPlayer[p.ID] = r
+		r.connectionChanged(s)
+		return nil
+	}
+	if r.status != StatusLobby {
+		return ErrRoomPlaying
+	}
+	if len(r.seats) >= r.rules.MaxPlayers {
+		return ErrRoomFull
+	}
+	r.addSeat(p, false, c)
+	r.emptySince = time.Time{}
+	m.byPlayer[p.ID] = r
+	r.broadcast()
+	return nil
+}
+
+// Leave mengeluarkan pemain. Di tengah pertandingan kursinya diteruskan bot
+// supaya yang lain bisa menyelesaikan permainan.
+func (m *Manager) Leave(p Player) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.byPlayer[p.ID]
+	if r == nil {
+		return ErrNotInRoom
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i, s := r.seatOf(p.ID)
+	c := s.client
+	m.detach(r, i)
+	if c != nil {
+		c.Send(RoomMessage{Type: "room"})
+	}
+	return nil
+}
+
+// detach melepas kursi i dari room, dengan kedua kunci dipegang.
+func (m *Manager) detach(r *Room, i int) {
+	s := r.seats[i]
+	delete(m.byPlayer, s.player.ID)
+	s.client = nil
+	if r.status == StatusLobby {
+		r.removeSeat(i)
+	} else {
+		s.left = true
+	}
+	r.passHost()
+	if r.humans() == 0 {
+		m.closeRoom(r)
+		return
+	}
+	r.connectionChanged(s)
+}
+
+// Kick mengosongkan kursi di lobi: bot atau pemain lain.
+func (m *Manager) Kick(p Player, seatID int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.byPlayer[p.ID]
+	if r == nil {
+		return ErrNotInRoom
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.hostID != p.ID {
+		return ErrNotHost
+	}
+	if r.status != StatusLobby {
+		return ErrNotLobby
+	}
+	for i, s := range r.seats {
+		if s.id != seatID || (!s.bot && s.player.ID == p.ID) {
+			continue
+		}
+		if s.bot {
+			r.removeSeat(i)
+			r.broadcast()
+			return nil
+		}
+		c := s.client
+		m.detach(r, i)
+		if c != nil {
+			c.Send(RoomMessage{Type: "room", Reason: "Kamu dikeluarkan dari room."})
+		}
+		return nil
+	}
+	return ErrBadSeat
+}
+
+// asHost menjalankan f untuk pembuat room, lalu mengirim keadaan baru.
+func (m *Manager) asHost(p Player, f func(*Room) error) error {
+	return m.inRoom(p, func(r *Room, _ int) error {
+		if r.hostID != p.ID {
+			return ErrNotHost
+		}
+		if err := f(r); err != nil {
+			return err
+		}
+		r.broadcast()
+		return nil
+	})
+}
+
+func (m *Manager) inRoom(p Player, f func(r *Room, seat int) error) error {
+	r := m.roomOf(p.ID)
+	if r == nil {
+		return ErrNotInRoom
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i, s := r.seatOf(p.ID)
+	if r.closed || s == nil || s.left {
+		return ErrNotInRoom
+	}
+	return f(r, i)
+}
+
+func (m *Manager) AddBot(p Player) error { return m.asHost(p, (*Room).addBot) }
+
+// SetRules mengganti aturan room di lobi.
+func (m *Manager) SetRules(p Player, cfg rules.Config) error {
+	return m.asHost(p, func(r *Room) error {
+		if r.status != StatusLobby {
+			return ErrNotLobby
+		}
+		if err := cfg.Validate(); err != nil {
+			return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
+		}
+		if len(r.seats) > cfg.MaxPlayers {
+			return &Error{"too_many_players", "Pemain di room sudah melebihi batas aturan itu."}
+		}
+		r.rules = cfg
+		r.prevRanks, r.prevSeatIDs = nil, nil
+		return nil
+	})
+}
+
+// Start memulai pertandingan dari lobi.
+func (m *Manager) Start(p Player) error {
+	return m.asHost(p, func(r *Room) error {
+		if r.status != StatusLobby {
+			return ErrNotLobby
+		}
+		return r.startMatch()
+	})
+}
+
+// BackToLobby membawa room yang sudah selesai kembali ke lobi.
+func (m *Manager) BackToLobby(p Player) error {
+	return m.asHost(p, func(r *Room) error {
+		if r.status != StatusFinished {
+			return ErrNotFinished
+		}
+		r.dropLeftSeats()
+		r.status, r.game = StatusLobby, nil
+		for _, s := range r.seats {
+			s.wantsNext = false
+		}
+		return nil
+	})
+}
+
+// Rematch mencatat persetujuan main lagi, dan memulai begitu semua setuju.
+func (m *Manager) Rematch(p Player) error {
+	return m.inRoom(p, func(r *Room, i int) error {
+		if r.status != StatusFinished {
+			return ErrNotFinished
+		}
+		r.seats[i].wantsNext = true
+		if err := r.tryNextMatch(); err != nil {
+			r.seats[i].wantsNext = false
+			return err
+		}
+		r.broadcast()
+		return nil
+	})
+}
+
+// Turn menandai langkah yang dimaksud pemain. Langkah dengan Seq lama ditolak,
+// sehingga ketukan ganda atau pesan terlambat tidak pernah dihitung dua kali.
+type Turn struct {
+	Match int `json:"match"`
+	Seq   int `json:"seq"`
+}
+
+func (m *Manager) move(p Player, t Turn, f func(g *rules.Game, seat int) error) error {
+	return m.inRoom(p, func(r *Room, i int) error {
+		if r.status != StatusPlaying {
+			return ErrNotPlaying
+		}
+		if t.Match != r.matchNo || t.Seq != r.game.Seq() {
+			return ErrStale
+		}
+		if err := f(r.game, i); err != nil {
+			return err
+		}
+		r.afterMove()
+		r.broadcast()
+		return nil
+	})
+}
+
+func (m *Manager) Play(p Player, t Turn, cards []rules.Card) error {
+	return m.move(p, t, func(g *rules.Game, seat int) error { return g.Play(seat, cards) })
+}
+
+func (m *Manager) Pass(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Pass) }
+
+func (m *Manager) Declare(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Declare) }
+
+// Check memeriksa pilihan kartu tanpa memainkannya.
+func (m *Manager) Check(p Player, cards []rules.Card) (combo rules.Combo, err error) {
+	err = m.inRoom(p, func(r *Room, i int) error {
+		if r.status != StatusPlaying {
+			return ErrNotPlaying
+		}
+		combo, err = r.game.Check(i, cards)
+		return err
+	})
+	return combo, err
+}
+
+// Hint menyarankan langkah untuk pemain yang sedang mendapat giliran.
+func (m *Manager) Hint(p Player) (d bot.Decision, err error) {
+	err = m.inRoom(p, func(r *Room, i int) error {
+		if r.status != StatusPlaying {
+			return ErrNotPlaying
+		}
+		if r.game.Turn() != i {
+			return rules.ErrNotTurn
+		}
+		d = bot.Choose(bot.ViewOf(r.game))
+		return nil
+	})
+	return d, err
+}
+
+// Rename memperbarui nama dan avatar di lobi yang sedang diikuti.
+func (m *Manager) Rename(p Player) {
+	m.inRoom(p, func(r *Room, i int) error {
+		if r.status == StatusLobby {
+			r.seats[i].player = p
+			r.broadcast()
+		}
+		return nil
+	})
+}

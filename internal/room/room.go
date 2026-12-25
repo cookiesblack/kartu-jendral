@@ -1,0 +1,384 @@
+// Package room mengelola room, giliran, batas waktu, dan pertandingan. Paket
+// ini tidak tahu soal WebSocket maupun MySQL: pemain dihubungi lewat Client
+// dan hasil dicatat lewat Recorder.
+package room
+
+import (
+	"crypto/rand"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/cookiesblack/kartu-jendral/internal/bot"
+	"github.com/cookiesblack/kartu-jendral/internal/rules"
+)
+
+// Mode room.
+const (
+	ModePrivate  = "private"
+	ModePractice = "practice"
+)
+
+// Status room.
+const (
+	StatusLobby    = "lobby"
+	StatusPlaying  = "playing"
+	StatusFinished = "finished"
+)
+
+// Player adalah identitas pemain. ID 0 berarti bot.
+type Player struct {
+	ID     int64  `json:"-"`
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
+}
+
+// Client adalah sambungan satu pemain. Send tidak boleh menunggu.
+type Client interface {
+	Send(msg any)
+	// Replaced dipanggil saat pemain yang sama membuka sambungan lain.
+	Replaced()
+}
+
+// RoomRecord dan MatchRecord adalah data yang dicatat ke database.
+type RoomRecord struct {
+	ID, Code, Mode string
+	HostID         int64
+	At             time.Time
+}
+
+type MatchRecord struct {
+	ID, RoomID, Mode   string
+	No                 int
+	Players            []Player // urut kursi
+	Rules              rules.Config
+	Ranks              []int // nil kalau pertandingan tidak selesai
+	CardsLeft          []int
+	Reason             rules.WinReason
+	History            []rules.Action
+	StartedAt, EndedAt time.Time
+}
+
+// Recorder mencatat kejadian penting. Pemanggilnya sedang memegang kunci room,
+// jadi implementasinya tidak boleh lambat.
+type Recorder interface {
+	RoomOpened(RoomRecord)
+	RoomClosed(id string, at time.Time)
+	MatchStarted(MatchRecord)
+	MatchEnded(MatchRecord)
+}
+
+// Error adalah permintaan yang ditolak room.
+type Error struct{ Code, Message string }
+
+func (e *Error) Error() string { return e.Message }
+
+var (
+	ErrRoomNotFound = &Error{"room_not_found", "Room tidak ditemukan. Periksa lagi kodenya."}
+	ErrRoomFull     = &Error{"room_full", "Room sudah penuh."}
+	ErrRoomPlaying  = &Error{"room_playing", "Pertandingan di room ini sedang berjalan."}
+	ErrNotInRoom    = &Error{"not_in_room", "Kamu sedang tidak di dalam room."}
+	ErrInRoom       = &Error{"already_in_room", "Kamu masih di room lain. Keluar dulu dari sana."}
+	ErrNotHost      = &Error{"not_host", "Hanya pembuat room yang bisa melakukan itu."}
+	ErrNotLobby     = &Error{"not_in_lobby", "Itu hanya bisa dilakukan sebelum pertandingan mulai."}
+	ErrNotPlaying   = &Error{"not_playing", "Pertandingan belum berjalan."}
+	ErrNotFinished  = &Error{"not_finished", "Pertandingan belum selesai."}
+	ErrStale        = &Error{"stale_action", "Meja sudah berubah, langkah itu tidak dipakai."}
+	ErrBadSeat      = &Error{"bad_seat", "Kursi itu tidak bisa dikosongkan."}
+	ErrBusy         = &Error{"server_full", "Server sedang penuh. Coba lagi nanti."}
+)
+
+type seat struct {
+	id        int // tetap selama di room, dipakai UI sebagai kunci
+	player    Player
+	bot       bool
+	client    Client // nil kalau bot atau terputus
+	left      bool   // keluar di tengah pertandingan, dimainkan bot
+	wantsNext bool
+}
+
+func (s *seat) human() bool { return !s.bot && !s.left }
+
+// Room adalah satu meja. Semua field dijaga mu.
+type Room struct {
+	mu   sync.Mutex
+	opts *Options
+
+	id, code, mode string
+	hostID         int64
+	rules          rules.Config
+	status         string
+	seats          []*seat
+	nextSeatID     int
+	closed         bool
+
+	game        *rules.Game
+	matchID     string
+	matchNo     int
+	startedAt   time.Time
+	dealer      int
+	prevRanks   []int
+	prevSeatIDs []int
+	turnStarted time.Time
+	deadline    time.Time // kosong kalau tanpa batas waktu
+	timer       *time.Timer
+
+	emptySince time.Time // kapan pemain terakhir terputus
+}
+
+func (r *Room) seatOf(playerID int64) (int, *seat) {
+	for i, s := range r.seats {
+		if !s.bot && s.player.ID == playerID {
+			return i, s
+		}
+	}
+	return -1, nil
+}
+
+func (r *Room) addSeat(p Player, isBot bool, c Client) {
+	r.nextSeatID++
+	r.seats = append(r.seats, &seat{id: r.nextSeatID, player: p, bot: isBot, client: c})
+}
+
+func (r *Room) addBot() error {
+	if r.status != StatusLobby {
+		return ErrNotLobby
+	}
+	if len(r.seats) >= r.rules.MaxPlayers {
+		return ErrRoomFull
+	}
+	for _, b := range r.opts.Bots {
+		if !r.nameTaken(b.Name) {
+			r.addSeat(Player{Name: b.Name, Avatar: b.Avatar}, true, nil)
+			return nil
+		}
+	}
+	r.addSeat(Player{Name: fmt.Sprintf("Bot %d", r.nextSeatID+1), Avatar: r.opts.Bots[0].Avatar}, true, nil)
+	return nil
+}
+
+func (r *Room) nameTaken(name string) bool {
+	for _, s := range r.seats {
+		if s.player.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// removeSeat dipakai di lobi dan sesudah pertandingan.
+func (r *Room) removeSeat(i int) {
+	r.seats = append(r.seats[:i], r.seats[i+1:]...)
+}
+
+func (r *Room) dropLeftSeats() {
+	kept := r.seats[:0]
+	for _, s := range r.seats {
+		if !s.left {
+			kept = append(kept, s)
+		}
+	}
+	r.seats = kept
+}
+
+func (r *Room) humans() int {
+	n := 0
+	for _, s := range r.seats {
+		if s.human() {
+			n++
+		}
+	}
+	return n
+}
+
+// passHost memberikan hak pembuat room ke pemain lain kalau yang lama pergi.
+func (r *Room) passHost() {
+	if _, s := r.seatOf(r.hostID); s != nil && s.human() {
+		return
+	}
+	for _, s := range r.seats {
+		if s.human() {
+			r.hostID = s.player.ID
+			return
+		}
+	}
+}
+
+func (r *Room) startMatch() error {
+	if len(r.seats) < r.rules.MinPlayers {
+		return &Error{"not_enough_players", fmt.Sprintf("Butuh minimal %d pemain. Ajak teman atau tambah bot.", r.rules.MinPlayers)}
+	}
+	if len(r.seats) > r.rules.MaxPlayers {
+		return &Error{"too_many_players", fmt.Sprintf("Aturan ini hanya untuk %d pemain.", r.rules.MaxPlayers)}
+	}
+	deck := rules.NewDeck(r.rules.Jokers)
+	r.opts.Shuffle(deck)
+
+	// Peringkat lama hanya berlaku kalau pemainnya masih sama.
+	prev := r.prevRanks
+	if len(r.prevSeatIDs) != len(r.seats) {
+		prev = nil
+	}
+	for i, id := range r.prevSeatIDs {
+		if prev != nil && r.seats[i].id != id {
+			prev = nil
+		}
+	}
+	game, err := rules.NewGame(r.rules, len(r.seats), deck, r.dealer%len(r.seats), prev)
+	if err != nil {
+		return &Error{"cannot_start", err.Error()}
+	}
+	r.dealer++
+	r.game = game
+	r.matchNo++
+	r.matchID = rand.Text()
+	r.startedAt = time.Now()
+	r.status = StatusPlaying
+	for _, s := range r.seats {
+		s.wantsNext = false
+	}
+	r.opts.Recorder.MatchStarted(r.record())
+	r.afterMove()
+	return nil
+}
+
+func (r *Room) record() MatchRecord {
+	m := MatchRecord{
+		ID: r.matchID, RoomID: r.id, Mode: r.mode, No: r.matchNo,
+		Rules: r.rules, StartedAt: r.startedAt,
+	}
+	for _, s := range r.seats {
+		m.Players = append(m.Players, s.player)
+	}
+	return m
+}
+
+// afterMove menjadwalkan giliran berikutnya atau menutup pertandingan.
+func (r *Room) afterMove() {
+	if !r.game.Over() {
+		r.turnStarted = time.Now()
+		r.schedule()
+		return
+	}
+	r.stopTimer()
+	r.status = StatusFinished
+	r.prevRanks = r.game.Ranks()
+	r.prevSeatIDs = r.prevSeatIDs[:0]
+	for _, s := range r.seats {
+		r.prevSeatIDs = append(r.prevSeatIDs, s.id)
+	}
+	m := r.record()
+	m.Ranks, m.CardsLeft = r.game.Ranks(), r.game.Counts()
+	m.Reason, m.History, m.EndedAt = r.game.Reason(), r.game.History(), time.Now()
+	r.opts.Recorder.MatchEnded(m)
+	r.passHost()
+}
+
+func (r *Room) stopTimer() {
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	r.deadline = time.Time{}
+}
+
+// schedule memasang batas waktu untuk giliran sekarang. Batas dihitung dari
+// awal giliran, jadi putus-sambung tidak menambah waktu.
+func (r *Room) schedule() {
+	r.stopTimer()
+	s := r.seats[r.game.Turn()]
+	match, seq := r.matchNo, r.game.Seq()
+
+	if s.bot || s.left {
+		r.timer = time.AfterFunc(r.opts.BotDelay(), func() { r.autoMove(match, seq, true) })
+		return
+	}
+	if r.rules.TurnSeconds > 0 {
+		r.deadline = r.turnStarted.Add(time.Duration(r.rules.TurnSeconds) * time.Second)
+	}
+	if s.client == nil {
+		grace := time.Now().Add(r.opts.DisconnectGrace)
+		if r.deadline.IsZero() || grace.Before(r.deadline) {
+			r.deadline = grace
+		}
+	}
+	if !r.deadline.IsZero() {
+		r.timer = time.AfterFunc(time.Until(r.deadline), func() { r.autoMove(match, seq, false) })
+	}
+}
+
+// autoMove dijalankan pewaktu: langkah bot, atau pengganti pemain yang
+// kehabisan waktu. Pemain yang kehabisan waktu pass kalau boleh.
+func (r *Room) autoMove(match, seq int, asBot bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed || r.status != StatusPlaying || r.matchNo != match || r.game.Seq() != seq {
+		return // sudah didahului langkah lain
+	}
+	turn := r.game.Turn()
+	view := bot.ViewOf(r.game)
+	var err error
+	if !asBot && view.CanPass {
+		err = r.game.Pass(turn)
+	} else {
+		view.CanDeclare = view.CanDeclare && asBot // kemenangan harus dipilih pemainnya sendiri
+		err = r.apply(turn, bot.Choose(view))
+	}
+	if err != nil {
+		// Tidak seharusnya terjadi: pilihan bot selalu diambil dari langkah sah.
+		r.opts.Log("langkah otomatis ditolak", "room", r.code, "error", err)
+		return
+	}
+	r.afterMove()
+	r.broadcast()
+}
+
+func (r *Room) apply(turn int, d bot.Decision) error {
+	switch {
+	case d.Declare:
+		return r.game.Declare(turn)
+	case len(d.Cards) > 0:
+		return r.game.Play(turn, d.Cards)
+	}
+	return r.game.Pass(turn)
+}
+
+// tryNextMatch memulai pertandingan ulang kalau semua pemain yang masih
+// tersambung sudah setuju.
+func (r *Room) tryNextMatch() error {
+	if r.status != StatusFinished {
+		return nil
+	}
+	voted := 0
+	for _, s := range r.seats {
+		if !s.human() {
+			continue
+		}
+		if s.wantsNext {
+			voted++
+		} else if s.client != nil {
+			return nil
+		}
+	}
+	if voted == 0 {
+		return nil
+	}
+	remaining := 0
+	for _, s := range r.seats {
+		if !s.left {
+			remaining++
+		}
+	}
+	if remaining < r.rules.MinPlayers {
+		return &Error{"not_enough_players", "Pemain yang tersisa kurang. Kembali ke room untuk mengajak teman atau menambah bot."}
+	}
+	r.dropLeftSeats()
+	return r.startMatch()
+}
+
+func (r *Room) broadcast() {
+	for i, s := range r.seats {
+		if s.client != nil {
+			s.client.Send(RoomMessage{Type: "room", Room: r.view(i)})
+		}
+	}
+}

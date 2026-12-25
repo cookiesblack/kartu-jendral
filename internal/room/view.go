@@ -1,0 +1,138 @@
+package room
+
+import (
+	"time"
+
+	"github.com/cookiesblack/kartu-jendral/internal/rules"
+)
+
+// Berkas ini memuat semua yang dikirim ke pemain tentang meja. View disusun
+// khusus untuk satu kursi, dan satu-satunya kartu tertutup di dalamnya adalah
+// kartu milik kursi itu sendiri.
+
+// RoomMessage dikirim setiap kali keadaan room berubah. Room kosong berarti
+// pemain sedang tidak di room mana pun.
+type RoomMessage struct {
+	Type string `json:"type"`
+	Room *View  `json:"room"`
+	// Reason menjelaskan kenapa pemain dikeluarkan, kalau ada.
+	Reason string `json:"reason,omitempty"`
+}
+
+type View struct {
+	Code   string       `json:"code"`
+	Mode   string       `json:"mode"`
+	Status string       `json:"status"`
+	Rules  rules.Config `json:"rules"`
+	You    int          `json:"you"`
+	Host   int          `json:"host"`
+	Seats  []SeatView   `json:"seats"`
+	Match  *MatchView   `json:"match,omitempty"`
+}
+
+type SeatView struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Avatar    string `json:"avatar"`
+	Bot       bool   `json:"bot"`
+	Connected bool   `json:"connected"`
+	Left      bool   `json:"left"`
+	WantsNext bool   `json:"wants_next"`
+}
+
+type MatchView struct {
+	No         int      `json:"no"`
+	Seq        int      `json:"seq"`
+	Turn       int      `json:"turn"`
+	TimeLeftMS int64    `json:"time_left_ms"` // 0 berarti tanpa batas
+	Counts     []int    `json:"counts"`
+	Passed     []bool   `json:"passed"`
+	Table      []Event  `json:"table"`  // kartu di putaran ini, terakhir paling atas
+	Recent     []Event  `json:"recent"` // kejadian terakhir untuk animasi dan suara
+	Mine       MineView `json:"mine"`
+	Result     *Result  `json:"result,omitempty"`
+}
+
+// MineView hanya berisi hal milik penerima pesan.
+type MineView struct {
+	Hand       []rules.Card `json:"hand"`
+	Playable   []rules.Card `json:"playable"`
+	Opening    *rules.Card  `json:"opening,omitempty"`
+	CanPass    bool         `json:"can_pass"`
+	CanDeclare bool         `json:"can_declare"`
+}
+
+type Event struct {
+	Seq int `json:"seq"`
+	rules.Action
+}
+
+type Result struct {
+	Reason rules.WinReason `json:"reason"`
+	Ranks  []int           `json:"ranks"`
+}
+
+const recentEvents = 8
+
+func (r *Room) view(me int) *View {
+	v := &View{Code: r.code, Mode: r.mode, Status: r.status, Rules: r.rules, You: me, Host: -1}
+	for i, s := range r.seats {
+		v.Seats = append(v.Seats, SeatView{
+			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
+			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
+			WantsNext: s.wantsNext,
+		})
+		if !s.bot && s.player.ID == r.hostID {
+			v.Host = i
+		}
+	}
+	if r.game != nil && r.status != StatusLobby {
+		v.Match = r.matchView(me)
+	}
+	return v
+}
+
+func (r *Room) matchView(me int) *MatchView {
+	g := r.game
+	m := &MatchView{
+		No: r.matchNo, Seq: g.Seq(), Turn: g.Turn(),
+		Counts: g.Counts(), Passed: g.Passed(),
+		Table: []Event{}, Recent: []Event{},
+		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
+	}
+	if !r.deadline.IsZero() {
+		m.TimeLeftMS = max(1, time.Until(r.deadline).Milliseconds())
+	}
+
+	history := g.History()
+	for i, a := range history {
+		switch {
+		case a.Kind == rules.ActClear:
+			m.Table = m.Table[:0]
+		case a.Combo != nil:
+			m.Table = append(m.Table, Event{Seq: i + 1, Action: a})
+		}
+	}
+	for i := max(0, len(history)-recentEvents); i < len(history); i++ {
+		m.Recent = append(m.Recent, Event{Seq: i + 1, Action: history[i]})
+	}
+
+	if g.Over() {
+		m.Turn = -1
+		m.Result = &Result{Reason: g.Reason(), Ranks: g.Ranks()}
+	} else if g.Turn() == me {
+		seen := map[rules.Card]bool{}
+		for _, combo := range g.LegalMoves(me) {
+			for _, c := range combo.Cards {
+				if !seen[c] {
+					seen[c] = true
+					m.Mine.Playable = append(m.Mine.Playable, c)
+				}
+			}
+		}
+		m.Mine.Opening = g.Opening()
+		m.Mine.CanPass = g.CheckPass(me) == nil
+		m.Mine.CanDeclare = g.CheckDeclare(me) == nil
+	}
+	return m
+}

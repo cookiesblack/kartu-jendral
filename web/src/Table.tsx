@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Avatar } from "./Avatar";
 import { Card, cardName, comboName, sortHand } from "./Card";
+import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
@@ -11,7 +12,7 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
   const { you, seats } = room;
   const myTurn = match.turn === you;
   const [open, setOpen] = useState<"" | "help" | "leave">("");
-  const showResult = useDelayed(!!match.result, 1400);
+  const [stage, setStage] = useStage(match);
   useEffects(room, match);
 
   // Lawan diurutkan menurut giliran, mulai dari pemain sesudah kita.
@@ -65,19 +66,25 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
           </p>
         </Dialog>
       )}
-      {match.result && showResult && !open && <Result room={room} match={match} />}
+      {match.result && stage === "finale" && <Finale room={room} match={match} onDone={() => setStage("result")} />}
+      {match.result && stage === "result" && !open && <Result room={room} match={match} />}
     </main>
   );
 }
 
-function useDelayed(on: boolean, ms: number) {
-  const [late, setLate] = useState(false);
+/** Setelah kartu terakhir mendarat: pesta dulu, baru papan hasil. */
+function useStage(match: Match) {
+  const over = !!match.result;
+  const [stage, setStage] = useState<"play" | "finale" | "result">(over ? "result" : "play");
+  const was = useRef(over); // membuka ulang halaman tidak mengulang pestanya
   useEffect(() => {
-    if (!on) return setLate(false);
-    const t = setTimeout(() => setLate(true), ms);
+    if (was.current === over) return;
+    was.current = over;
+    if (!over) return setStage("play");
+    const t = setTimeout(() => setStage("finale"), 800);
     return () => clearTimeout(t);
-  }, [on, ms]);
-  return late;
+  }, [over]);
+  return [stage, setStage] as const;
 }
 
 /** Suara dan getar untuk kejadian baru sejak kiriman terakhir. */
@@ -92,7 +99,7 @@ function useEffects(room: Room, match: Match) {
 
     const low = match.counts.map((n, i) => (i !== room.you && n === 1 ? i : "")).join();
     if (match.result) {
-      if (events.length || !fresh) (match.result.ranks[room.you] === 1 ? sounds.win : sounds.lose)();
+      // Suara akhir permainan ikut dengan tampilannya, lihat Finale.
     } else if (match.turn === room.you && (!fresh || events.length)) {
       sounds.turn();
       navigator.vibrate?.(30);
@@ -122,7 +129,11 @@ function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match;
   const total = room.rules.turn_seconds * 1000;
   const part = turn && left !== null && total > 0 ? Math.min(1, left / total) : 1;
   const tag = match.result
-    ? `Peringkat ${match.result.ranks[seat]}`
+    ? match.result.reason === "four_kind"
+      ? match.result.ranks[seat] === 1
+        ? "Menang"
+        : "Kalah"
+      : `Peringkat ${match.result.ranks[seat]}`
     : count === 0
       ? "Habis"
       : match.passed[seat]
@@ -160,11 +171,10 @@ function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: nu
       <p className="caption">
         {top ? (
           <>
-            <b>{name(top.seat)}</b> {top.kind === "declare" ? "menunjukkan" : "mengeluarkan"}{" "}
-            {comboName(top.combo!.kind, top.combo!.cards.length).toLowerCase()}
+            <b>{name(top.seat)}</b> mengeluarkan {comboName(top.combo!.kind, top.combo!.cards.length).replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase())}
           </>
         ) : match.turn === room.you ? (
-          <>{cleared ? "Semua pass. " : ""}Meja kosong, kamu yang buka</>
+          <>{cleared ? "Semua pass. " : ""}Kamu membuka putaran</>
         ) : (
           <>
             {cleared ? "Semua pass. " : ""}
@@ -238,7 +248,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
   async function hint() {
     const r = await request("hint");
     if (r.cards) setPicked(r.cards);
-    else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Tunjukkan empat kartumu" : "Saran: pass dulu" });
+    else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Keluarkan Kartu Jendral" : "Saran: pass dulu" });
   }
 
   const rows = hand.length > (wide ? 20 : 9) ? 2 : 1;
@@ -283,7 +293,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
       <div className="actions">
         {mine.can_declare && (
           <button className="declare" disabled={busy} onClick={() => act("declare")}>
-            Tunjukkan empat kartu sama dan menang
+            Keluarkan KARTU JENDRAL
           </button>
         )}
         <button className={myTurn && mine.playable.length === 0 ? "primary" : ""} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
@@ -304,6 +314,7 @@ function Result({ room, match }: { room: Room; match: Match }) {
   const { ranks, reason } = match.result!;
   const winner = ranks.indexOf(1);
   const won = winner === room.you;
+  const jendral = reason === "four_kind"; // semua kalah kecuali satu, tanpa peringkat
   const me = room.seats[room.you];
   const waiting = room.seats.filter((s) => !s.bot && !s.left && s.connected && !s.wants_next && s !== me);
   const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
@@ -320,14 +331,14 @@ function Result({ room, match }: { room: Room; match: Match }) {
         </>
       }
     >
-      <p>{reason === "four_kind" ? "Menang dengan empat kartu bernilai sama." : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
+      <p>{jendral ? "KARTU JENDRAL keluar. Semua yang lain kalah." : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
       <ol className="standings">
         {order.map((i) => (
           <li key={room.seats[i].id} className={i === room.you ? "you" : ""}>
-            <span className="rank">{ranks[i]}</span>
+            <span className="rank">{!jendral ? ranks[i] : i === winner ? "★" : ""}</span>
             <Avatar id={room.seats[i].avatar} />
             <b>{room.seats[i].name}</b>
-            <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : i === winner ? "" : `sisa ${match.counts[i]} kartu`}</span>
+            <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : jendral ? (i === winner ? "Menang" : "Kalah") : i === winner ? "" : `sisa ${match.counts[i]} kartu`}</span>
           </li>
         ))}
       </ol>

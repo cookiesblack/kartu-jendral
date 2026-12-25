@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Preset, Profile, Reply, Room } from "./types";
+import type { Preset, Profile, Reply, Room, TermsDoc } from "./types";
 
 // Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
 // dari server, jadi setelah tersambung ulang cukup memakai kiriman terbaru.
@@ -13,10 +13,13 @@ interface State {
   room: Room | null;
   roomAt: number; // performance.now() saat room diterima
   notice: { id: number; text: string } | null;
+  terms: TermsDoc | null; // null berarti belum dimuat
+  mustAccept: boolean; // ketentuan harus disetujui dulu sebelum apa pun
 }
 
 const TOKEN = "jendral.token";
 const PROFILE = "jendral.profil";
+const TERMS = "jendral.ketentuan"; // versi yang disetujui di browser ini
 
 function readProfile(): Profile | null {
   try {
@@ -33,6 +36,8 @@ let state: State = {
   room: null,
   roomAt: 0,
   notice: null,
+  terms: null,
+  mustAccept: false,
 };
 const listeners = new Set<() => void>();
 
@@ -100,6 +105,10 @@ export function connect() {
       // Database diganti atau akun tamunya sudah tidak ada.
       localStorage.removeItem(TOKEN);
       set({ profile: null, loaded: false, room: null });
+      loadTerms().catch(() => {});
+    } else if (e.code === 4003) {
+      set({ mustAccept: true });
+      loadTerms().catch(() => {});
     } else {
       set({ status: "connecting" });
       retry = setTimeout(connect, Math.min(8000, 400 * 2 ** attempts++));
@@ -143,13 +152,22 @@ export async function ask(type: string, extra: object = {}): Promise<boolean> {
 // HP sering mematikan sambungan saat layar terkunci tanpa memberi tahu
 // halaman, jadi sambungan diperiksa setiap kali halaman terlihat lagi.
 function probe() {
-  if (document.visibilityState !== "visible" || state.status === "replaced" || !state.profile) return;
+  if (document.visibilityState !== "visible" || state.status === "replaced" || !state.profile || state.mustAccept) return;
   if (state.status === "online") request("ping");
   else connect();
 }
 document.addEventListener("visibilitychange", probe);
 window.addEventListener("online", probe);
 setInterval(probe, 20000);
+
+class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
 async function api<T>(method: string, path: string, body?: object): Promise<T> {
   const token = localStorage.getItem(TOKEN);
@@ -164,8 +182,31 @@ async function api<T>(method: string, path: string, body?: object): Promise<T> {
     throw new Error("Server tidak terjangkau. Periksa internetmu.");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message ?? "Server sedang bermasalah. Coba lagi.");
+  if (!res.ok) throw new ApiError(data.message ?? "Server sedang bermasalah. Coba lagi.", data.code);
   return data;
+}
+
+/** Memuat ketentuan yang berlaku, lalu memeriksa apakah masih perlu disetujui. */
+export async function loadTerms() {
+  const terms = await api<TermsDoc>("GET", "/api/terms");
+  const stale = localStorage.getItem(TERMS) !== terms.version;
+  // Pemain yang sudah terdaftar diperiksa server saat menyambung.
+  set({ terms, mustAccept: state.mustAccept || (!localStorage.getItem(TOKEN) && stale) });
+}
+
+export async function acceptTerms() {
+  const { version } = state.terms!;
+  if (localStorage.getItem(TOKEN)) {
+    try {
+      await api("POST", "/api/terms", { version });
+    } catch (e) {
+      if ((e as ApiError).code === "terms_required") await loadTerms(); // teksnya baru saja berganti
+      throw e;
+    }
+  }
+  localStorage.setItem(TERMS, version);
+  set({ mustAccept: false });
+  connect();
 }
 
 export async function saveProfile(p: Profile) {
@@ -173,7 +214,14 @@ export async function saveProfile(p: Profile) {
   if (localStorage.getItem(TOKEN)) {
     saved = await api<Profile>("PUT", "/api/me", p);
   } else {
-    const out = await api<{ token: string; player: Profile }>("POST", "/api/players", p);
+    const terms = localStorage.getItem(TERMS);
+    const out = await api<{ token: string; player: Profile }>("POST", "/api/players", { ...p, terms }).catch(async (e) => {
+      if (e.code === "terms_required") {
+        localStorage.removeItem(TERMS);
+        await loadTerms();
+      }
+      throw e;
+    });
     localStorage.setItem(TOKEN, out.token);
     saved = out.player;
   }

@@ -97,7 +97,14 @@ export function Card({ code, className = "", style }: { code: CardCode; classNam
 }
 
 export function comboName(kind: Kind, size: number): string {
-  return { single: "Satuan", pair: "Pasangan", triple: "Tiga sama", run: `Seri ${size} kartu`, four: "Empat sama" }[kind];
+  return {
+    single: "Satuan",
+    pair: "Pasangan",
+    triple: "Tiga sama",
+    full: "Tiga sama + pasangan",
+    run: `Seri ${size} kartu`,
+    four: "KARTU JENDRAL",
+  }[kind];
 }
 
 const RANKS = "3456789TJQKA2";

@@ -3,6 +3,7 @@ import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { HowToPlay } from "./Rules";
+import { TermsText } from "./Terms";
 import type { Listing, Preset, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
@@ -55,7 +56,7 @@ export function Home() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
   const [code, setCode] = useState("");
-  const [open, setOpen] = useState<"" | "profile" | "help" | "create">("");
+  const [open, setOpen] = useState<"" | "profile" | "help" | "create" | "terms">("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -125,6 +126,15 @@ export function Home() {
         </button>
       </section>
 
+      <button className="link" onClick={() => setOpen("terms")}>
+        Ketentuan penggunaan
+      </button>
+
+      {open === "terms" && (
+        <Dialog title="Ketentuan" onClose={() => setOpen("")}>
+          <TermsText />
+        </Dialog>
+      )}
       {open === "profile" && (
         <Dialog title="Profil" onClose={() => setOpen("")}>
           <ProfileForm submit="Simpan" onDone={() => setOpen("")} />

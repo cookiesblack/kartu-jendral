@@ -3,9 +3,10 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { connect } from "./net";
+import { connect, loadTerms } from "./net";
 
 connect();
+loadTerms().catch(() => {}); // layar ketentuan punya tombol coba lagi
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

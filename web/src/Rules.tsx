@@ -9,7 +9,13 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
   const combos = [
     { show: true, name: "Satuan", cards: ["8H"], note: "Satu kartu." },
     { show: rules.allow_pairs, name: "Pasangan", cards: ["8H", "8S"], note: "Dua kartu bernilai sama." },
-    { show: rules.allow_triples, name: "Tiga sama", cards: ["8H", "8S", "8C"], note: "Tiga kartu bernilai sama." },
+    { show: rules.allow_triples, name: "Tiga sama", cards: ["8H", "8S", "8C"], note: "Dikalahkan tiga sama yang lebih tinggi." },
+    {
+      show: rules.allow_full,
+      name: "Tiga sama + pasangan",
+      cards: ["8H", "8S", "8C", "5D", "5C"],
+      note: "Pasangannya harus lebih rendah. Dikalahkan bentuk yang sama dengan tiga sama yang lebih tinggi.",
+    },
     {
       show: rules.allow_runs,
       name: "Seri",
@@ -19,8 +25,8 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
   ].filter((c) => c.show);
 
   const four = {
-    declare: "Punya empat kartu bernilai sama? Tunjukkan saat giliranmu, dan kamu langsung menang.",
-    instant: "Siapa yang mendapat empat kartu bernilai sama langsung menang begitu kartu selesai dibagikan.",
+    declare: "Empat kartu bernilai sama adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang lain kalah.",
+    instant: "Empat kartu bernilai sama adalah KARTU JENDRAL. Siapa yang mendapatkannya langsung menang begitu kartu selesai dibagikan, dan semua yang lain kalah.",
     bomb: "Empat kartu bernilai sama mengalahkan apa pun di meja, termasuk Joker.",
     off: "Empat kartu bernilai sama tidak punya arti khusus.",
   }[rules.four_kind];
@@ -51,6 +57,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         </p>
 
         <h3>Yang boleh dikeluarkan</h3>
+        {!rules.allow_pairs && rules.allow_full && <p>Pasangan saja tidak boleh, harus menyertai tiga kartu sama.</p>}
         <ul className="combos">
           {combos.map((c) => (
             <li key={c.name}>
@@ -87,7 +94,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
           <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir membuka putaran baru.</li>
         </ul>
 
-        <h3>Empat kartu sama</h3>
+        <h3>Kartu Jendral</h3>
         <p>
           {four}
           {rules.four_kind === "declare" && when}
@@ -173,8 +180,9 @@ const groups: { title: string; fields: Field[] }[] = [
   {
     title: "Yang boleh dikeluarkan",
     fields: [
-      { key: "allow_pairs", label: "Pasangan", options: yesNo("Boleh", "Tidak") },
+      { key: "allow_pairs", label: "Pasangan saja", options: yesNo("Boleh", "Tidak") },
       { key: "allow_triples", label: "Tiga sama", options: yesNo("Boleh", "Tidak") },
+      { key: "allow_full", label: "Tiga sama + pasangan lebih rendah", options: yesNo("Boleh", "Tidak") },
       { key: "allow_runs", label: "Seri", options: yesNo("Boleh", "Tidak") },
       {
         key: "run_min",
@@ -201,9 +209,9 @@ const groups: { title: string; fields: Field[] }[] = [
       { key: "pass_locks", label: "Setelah pass", options: yesNo("Tunggu putaran baru", "Boleh ikut lagi") },
       {
         key: "four_kind",
-        label: "Empat kartu sama",
+        label: "Empat kartu sama (Jendral)",
         options: [
-          { value: "declare", text: "Tunjukkan, langsung menang" },
+          { value: "declare", text: "Dikeluarkan, yang lain kalah" },
           { value: "instant", text: "Menang saat dibagikan" },
           { value: "bomb", text: "Mengalahkan apa pun" },
           { value: "off", text: "Tidak khusus" },
@@ -211,7 +219,7 @@ const groups: { title: string; fields: Field[] }[] = [
       },
       {
         key: "four_when",
-        label: "Kapan boleh ditunjukkan",
+        label: "Kapan Jendral boleh keluar",
         show: (r) => r.four_kind === "declare",
         options: [
           { value: "anytime", text: "Setiap giliran sendiri" },

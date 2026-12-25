@@ -16,6 +16,7 @@ export interface RulesConfig {
   suit_order: string;
   allow_pairs: boolean;
   allow_triples: boolean;
+  allow_full: boolean;
   allow_runs: boolean;
   run_min: number;
   run_with_two: boolean;
@@ -36,7 +37,7 @@ export interface Preset {
   config: RulesConfig;
 }
 
-export type Kind = "single" | "pair" | "triple" | "run" | "four";
+export type Kind = "single" | "pair" | "triple" | "full" | "run" | "four";
 
 export interface GameEvent {
   seq: number;
@@ -103,6 +104,11 @@ export interface Reply {
   cards?: CardCode[];
   declare?: boolean;
   rooms?: Listing[];
+}
+
+export interface TermsDoc {
+  version: string;
+  text: string;
 }
 
 export interface Profile {

@@ -3,6 +3,7 @@ import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
 import { ask, connect, useNet } from "./net";
 import { Table } from "./Table";
+import { TermsGate } from "./Terms";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
@@ -32,7 +33,9 @@ export function App() {
   }, [path]);
 
   let screen;
-  if (!profile) {
+  if (net.mustAccept || (!profile && !net.terms)) {
+    screen = <TermsGate />;
+  } else if (!profile) {
     screen = (
       <main className="home">
         <Wordmark />
@@ -60,7 +63,7 @@ export function App() {
   return (
     <>
       {screen}
-      {profile && loaded && status === "connecting" && (
+      {profile && loaded && !net.mustAccept && status === "connecting" && (
         <div className="banner" role="status">
           Sambungan terputus. Menyambung lagi…
         </div>

@@ -224,6 +224,12 @@ func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var winner any
+		people := 0
+		for _, p := range m.Players {
+			if p.ID != 0 {
+				people++
+			}
+		}
 		for seat, p := range m.Players {
 			if m.Ranks[seat] == 1 {
 				winner = nullID(p.ID)
@@ -233,8 +239,9 @@ func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 				m.Ranks[seat], m.CardsLeft[seat], m.ID, seat); err != nil {
 				return err
 			}
-			// Latihan melawan bot tidak dihitung ke statistik.
-			if p.ID != 0 && m.Mode != room.ModePractice {
+			// Menang lawan komputer saja tidak dihitung, di room mana pun, supaya
+			// papan juara tidak bisa diisi sendirian.
+			if p.ID != 0 && people >= 2 {
 				if _, err := tx.ExecContext(ctx,
 					`UPDATE players SET matches = matches + 1, wins = wins + ? WHERE id = ?`,
 					m.Ranks[seat] == 1, p.ID); err != nil {

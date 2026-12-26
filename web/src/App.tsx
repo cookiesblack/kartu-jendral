@@ -3,6 +3,7 @@ import { preloadCards } from "./Card";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
 import { ask, connect, playEasy, setGuide, useNet } from "./net";
+import { DuelDialogs } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
@@ -97,6 +98,7 @@ export function App() {
           </button>
         </div>
       )}
+      {!room && !net.mustAccept && status === "online" && <DuelDialogs />}
       {net.notice && <Toast key={net.notice.id} text={net.notice.text} />}
     </>
   );

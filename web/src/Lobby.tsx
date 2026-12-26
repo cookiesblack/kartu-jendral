@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { ask, loadPresets, notify } from "./net";
+import { FriendButton } from "./People";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import type { Preset, Room, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
@@ -74,6 +75,7 @@ export function Lobby({ room }: { room: Room }) {
                     .join(", ") || "Siap"}
                 </small>
               </span>
+              {s.code && i !== room.you && <FriendButton person={{ code: s.code, name: s.name, avatar: s.avatar }} />}
               {host && i !== room.you && (
                 <button className="link" onClick={() => ask("kick", { seat: s.id })} aria-label={`Keluarkan ${s.name}`}>
                   Keluarkan

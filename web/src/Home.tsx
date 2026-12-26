@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
+import { PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
@@ -88,6 +89,7 @@ export function Home() {
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
       <Wordmark />
+      <PeopleButtons />
 
       <section className="panel">
         <h2>Vs Komputer</h2>

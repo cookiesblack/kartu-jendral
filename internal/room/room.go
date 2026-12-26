@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	mrand "math/rand/v2"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +34,49 @@ type Player struct {
 	ID     int64  `json:"-"`
 	Name   string `json:"name"`
 	Avatar string `json:"avatar"`
+}
+
+// Kode pemain adalah nomor pemain yang diacak urutannya, enam huruf. Browser
+// memakainya untuk menunjuk seseorang, dan pemain untuk membedakan nama yang
+// sama atau menambah teman.
+const (
+	playerCodeChars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ" // 32, tanpa 0 1 I O
+	playerCodeSpan  = 1 << 30                            // 32 pangkat 6
+	playerCodeMul   = 662_409_557                        // ganjil, jadi setiap nomor punya kode sendiri
+	playerCodeInv   = 821_552_125                        // kebalikannya
+	playerCodeAdd   = 501_239_083
+)
+
+// Code adalah kode pemain, kosong untuk bot.
+func (p Player) Code() string {
+	if p.ID == 0 {
+		return ""
+	}
+	n := (p.ID%playerCodeSpan*playerCodeMul + playerCodeAdd) % playerCodeSpan
+	b := make([]byte, 6)
+	for i := range b {
+		b[i] = playerCodeChars[n%32]
+		n /= 32
+	}
+	return string(b)
+}
+
+// PlayerID membaca nomor dari kode pemain. Nomor itu belum tentu ada pemainnya.
+func PlayerID(code string) (int64, bool) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if len(code) != 6 {
+		return 0, false
+	}
+	var n int64
+	for i := 5; i >= 0; i-- {
+		d := strings.IndexByte(playerCodeChars, code[i])
+		if d < 0 {
+			return 0, false
+		}
+		n = n*32 + int64(d)
+	}
+	id := (n - playerCodeAdd + playerCodeSpan) % playerCodeSpan * playerCodeInv % playerCodeSpan
+	return id, id != 0
 }
 
 // Client adalah sambungan satu pemain. Send tidak boleh menunggu.
@@ -81,6 +125,7 @@ var (
 	ErrRoomPlaying  = &Error{"room_playing", "Pertandingan di room ini sedang berjalan."}
 	ErrNotInRoom    = &Error{"not_in_room", "Kamu sedang tidak di dalam room."}
 	ErrInRoom       = &Error{"already_in_room", "Kamu masih di room lain. Keluar dulu dari sana."}
+	ErrDuelBusy     = &Error{"duel_busy", "Salah satu dari kalian sudah masuk room lain."}
 	ErrNotHost      = &Error{"not_host", "Hanya pembuat room yang bisa melakukan itu."}
 	ErrNotLobby     = &Error{"not_in_lobby", "Itu hanya bisa dilakukan sebelum pertandingan mulai."}
 	ErrNotPlaying   = &Error{"not_playing", "Pertandingan belum berjalan."}

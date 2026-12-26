@@ -30,6 +30,10 @@ Pengembang berhak memperbarui fitur, ketentuan, atau menghentikan layanan sesuai
 ### 6. Persetujuan
 Dengan menekan tombol **Lanjutkan**, Anda menyatakan telah membaca, memahami, dan menyetujui seluruh ketentuan ini serta bersedia menggunakan Jendral hanya untuk tujuan hiburan.
 
+Anda juga berjanji tidak akan menggunakan Jendral untuk perjudian.
+
+Semua IP akan dicatat.
+
 Apabila tidak setuju, silakan keluar dari aplikasi.
 
 *Berlaku berdasarkan hukum Republik Indonesia.*

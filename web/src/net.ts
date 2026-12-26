@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CardCode, Lesson, LessonVerdict, Preset, Profile, Reply, Room, TermsDoc } from "./types";
+import type { CardCode, Duels, Lesson, LessonVerdict, People, Preset, Profile, Reply, Room, TermsDoc } from "./types";
 
 // Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
 // dari server, jadi setelah tersambung ulang cukup memakai kiriman terbaru.
@@ -20,7 +20,12 @@ interface State {
   mustAccept: boolean; // ketentuan harus disetujui dulu sebelum apa pun
   guide: Guide;
   easyNext: boolean; // langsung lawan komputer mudah begitu pemain punya nama
+  people: People | null; // papan juara dan teman, null berarti belum dimuat
+  duels: Duels;
+  duelsAt: number; // performance.now() saat duels diterima
 }
+
+const noDuels: Duels = { incoming: [], outgoing: null };
 
 const TOKEN = "jendral.token";
 const PROFILE = "jendral.profil";
@@ -46,6 +51,9 @@ let state: State = {
   mustAccept: false,
   guide: localStorage.getItem(SEEN) || location.pathname !== "/" ? "" : "intro",
   easyNext: false,
+  people: null,
+  duels: noDuels,
+  duelsAt: 0,
 };
 const listeners = new Set<() => void>();
 
@@ -100,8 +108,16 @@ export function connect() {
     const msg = JSON.parse(e.data);
     if (msg.type === "room") {
       attempts = 0;
+      const first = state.status !== "online";
       set({ status: "online", loaded: true, room: msg.room, roomAt: performance.now() });
       if (msg.reason) notify(msg.reason);
+      if (first) loadPeople();
+    } else if (msg.type === "duel") {
+      set({ duels: { incoming: msg.incoming, outgoing: msg.outgoing }, duelsAt: performance.now() });
+      if (msg.reason && !state.room) notify(msg.reason);
+    } else if (msg.type === "people") {
+      loadPeople();
+      if (msg.message && state.room?.status !== "playing") notify(msg.message); // jangan menutupi meja
     } else {
       waiting.get(msg.id)?.(msg);
     }
@@ -114,7 +130,7 @@ export function connect() {
     } else if (e.code === 4001) {
       // Database diganti atau akun tamunya sudah tidak ada.
       localStorage.removeItem(TOKEN);
-      set({ profile: null, loaded: false, room: null });
+      set({ profile: null, loaded: false, room: null, people: null });
       loadTerms().catch(() => {});
     } else if (e.code === 4003) {
       set({ mustAccept: true });
@@ -132,6 +148,7 @@ function dropSocket() {
   old?.close();
   for (const [id, done] of waiting) done(lost(id));
   waiting.clear();
+  if (state.duels !== noDuels) set({ duels: noDuels }); // server ikut membatalkannya
 }
 
 export function request(type: string, extra: object = {}): Promise<Reply> {
@@ -157,6 +174,12 @@ export async function ask(type: string, extra: object = {}): Promise<boolean> {
   const r = await request(type, extra);
   if (!r.ok && r.message) notify(r.message);
   return r.ok;
+}
+
+/** Memuat ulang papan juara dan daftar teman. */
+export async function loadPeople() {
+  const r = await request("people");
+  if (r.ok && r.people) set({ people: r.people });
 }
 
 // HP sering mematikan sambungan saat layar terkunci tanpa memberi tahu

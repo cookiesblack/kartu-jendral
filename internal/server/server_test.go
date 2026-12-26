@@ -19,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/cookiesblack/kartu-jendral/internal/bot"
+	"github.com/cookiesblack/kartu-jendral/internal/duel"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
@@ -30,6 +31,77 @@ type memPlayers struct {
 	mu    sync.Mutex
 	list  []room.Player
 	terms []string
+	ips   []string // "nomor alamat"
+	top   []store.Record
+	links map[[2]int64]*link // nomor kecil dulu
+}
+
+type link struct {
+	by       int64
+	accepted bool
+}
+
+func (m *memPlayers) SeenIP(_ context.Context, id int64, ip string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ips = append(m.ips, fmt.Sprint(id, " ", ip))
+	return nil
+}
+
+func (m *memPlayers) Top(_ context.Context, limit int) ([]store.Record, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.top[:min(limit, len(m.top))], nil
+}
+
+func (m *memPlayers) Links(_ context.Context, id int64) (out []store.Link, _ error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for k, l := range m.links {
+		if k[0] == id || k[1] == id {
+			out = append(out, store.Link{Player: m.list[k[0]+k[1]-id-1], Accepted: l.accepted, Mine: l.by == id})
+		}
+	}
+	return out, nil
+}
+
+func (m *memPlayers) Befriend(_ context.Context, from, to int64) (bool, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := [2]int64{min(from, to), max(from, to)}
+	l := m.links[k]
+	if l == nil {
+		if m.links == nil {
+			m.links = map[[2]int64]*link{}
+		}
+		m.links[k] = &link{by: from}
+		return false, true, nil
+	}
+	changed := !l.accepted && l.by != from
+	l.accepted = l.accepted || changed
+	return l.accepted, changed, nil
+}
+
+func (m *memPlayers) AcceptFriend(_ context.Context, id, from int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.links[[2]int64{min(id, from), max(id, from)}]
+	if l == nil || l.accepted || l.by != from {
+		return store.ErrNotFound
+	}
+	l.accepted = true
+	return nil
+}
+
+func (m *memPlayers) RemoveFriend(_ context.Context, id, other int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := [2]int64{min(id, other), max(id, other)}
+	if m.links[k] == nil {
+		return store.ErrNotFound
+	}
+	delete(m.links, k)
+	return nil
 }
 
 func (m *memPlayers) CreatePlayer(_ context.Context, name, avatar, terms string) (room.Player, string, error) {
@@ -182,6 +254,8 @@ type player struct {
 	conn  *websocket.Conn
 	id    int
 	room  *room.View
+	duel  duel.Message
+	news  []string // semua kabar duel dan teman
 	raw   []string // semua pesan mentah yang pernah diterima
 }
 
@@ -230,6 +304,18 @@ func (p *player) read() *reply {
 			p.t.Fatal(err)
 		}
 		p.room = m.Room
+		return nil
+	}
+	switch head.Type {
+	case "duel":
+		p.duel = duel.Message{}
+		json.Unmarshal(b, &p.duel)
+		p.news = append(p.news, p.duel.Reason)
+		return nil
+	case "people":
+		var m peopleChanged
+		json.Unmarshal(b, &m)
+		p.news = append(p.news, m.Message)
 		return nil
 	}
 	var r reply

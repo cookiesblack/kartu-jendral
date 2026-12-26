@@ -34,6 +34,7 @@ type View struct {
 
 type SeatView struct {
 	ID        int    `json:"id"`
+	Code      string `json:"code,omitempty"` // kode pemain, kosong untuk bot
 	Name      string `json:"name"`
 	Avatar    string `json:"avatar"`
 	Bot       bool   `json:"bot"`
@@ -80,7 +81,7 @@ func (r *Room) view(me int) *View {
 	v := &View{Code: r.code, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1}
 	for i, s := range r.seats {
 		v.Seats = append(v.Seats, SeatView{
-			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
+			ID: s.id, Code: s.player.Code(), Name: s.player.Name, Avatar: s.player.Avatar,
 			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
 			WantsNext: s.wantsNext,
 		})

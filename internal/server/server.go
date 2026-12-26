@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"path"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/cookiesblack/kartu-jendral/internal/duel"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
 	"github.com/cookiesblack/kartu-jendral/internal/terms"
@@ -35,6 +37,12 @@ type Players interface {
 	UpdatePlayer(ctx context.Context, p room.Player) error
 	AcceptedTerms(ctx context.Context, id int64) (string, error)
 	AcceptTerms(ctx context.Context, id int64, version string) error
+	SeenIP(ctx context.Context, id int64, ip string) error
+	Top(ctx context.Context, limit int) ([]store.Record, error)
+	Links(ctx context.Context, id int64) ([]store.Link, error)
+	Befriend(ctx context.Context, from, to int64) (accepted, changed bool, err error)
+	AcceptFriend(ctx context.Context, id, from int64) error
+	RemoveFriend(ctx context.Context, id, other int64) error
 }
 
 // Avatars adalah avatar yang digambar di frontend.
@@ -50,6 +58,9 @@ type Server struct {
 	// MessageRate adalah batas pesan per detik per sambungan, bawaannya 15.
 	MessageRate float64
 
+	duels   *duel.Hub
+	top     topCache
+	asks    limiter // permintaan pertemanan per pemain
 	signups limiter
 	zipped  map[string][]byte // berkas teks di Static yang sudah dimampatkan
 }
@@ -60,6 +71,8 @@ func (s *Server) Handler() http.Handler {
 	if s.MessageRate == 0 {
 		s.MessageRate = 15
 	}
+	s.asks = limiter{max: 20, window: time.Minute}
+	s.duels = duel.New(arena{s}, duelTimeout, duelCooldown)
 	s.zipped = zipFiles(s.Static)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
@@ -165,6 +178,7 @@ func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
+	s.seen(r, p.ID)
 	writeJSON(w, http.StatusCreated, map[string]any{"token": token, "player": p})
 }
 
@@ -226,6 +240,7 @@ func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Rooms.Rename(p)
+	s.duels.Rename(p)
 	writeJSON(w, 200, p)
 }
 
@@ -293,17 +308,34 @@ func zipFiles(files fs.FS) map[string][]byte {
 	return out
 }
 
+// clientIP adalah alamat pemain dalam bentuk baku, supaya alamat yang sama
+// selalu tertulis sama.
 func (s *Server) clientIP(r *http.Request) string {
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if s.TrustProxy {
 		// Alamat paling kanan ditambahkan proxy kita sendiri, jadi tidak bisa
 		// dipalsukan pengirim.
-		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-			return ip
+		parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		if ip, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+			host = ip.String()
 		}
 	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return host
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	return ip.Unmap().WithZone("").String()
+}
+
+// seen mencatat IP pemain yang sudah menyetujui ketentuan. IP hanya disimpan di
+// database dan tidak pernah dikirim ke browser mana pun. Kegagalan mencatat
+// tidak menghalangi pemain masuk.
+func (s *Server) seen(r *http.Request, playerID int64) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	defer cancel()
+	if err := s.Players.SeenIP(ctx, playerID, s.clientIP(r)); err != nil {
+		slog.Error("IP pemain gagal dicatat", "pemain", playerID, "error", err)
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -296,16 +296,9 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 	if m.byPlayer[p.ID] != nil {
 		return ErrInRoom
 	}
-	if m.stopped || len(m.rooms) >= m.opts.MaxRooms {
-		return ErrBusy
-	}
-	code := newCode()
-	for m.rooms[code] != nil {
-		code = newCode()
-	}
-	r := &Room{
-		opts: &m.opts, id: crand.Text(), code: code, mode: mode,
-		hostID: p.ID, rules: cfg, status: StatusLobby,
+	r, err := m.newRoom(p, mode, cfg)
+	if err != nil {
+		return err
 	}
 	r.addSeat(p, false, c)
 	if mode == ModePractice {
@@ -325,12 +318,38 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 		}
 	}
 
+	return m.open(r)
+}
+
+// newRoom menyiapkan room kosong tanpa mendaftarkannya. Dipanggil dengan
+// Manager.mu dipegang.
+func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, error) {
+	if m.stopped || len(m.rooms) >= m.opts.MaxRooms {
+		return nil, ErrBusy
+	}
+	code := newCode()
+	for m.rooms[code] != nil {
+		code = newCode()
+	}
+	return &Room{
+		opts: &m.opts, id: crand.Text(), code: code, mode: mode,
+		hostID: host.ID, rules: cfg, status: StatusLobby,
+	}, nil
+}
+
+// open mendaftarkan room beserta pemain yang sudah duduk. Latihan dan duel
+// langsung dimulai.
+func (m *Manager) open(r *Room) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	m.opts.Recorder.RoomOpened(RoomRecord{ID: r.id, Code: code, Mode: mode, HostID: p.ID, At: time.Now()})
-	m.rooms[code] = r
-	m.byPlayer[p.ID] = r
-	if mode == ModePractice {
+	m.opts.Recorder.RoomOpened(RoomRecord{ID: r.id, Code: r.code, Mode: r.mode, HostID: r.hostID, At: time.Now()})
+	m.rooms[r.code] = r
+	for _, s := range r.seats {
+		if !s.bot {
+			m.byPlayer[s.player.ID] = r
+		}
+	}
+	if len(r.seats) > 1 {
 		if err := r.startMatch(); err != nil {
 			m.closeRoom(r)
 			return err
@@ -338,6 +357,30 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 	}
 	r.broadcast()
 	return nil
+}
+
+// InRoom melaporkan apakah pemain sedang punya kursi di room mana pun.
+func (m *Manager) InRoom(playerID int64) bool { return m.roomOf(playerID) != nil }
+
+// Duel membuat room privat untuk a dan b saja, lalu langsung memulai
+// pertandingannya. Keduanya harus sedang tidak di room lain.
+func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Config) error {
+	cfg.MinPlayers, cfg.MaxPlayers = 2, 2
+	if err := cfg.Validate(); err != nil {
+		return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.byPlayer[a.ID] != nil || m.byPlayer[b.ID] != nil {
+		return ErrDuelBusy
+	}
+	r, err := m.newRoom(a, ModePrivate, cfg)
+	if err != nil {
+		return err
+	}
+	r.addSeat(a, false, ca)
+	r.addSeat(b, false, cb)
+	return m.open(r)
 }
 
 // Join memasukkan pemain ke room lewat kode.

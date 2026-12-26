@@ -52,6 +52,7 @@ export interface GameEvent {
 
 export interface Seat {
   id: number;
+  code?: string; // kode pemain, tidak ada untuk komputer
   name: string;
   avatar: string;
   bot: boolean;
@@ -112,6 +113,31 @@ export interface Reply {
   cards?: CardCode[];
   declare?: boolean;
   rooms?: Listing[];
+  people?: People;
+}
+
+export interface Person extends Profile {
+  code: string;
+  status?: "offline" | "online" | "busy";
+}
+
+export interface People {
+  code: string; // kode sendiri
+  top: (Person & { wins: number; matches: number })[];
+  friends: Person[];
+  requests: Person[]; // menunggu konfirmasiku
+  sent: Person[]; // menunggu konfirmasi mereka
+}
+
+export interface DuelOffer {
+  id: number;
+  with: Person;
+  left_ms: number;
+}
+
+export interface Duels {
+  incoming: DuelOffer[];
+  outgoing: DuelOffer | null;
 }
 
 export interface Lesson {

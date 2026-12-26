@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/cookiesblack/kartu-jendral/internal/bot"
+	"github.com/cookiesblack/kartu-jendral/internal/duel"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
@@ -43,6 +44,9 @@ type request struct {
 	Seat       int          `json:"seat"`
 	Turn       room.Turn    `json:"turn"`
 	Cards      []rules.Card `json:"cards"`
+	Player     string       `json:"player"` // kode pemain, untuk duel dan teman
+	Challenge  int          `json:"challenge"`
+	Accept     bool         `json:"accept"`
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
@@ -56,6 +60,7 @@ type reply struct {
 	Cards   []rules.Card   `json:"cards,omitempty"`   // jawaban hint
 	Declare bool           `json:"declare,omitempty"` // jawaban hint
 	Rooms   []room.Listing `json:"rooms,omitempty"`   // jawaban list
+	People  *people        `json:"people,omitempty"`  // jawaban people
 }
 
 // client menghubungkan satu WebSocket dengan paket room.
@@ -114,8 +119,11 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	c := &client{out: make(chan []byte, 64), cancel: cancel}
 	go c.write(ctx, conn)
 
+	s.seen(r, player.ID)
 	s.Rooms.Connect(player, c)
 	defer s.Rooms.Disconnect(player, c)
+	s.duels.Join(player, c)
+	defer s.duels.Leave(player, c)
 	s.read(ctx, conn, player, c)
 }
 
@@ -232,13 +240,13 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		if req.MaxPlayers != 0 {
 			cfg.MaxPlayers = req.MaxPlayers
 		}
-		return s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level)
+		return s.entered(p, s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level))
 	case "list":
 		res.Rooms = s.Rooms.PublicRooms(p)
 		return nil
 	case "join":
 		p = s.refresh(p)
-		return s.Rooms.Join(p, c, req.Code)
+		return s.entered(p, s.Rooms.Join(p, c, req.Code))
 	case "leave":
 		return s.Rooms.Leave(p)
 	case "add_bot":
@@ -270,8 +278,33 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		d, err := s.Rooms.Hint(p)
 		res.Cards, res.Declare = d.Cards, d.Declare
 		return err
+	case "people":
+		out, err := s.people(p)
+		res.People = out
+		return err
+	case "challenge":
+		id, ok := room.PlayerID(req.Player)
+		if !ok {
+			return duel.ErrOffline
+		}
+		return s.duels.Challenge(s.refresh(p), c, id)
+	case "answer":
+		return s.duels.Answer(s.refresh(p), c, req.Challenge, req.Accept)
+	case "cancel":
+		s.duels.Cancel(p)
+		return nil
+	case "befriend", "accept_friend", "unfriend":
+		return s.friend(s.refresh(p), req.Type, req.Player)
 	}
 	return &room.Error{Code: "bad_request", Message: "Perintah tidak dikenal."}
+}
+
+// entered menggugurkan tantangan duel pemain yang baru saja masuk ke room.
+func (s *Server) entered(p room.Player, err error) error {
+	if err == nil {
+		s.duels.Entered(p)
+	}
+	return err
 }
 
 // refresh membaca ulang nama dan avatar, karena bisa diganti lewat /api/me

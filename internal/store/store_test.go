@@ -2,8 +2,11 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -270,18 +273,191 @@ func TestPlayersAndMatches(t *testing.T) {
 		t.Fatalf("%d room tertutup, mau 1", n)
 	}
 
-	// Pertandingan dengan orang lain menambah statistik.
+	// Hanya pertandingan dengan minimal dua orang yang menambah statistik.
+	q, _, err := s.CreatePlayer(ctx, "Meiske", "anoa", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.play(t, "melawan-bot", p, room.Player{Name: "Utu"})
+	if n := count(t, s, `SELECT matches * 10 + wins FROM players WHERE id = ?`, p.ID); n != 0 {
+		t.Fatalf("menang lawan komputer terhitung: %d", n)
+	}
+	s.play(t, "berdua", p, q)
+	s.play(t, "bertiga", q, room.Player{Name: "Utu"}, p)
+	for _, x := range []room.Player{p, q} {
+		if n := count(t, s, `SELECT matches * 10 + wins FROM players WHERE id = ?`, x.ID); n != 21 {
+			t.Fatalf("statistik %s %d, mau 21", x.Name, n)
+		}
+	}
+}
+
+// play mencatat satu pertandingan selesai yang dimenangkan pemain pertama.
+func (s *Store) play(t *testing.T, id string, players ...room.Player) {
+	t.Helper()
 	now := time.Now()
-	m := room.MatchRecord{ID: "m2", RoomID: "r2", Mode: room.ModePublic, No: 1, Players: []room.Player{p, {Name: "Utu"}}, Rules: rules.DefaultConfig(), StartedAt: now}
-	if err := errors.Join(s.roomOpened(ctx, room.RoomRecord{ID: "r2", Code: "ABCDE", Mode: room.ModePrivate, HostID: p.ID, At: now}), s.matchStarted(ctx, m)); err != nil {
+	m := room.MatchRecord{ID: id, RoomID: id, Mode: room.ModePrivate, No: 1, Players: players, Rules: rules.DefaultConfig(), StartedAt: now, EndedAt: now}
+	host := players[0].ID
+	err := errors.Join(s.roomOpened(t.Context(), room.RoomRecord{ID: id, Code: "ABCDE", Mode: m.Mode, HostID: host, At: now}), s.matchStarted(t.Context(), m))
+	for i := range players {
+		m.Ranks, m.CardsLeft = append(m.Ranks, i+1), append(m.CardsLeft, i)
+	}
+	if err := errors.Join(err, s.matchEnded(t.Context(), m)); err != nil {
 		t.Fatal(err)
 	}
-	m.Ranks, m.CardsLeft, m.EndedAt = []int{1, 2}, []int{0, 3}, now
-	if err := s.matchEnded(ctx, m); err != nil {
+}
+
+func (s *Store) people(t *testing.T, names ...string) (out []room.Player) {
+	t.Helper()
+	for _, n := range names {
+		p, _, err := s.CreatePlayer(t.Context(), n, "yaki", "v1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func TestTop(t *testing.T) {
+	s := open(t)
+	if top, err := s.Top(t.Context(), 10); err != nil || len(top) != 0 {
+		t.Fatalf("%v %v", top, err)
+	}
+	ps := s.people(t, "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L")
+	for i, p := range ps {
+		s.db.Exec(`UPDATE players SET wins = ?, matches = ? WHERE id = ?`, i, 30, p.ID)
+	}
+	s.db.Exec(`UPDATE players SET wins = 11, matches = 20 WHERE id = ?`, ps[4].ID) // sama banyak menang, lebih sedikit main
+	top, err := s.Top(t.Context(), 10)
+	if err != nil || len(top) != 10 {
+		t.Fatalf("%v %v", top, err)
+	}
+	got := ""
+	for _, r := range top {
+		got += r.Name
+	}
+	if got != "ELKJIHGFDC" || top[0].Wins != 11 || top[0].Matches != 20 {
+		t.Fatalf("%s %+v", got, top[0])
+	}
+}
+
+// Angka lama disusun ulang oleh migrasi dari catatan pertandingan.
+func TestStatsRebuiltByMigration(t *testing.T) {
+	s := open(t)
+	p := s.people(t, "Edwin", "Meiske")
+	s.play(t, "m1", p[0], p[1])
+	s.play(t, "m2", p[0], room.Player{Name: "Utu"})
+	s.db.Exec(`UPDATE players SET wins = 7, matches = 9`) // hitungan versi lama
+	for {
+		down, err := s.MigrateDown(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(down, "0005") {
+			break
+		}
+	}
+	if _, err := s.MigrateUp(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, s, `SELECT matches * 10 + wins FROM players WHERE id = ?`, p.ID); n != 11 {
-		t.Fatalf("statistik %d, mau 11", n)
+	for i, want := range []int{11, 10} {
+		if n := count(t, s, `SELECT matches * 10 + wins FROM players WHERE id = ?`, p[i].ID); n != want {
+			t.Errorf("%s %d, mau %d", p[i].Name, n, want)
+		}
+	}
+}
+
+func TestFriendships(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	ps := s.people(t, "A", "B", "C")
+	a, b, c := ps[0].ID, ps[1].ID, ps[2].ID
+	step := func(from, to int64, accepted, changed bool) {
+		t.Helper()
+		if x, y, err := s.Befriend(ctx, from, to); err != nil || x != accepted || y != changed {
+			t.Fatalf("%v %v %v", x, y, err)
+		}
+	}
+	links := func(id int64, want ...Link) {
+		t.Helper()
+		if got, err := s.Links(ctx, id); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%+v %v, mau %+v", got, err, want)
+		}
+	}
+	step(b, a, false, true) // nomor besar ke kecil
+	step(b, a, false, false)
+	links(a, Link{ps[1], false, false})
+	links(b, Link{ps[0], false, true})
+	if err := s.AcceptFriend(ctx, b, a); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("peminta mengonfirmasi sendiri: %v", err)
+	}
+	if err := s.AcceptFriend(ctx, a, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AcceptFriend(ctx, a, b); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("diterima dua kali: %v", err)
+	}
+	step(a, b, true, false)
+	links(a, Link{ps[1], true, false})
+
+	step(a, c, false, true)
+	step(c, a, true, true) // bersilangan
+	links(a, Link{ps[1], true, false}, Link{ps[2], true, true})
+	if err := errors.Join(s.RemoveFriend(ctx, c, a), s.RemoveFriend(ctx, a, b)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveFriend(ctx, a, b); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	links(a)
+	if _, _, err := s.Befriend(ctx, a, a); err == nil {
+		t.Fatal("berteman dengan diri sendiri")
+	}
+
+	// Permintaan bersilangan pada saat yang sama selalu berakhir berteman.
+	for range 100 {
+		var wg sync.WaitGroup
+		var e1, e2 error
+		wg.Go(func() { _, _, e1 = s.Befriend(ctx, a, b) })
+		wg.Go(func() { _, _, e2 = s.Befriend(ctx, b, a) })
+		wg.Wait()
+		if accepted, _, err := s.Befriend(ctx, a, b); errors.Join(e1, e2, err) != nil || !accepted {
+			t.Fatalf("%v, %v %v %v", accepted, e1, e2, err)
+		}
+		s.RemoveFriend(ctx, a, b)
+	}
+
+	// Batas permintaan per pemain; yang ke-201 tidak tersimpan.
+	many := make([]string, MaxLinks+1)
+	for i := range many {
+		many[i] = fmt.Sprint("Teman ", i)
+	}
+	for i, p := range s.people(t, many...) {
+		if _, _, err := s.Befriend(ctx, a, p.ID); (i == MaxLinks) != errors.Is(err, ErrTooManyLinks) || (i < MaxLinks && err != nil) {
+			t.Fatalf("permintaan ke-%d: %v", i+1, err)
+		}
+	}
+	if n := count(t, s, `SELECT COUNT(*) FROM friendships`); n != MaxLinks {
+		t.Fatalf("%d tersimpan", n)
+	}
+}
+
+func TestSeenIP(t *testing.T) {
+	s := open(t)
+	p := s.people(t, "A", "B")
+	for _, ip := range []string{"203.0.113.9", "2001:db8:1111:2222:3333:4444:5555:6666", "203.0.113.9"} {
+		if err := s.SeenIP(t.Context(), p[0].ID, ip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SeenIP(t.Context(), p[1].ID, "203.0.113.9"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, s, `SELECT COUNT(*) FROM player_ips`); n != 3 {
+		t.Fatalf("%d baris", n)
+	}
+	if n := count(t, s, `SELECT times FROM player_ips WHERE player_id = ? AND ip = '203.0.113.9' AND last_seen >= first_seen`, p[0].ID); n != 2 {
+		t.Fatalf("%d kali", n)
 	}
 }
 

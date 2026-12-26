@@ -85,6 +85,10 @@ func TestChangedTermsMustBeAcceptedAgain(t *testing.T) {
 		t.Fatalf("kode tutup %d, mau %d", code, closeTerms)
 	}
 
+	// Selama belum setuju, IP-nya tidak dicatat lagi. Yang ada dari pendaftaran.
+	if n := len(e.srv.Players.(*memPlayers).ips); n != 3 {
+		t.Fatalf("%d IP tercatat, mau 3", n)
+	}
 	if status, _ := e.post("/api/terms", token, map[string]string{"version": e.srv.Terms.Version}); status != 200 {
 		t.Fatalf("persetujuan ditolak: %d", status)
 	}

@@ -79,7 +79,7 @@ make build
 
 ## Vs Komputer
 
-Ada paling atas di beranda. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
+Panel pertama di beranda. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
 
 | Tingkat | Cara main |
 |---|---|
@@ -116,6 +116,24 @@ Berlaku untuk keduanya:
 
 Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama dan avatar pembuat, kode, jumlah pemain, dan keadaan room. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
 
+## Papan juara, duel, dan teman
+
+Dibuka lewat dua tombol di atas beranda.
+
+**Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
+
+**Duel** bisa dikirim ke pemain di papan juara atau teman yang sedang online, yaitu yang gamenya terbuka dan tersambung.
+
+- Yang ditantang punya 30 detik untuk menerima atau menolak. Kalau diterima, pertandingan berdua dengan aturan bawaan langsung mulai.
+- Pemain yang sedang di dalam room tidak bisa ditantang.
+- Seorang pemain hanya bisa mengirim satu tantangan sekaligus, tapi bisa menerima beberapa. Begitu ia mulai main, sisanya gugur.
+- Kalau dua pemain saling menantang, duelnya langsung mulai.
+- Tantangan batal kalau salah satu terputus. Setelah ditolak, batal, atau tidak dijawab, orang yang sama baru bisa ditantang lagi 30 detik kemudian.
+
+**Teman** ditambah dari papan juara, lobi room, atau dengan kode enam huruf milik setiap pemain. Pertemanan baru jadi setelah dikonfirmasi pihak lain, dan kalau dua orang saling meminta, keduanya langsung berteman. Kode yang sama dipakai untuk membedakan pemain yang namanya sama.
+
+Kemenangan dan pertemanan menempel ke baris di tabel `players`. Pemain masih tamu, jadi menghapus data browser berarti mulai dari nol.
+
 ## Pengenalan dan tutorial
 
 Setelah menyetujui ketentuan, pemain melihat pengenalan singkat sekali. Tamu dari tautan undangan langsung dibawa ke room, dan melihatnya saat membuka beranda lain kali. Pengenalan dan tutorial bisa dilewati, dan dibuka lagi lewat tanda tanya selama tidak sedang bermain.
@@ -127,6 +145,20 @@ Tutorial memakai kartu yang sudah diatur di `internal/tutorial`. Setiap langkah 
 Teksnya ada di `internal/terms/ketentuan.md` dan ditampilkan apa adanya sebelum game bisa dipakai. Versinya dihitung dari isinya, jadi mengubah berkas itu, membangun ulang, dan menjalankan server otomatis meminta persetujuan ulang dari semua pemain.
 
 Persetujuan dicatat di tabel `players` (`terms_version`, `terms_accepted_at`). Server menolak pemain baru dan sambungan permainan yang belum menyetujui versi terbaru, jadi layarnya tidak bisa dilewati dari browser.
+
+## Catatan IP
+
+Ketentuan menyebut semua IP dicatat. IP pemain disimpan di tabel `player_ips` saat ia mendaftar dan setiap kali tersambung ke game, setelah menyetujui ketentuan. Satu baris berisi satu pemain dan satu alamat, dengan waktu pertama, waktu terakhir, dan berapa kali. IP tidak pernah dikirim ke browser pemain mana pun.
+
+```sql
+SELECT p.id, p.display_name, i.ip, i.first_seen, i.last_seen, i.times
+FROM player_ips i JOIN players p ON p.id = i.player_id
+ORDER BY i.last_seen DESC;
+```
+
+- Waktunya UTC.
+- Tidak ada yang menghapus catatan ini secara otomatis.
+- Di belakang reverse proxy, `TRUST_PROXY=true` wajib diisi. Tanpa itu yang tercatat hanya IP proxy-nya. Yang dibaca adalah alamat paling kanan di `X-Forwarded-For`, jadi kalau ada Cloudflare di depannya, proxy harus dibuat meneruskan IP asli pengunjung.
 
 ## Gambar kartu
 
@@ -168,6 +200,7 @@ make test-db
 | `cmd/jendral` | Perintah `serve`, `migrate`, `seed` |
 | `internal/rules` | Mesin aturan: kartu, kombinasi, giliran, menang |
 | `internal/bot` | Pemilih langkah untuk komputer dan tombol Saran |
+| `internal/duel` | Siapa yang sedang online dan tantangan duel |
 | `internal/room` | Room publik dan privat, batas waktu, sambung ulang, main lagi |
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |

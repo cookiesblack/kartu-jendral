@@ -116,6 +116,12 @@ Berlaku untuk keduanya:
 
 Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama dan avatar pembuat, kode, jumlah pemain, dan keadaan room. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
 
+## Pengenalan dan tutorial
+
+Setelah menyetujui ketentuan, pemain melihat pengenalan singkat sekali. Tamu dari tautan undangan langsung dibawa ke room, dan melihatnya saat membuka beranda lain kali. Pengenalan dan tutorial bisa dilewati, dan dibuka lagi lewat tanda tanya selama tidak sedang bermain.
+
+Tutorial memakai kartu yang sudah diatur di `internal/tutorial`. Setiap langkah diperiksa mesin aturan game dengan aturan bawaan yang sedang berlaku, dan pelajaran yang tidak cocok dengan aturan itu otomatis hilang. Tidak ada yang disimpan di database.
+
 ## Ketentuan penggunaan
 
 Teksnya ada di `internal/terms/ketentuan.md` dan ditampilkan apa adanya sebelum game bisa dipakai. Versinya dihitung dari isinya, jadi mengubah berkas itu, membangun ulang, dan menjalankan server otomatis meminta persetujuan ulang dari semua pemain.
@@ -166,6 +172,7 @@ make test-db
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |
 | `internal/terms` | Teks ketentuan penggunaan dan versinya |
+| `internal/tutorial` | Pelajaran tutorial, diperiksa mesin aturan |
 | `web` | Frontend, ditanam ke binary dari `web/dist` |
 
 Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, dan mencatat hasil. Browser hanya menerima kartu miliknya sendiri dan kartu yang sudah dibuka di meja (`internal/room/view.go`). Tes `TestNoPayloadLeaksOtherHands` memeriksa setiap pesan sepanjang beberapa pertandingan.

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Card } from "./Card";
+import { setGuide, useNet } from "./net";
 import { Dialog } from "./ui";
 import type { RulesConfig } from "./types";
 
@@ -7,6 +8,7 @@ const suitNames: Record<string, string> = { C: "keriting", D: "wajik", H: "hati"
 
 /** Penjelasan aturan, disusun dari pengaturan yang sedang berlaku. */
 export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () => void }) {
+  const net = useNet();
   const combos = [
     { show: true, name: "Satuan", cards: ["8H"], note: "Satu kartu." },
     { show: rules.allow_pairs, name: "Pasangan", cards: ["8H", "8S"], note: "Dua kartu bernilai sama." },
@@ -41,6 +43,14 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
   return (
     <Dialog title="Cara main" onClose={onClose}>
       <div className="howto">
+        {net.room?.status !== "playing" && (
+          <div className="guides">
+            <button className="primary" onClick={() => (onClose(), setGuide("tutorial"))}>
+              Mulai tutorial
+            </button>
+            <button onClick={() => (onClose(), setGuide("intro"))}>Lihat pengenalan</button>
+          </div>
+        )}
         <p>Habiskan kartumu lebih dulu dari yang lain.</p>
 
         <h3>Urutan kartu</h3>

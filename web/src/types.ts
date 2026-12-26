@@ -114,6 +114,28 @@ export interface Reply {
   rooms?: Listing[];
 }
 
+export interface Lesson {
+  id: string;
+  title: string;
+  text: string;
+  note?: string;
+  done: string;
+  table?: { kind: Kind; cards: CardCode[] };
+  hand: CardCode[];
+  playable: CardCode[];
+  opening?: CardCode;
+  can_pass: boolean;
+  can_declare: boolean;
+  solution: { cards?: CardCode[] };
+}
+
+export interface LessonVerdict {
+  ok: boolean;
+  done: boolean;
+  kind?: Kind;
+  message?: string;
+}
+
 export interface TermsDoc {
   version: string;
   text: string;

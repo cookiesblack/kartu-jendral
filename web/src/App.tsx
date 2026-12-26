@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { preloadCards } from "./Card";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
-import { ask, connect, useNet } from "./net";
+import { ask, connect, playEasy, setGuide, useNet } from "./net";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
+import { Intro, Tutorial } from "./Tutorial";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
@@ -33,6 +34,16 @@ export function App() {
     if (location.pathname !== path) history.replaceState(null, "", path);
   }, [path]);
 
+  // Permainan yang mulai menutup panduan yang masih terbuka di lobi.
+  const playing = room?.status === "playing";
+  useEffect(() => {
+    if (playing && net.guide) setGuide("");
+  }, [playing, net.guide]);
+
+  useEffect(() => {
+    if (net.easyNext && status === "online" && !room) playEasy();
+  }, [net.easyNext, status, room]);
+
   const named = !!profile;
   useEffect(() => {
     if (named) preloadCards();
@@ -41,6 +52,10 @@ export function App() {
   let screen;
   if (net.mustAccept || (!profile && !net.terms)) {
     screen = <TermsGate />;
+  } else if (net.guide === "tutorial") {
+    screen = <Tutorial />;
+  } else if (net.guide === "intro" && !invite) {
+    screen = <Intro />;
   } else if (!profile) {
     screen = (
       <main className="home">

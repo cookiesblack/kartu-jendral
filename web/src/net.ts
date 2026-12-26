@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from "react";
-import type { Preset, Profile, Reply, Room, TermsDoc } from "./types";
+import type { CardCode, Lesson, LessonVerdict, Preset, Profile, Reply, Room, TermsDoc } from "./types";
 
 // Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
 // dari server, jadi setelah tersambung ulang cukup memakai kiriman terbaru.
 
 export type Status = "connecting" | "online" | "replaced";
+
+/** Layar panduan yang menutupi beranda atau lobi. */
+export type Guide = "" | "intro" | "tutorial";
 
 interface State {
   profile: Profile | null; // null berarti belum mendaftar
@@ -15,11 +18,14 @@ interface State {
   notice: { id: number; text: string } | null;
   terms: TermsDoc | null; // null berarti belum dimuat
   mustAccept: boolean; // ketentuan harus disetujui dulu sebelum apa pun
+  guide: Guide;
+  easyNext: boolean; // langsung lawan komputer mudah begitu pemain punya nama
 }
 
 const TOKEN = "jendral.token";
 const PROFILE = "jendral.profil";
 const TERMS = "jendral.ketentuan"; // versi yang disetujui di browser ini
+const SEEN = "jendral.pengenalan"; // pengenalan sudah pernah dilihat
 
 function readProfile(): Profile | null {
   try {
@@ -38,6 +44,8 @@ let state: State = {
   notice: null,
   terms: null,
   mustAccept: false,
+  guide: localStorage.getItem(SEEN) || location.pathname !== "/" ? "" : "intro",
+  easyNext: false,
 };
 const listeners = new Set<() => void>();
 
@@ -62,6 +70,8 @@ export function notify(text: string) {
   set({ notice: { id, text } });
   setTimeout(() => state.notice?.id === id && set({ notice: null }), 4000);
 }
+
+export const dismissNotice = () => set({ notice: null });
 
 let socket: WebSocket | null = null;
 let attempts = 0;
@@ -229,6 +239,25 @@ export async function saveProfile(p: Profile) {
   set({ profile: saved });
   if (!socket) connect();
 }
+
+/** Membuka atau menutup panduan. Pengenalan hanya muncul sendiri sekali. */
+export function setGuide(guide: Guide) {
+  if (state.guide === "intro") localStorage.setItem(SEEN, "1");
+  set({ guide });
+}
+
+/** Melawan komputer tingkat mudah, setelah menanyakan nama kalau belum ada. */
+export async function playEasy() {
+  setGuide("");
+  if (!state.profile || state.status !== "online") return set({ easyNext: true });
+  set({ easyNext: false });
+  const rules = (await loadPresets().catch(() => []))[0]?.config;
+  await ask("practice", { level: "easy", bots: Math.min(3, (rules?.max_players ?? 4) - 1) });
+}
+
+export const loadLessons = () => api<Lesson[]>("GET", "/api/tutorial");
+export const tryLesson = (lesson: string, move: { cards?: CardCode[]; declare?: boolean }) =>
+  api<LessonVerdict>("POST", "/api/tutorial", { lesson, ...move });
 
 let presets: Promise<Preset[]> | undefined;
 export function loadPresets(): Promise<Preset[]> {

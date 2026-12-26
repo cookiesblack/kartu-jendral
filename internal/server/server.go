@@ -24,6 +24,7 @@ import (
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
 	"github.com/cookiesblack/kartu-jendral/internal/terms"
+	"github.com/cookiesblack/kartu-jendral/internal/tutorial"
 )
 
 // Players adalah bagian database yang dibutuhkan server.
@@ -65,6 +66,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Presets) })
 	mux.HandleFunc("GET /api/terms", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, s.Terms) })
 	mux.HandleFunc("POST /api/terms", s.acceptTerms)
+	mux.HandleFunc("GET /api/tutorial", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, 200, tutorial.Lessons(s.Presets[0].Config))
+	})
+	mux.HandleFunc("POST /api/tutorial", s.tryTutorial)
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PUT /api/me", s.updateMe)
@@ -121,6 +126,25 @@ func readProfile(w http.ResponseWriter, r *http.Request) (profile, bool) {
 		return p, false
 	}
 	return p, true
+}
+
+// tryTutorial menilai langkah latihan. Tidak ada yang disimpan, jadi boleh
+// dipakai sebelum punya nama.
+func (s *Server) tryTutorial(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Lesson string `json:"lesson"`
+		tutorial.Move
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Langkah tidak terbaca.")
+		return
+	}
+	v, ok := tutorial.Try(s.Presets[0].Config, in.Lesson, in.Move)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Pelajaran tidak ditemukan.")
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {

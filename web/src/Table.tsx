@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
 import { Card, almostFour, cardName, comboName, copies, sortHand } from "./Card";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
-import type { Level, GameEvent, Match, Room } from "./types";
+import type { CardCode, GameEvent, Level, Match, Reply, Room } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 /** Nama tingkat lawan komputer. */
@@ -160,7 +160,7 @@ function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match;
   );
 }
 
-function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: number) => CSSProperties }) {
+export function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: number) => CSSProperties }) {
   const plays = match.table.slice(-3);
   const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
   const top = plays.at(-1);
@@ -213,7 +213,36 @@ function useWide() {
   return wide;
 }
 
-function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
+/** Tempat langkah pemain dikirim: server room, atau pemeriksa tutorial. */
+export interface Dealer {
+  check: (cards: CardCode[]) => Promise<Reply>;
+  act: (type: "play" | "pass" | "declare", cards?: CardCode[]) => Promise<boolean>;
+  hint: () => Promise<Reply>;
+}
+
+function liveDealer(match: Match): Dealer {
+  const turn = { match: match.no, seq: match.seq };
+  return {
+    check: (cards) => request("check", { cards }),
+    act: (type, cards) => ask(type, { turn, ...(cards && { cards }) }),
+    hint: () => request("hint"),
+  };
+}
+
+/** Kartu pemain dan tombolnya. children menggantikan tombol kalau diisi. */
+export function Hand({
+  room,
+  match,
+  receivedAt,
+  dealer = liveDealer(match),
+  children,
+}: {
+  room: Room;
+  match: Match;
+  receivedAt: number;
+  dealer?: Dealer;
+  children?: ReactNode;
+}) {
   const { mine } = match;
   const myTurn = match.turn === room.you;
   const [picked, setPicked] = useState<string[]>([]); // lembar kartu, lihat copies
@@ -232,7 +261,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
     setVerdict(null);
     if (!key || !myTurn) return;
     let stale = false;
-    request("check", { cards: key.split(",") }).then((r) => {
+    dealer.check(key.split(",")).then((r) => {
       if (stale || r.code === "offline") return;
       setVerdict(r.ok ? { ok: true, text: comboName(r.kind!, key.split(",").length) } : { ok: false, text: r.message ?? "" });
     });
@@ -241,15 +270,14 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
     };
   }, [key, myTurn, match.seq]);
 
-  const turn = { match: match.no, seq: match.seq };
-  async function act(type: string, extra?: object) {
+  async function act(type: "play" | "pass" | "declare", cards?: CardCode[]) {
     setBusy(true);
-    const ok = await ask(type, { turn, ...extra });
+    const ok = await dealer.act(type, cards);
     setBusy(false);
     if (ok) setPicked([]);
   }
   async function hint() {
-    const r = await request("hint");
+    const r = await dealer.hint();
     if (r.cards) setPicked(copies(r.cards).map((c) => c.id));
     else if (r.ok) setVerdict({ ok: true, text: r.declare ? "Keluarkan Kartu Jendral" : "Saran: pass dulu" });
   }
@@ -265,7 +293,7 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className={`line ${almost ? "long" : ""}`}>
-          {match.result ? "Permainan selesai" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : "Giliranmu"}
+          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>
@@ -296,20 +324,24 @@ function Hand({ room, match, receivedAt }: { room: Room; match: Match; receivedA
       </div>
 
       <div className="actions">
-        {mine.can_declare && (
-          <button className="declare" disabled={busy} onClick={() => act("declare")}>
-            Keluarkan KARTU JENDRAL
-          </button>
+        {children ?? (
+          <>
+            {mine.can_declare && (
+              <button className="declare" disabled={busy} onClick={() => act("declare")}>
+                Keluarkan KARTU JENDRAL
+              </button>
+            )}
+            <button className={myTurn && mine.playable.length === 0 ? "primary" : ""} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
+              Pass
+            </button>
+            <button disabled={!myTurn || busy} onClick={hint}>
+              Saran
+            </button>
+            <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", chosen.map((c) => c.code))}>
+              Keluarkan
+            </button>
+          </>
         )}
-        <button className={myTurn && mine.playable.length === 0 ? "primary" : ""} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
-          Pass
-        </button>
-        <button disabled={!myTurn || busy} onClick={hint}>
-          Saran
-        </button>
-        <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", { cards: chosen.map((c) => c.code) })}>
-          Keluarkan
-        </button>
       </div>
     </section>
   );

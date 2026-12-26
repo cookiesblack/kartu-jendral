@@ -5,6 +5,7 @@ import (
 	crand "crypto/rand"
 	"log/slog"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,8 @@ type Options struct {
 	IdleTTL  time.Duration
 	MaxRooms int
 	Log      func(msg string, args ...any)
+
+	thinking chan struct{} // jatah berpikir tingkat sulit
 }
 
 // DefaultBots adalah lawan komputer bawaan, memakai panggilan akrab Manado.
@@ -94,6 +97,7 @@ func NewManager(o Options) *Manager {
 	if o.MaxRooms == 0 {
 		o.MaxRooms = 2000
 	}
+	o.thinking = make(chan struct{}, runtime.GOMAXPROCS(0))
 	if o.Log == nil {
 		o.Log = slog.Warn
 	}
@@ -281,8 +285,9 @@ func (m *Manager) roomOf(playerID int64) *Room {
 	return m.byPlayer[playerID]
 }
 
-// Create membuat room. Room latihan langsung diisi bot dan dimulai.
-func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int) error {
+// Create membuat room. Room lawan komputer langsung diisi bots pemain bertingkat
+// level dan dimulai. Di room lain keduanya diabaikan.
+func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int, level bot.Level) error {
 	if err := cfg.Validate(); err != nil {
 		return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
 	}
@@ -304,6 +309,10 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 	}
 	r.addSeat(p, false, c)
 	if mode == ModePractice {
+		r.level = cmp.Or(level, bot.Medium)
+		if !r.level.Valid() {
+			return &Error{"bad_level", "Tingkat lawan tidak dikenal."}
+		}
 		// Dek dan kursi diperiksa sebelum room didaftarkan, supaya kegagalan
 		// tidak meninggalkan room setengah jadi.
 		if n := bots + 1; n < cfg.MinPlayers || n > cfg.MaxPlayers {

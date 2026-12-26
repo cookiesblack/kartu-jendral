@@ -4,9 +4,10 @@
 package rules
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -139,7 +140,9 @@ func (c Config) suitStrength(s Suit) int {
 
 // SortCards mengurutkan kartu dari yang paling lemah.
 func (c Config) SortCards(cards []Card) {
-	sort.Slice(cards, func(i, j int) bool { return c.lowerCard(cards[i], cards[j]) })
+	slices.SortFunc(cards, func(a, b Card) int {
+		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(c.suitStrength(a.Suit), c.suitStrength(b.Suit)))
+	})
 }
 
 func (c Config) lowerCard(a, b Card) bool {

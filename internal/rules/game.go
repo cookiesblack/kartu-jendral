@@ -111,6 +111,31 @@ func NewGame(cfg Config, players int, deck []Card, firstDealt int, prevRanks []i
 	})
 }
 
+// Position adalah keadaan meja di tengah permainan.
+type Position struct {
+	Hands   [][]Card
+	Turn    int
+	Trick   *Trick
+	Passed  []bool
+	Opening *Card
+}
+
+// Resume melanjutkan permainan dari sebuah keadaan. Dipakai komputer untuk
+// mencoba langkah dengan tangan lawan yang ditebak, tanpa menyentuh permainan
+// yang sebenarnya. Pengaturan dianggap sudah diperiksa.
+func Resume(cfg Config, p Position) *Game {
+	g := &Game{cfg: cfg, turn: p.Turn, trick: p.Trick, passed: slices.Clone(p.Passed), opening: p.Opening}
+	for seat, hand := range p.Hands {
+		hand = slices.Clone(hand)
+		cfg.SortCards(hand)
+		g.hands = append(g.hands, hand)
+		if len(hand) == 0 {
+			g.out = append(g.out, seat)
+		}
+	}
+	return g
+}
+
 // start memulai permainan dari kartu yang sudah terbagi. holders menyebut kursi
 // penerima setiap lembar sebuah kartu, urut pembagian.
 func start(cfg Config, hands [][]Card, prevRanks []int, holders func(Card) []int) (*Game, error) {
@@ -411,8 +436,18 @@ func (g *Game) LegalMoves(seat int) []Combo {
 	if g.checkTurn(seat) != nil {
 		return nil
 	}
+	fits := func(int) bool { return true }
+	if g.trick != nil {
+		top := g.trick.Combo
+		fits = func(size int) bool {
+			return size == len(top.Cards) ||
+				size == 1 && g.cfg.JokerBeats == JokerBeatsAny ||
+				size == 4 && g.cfg.FourKind == FourBomb ||
+				size > len(top.Cards) && top.Kind == Run && g.cfg.RunLongerBeats
+		}
+	}
 	var out []Combo
-	for _, combo := range g.cfg.combosIn(g.hands[seat], g.opening) {
+	for _, combo := range g.cfg.combosIn(g.hands[seat], g.opening, fits) {
 		if g.checkCombo(combo) == nil {
 			out = append(out, combo)
 		}

@@ -8,10 +8,16 @@ import "github.com/cookiesblack/kartu-jendral/internal/rules"
 // View adalah semua yang diketahui satu pemain pada gilirannya.
 type View struct {
 	Rules      rules.Config
+	Seat       int
 	Hand       []rules.Card
-	Moves      []rules.Combo // langkah yang sah
-	Leading    bool          // membuka putaran, tidak ada kartu yang dilawan
-	Opponents  []int         // sisa kartu lawan yang masih bermain
+	Counts     []int          // sisa kartu tiap kursi
+	Passed     []bool         // siapa yang sudah pass di putaran ini
+	Trick      *rules.Trick   // kartu yang harus dilawan
+	Opening    *rules.Card    // kartu yang wajib ikut di langkah pertama
+	History    []rules.Action // semua yang pernah terjadi di meja
+	Moves      []rules.Combo  // langkah yang sah
+	Leading    bool           // membuka putaran, tidak ada kartu yang dilawan
+	Opponents  []int          // sisa kartu lawan yang masih bermain
 	CanPass    bool
 	CanDeclare bool
 }
@@ -27,6 +33,12 @@ func ViewOf(g *rules.Game) View {
 	seat := g.Turn()
 	v := View{
 		Rules:      g.Config(),
+		Seat:       seat,
+		Counts:     g.Counts(),
+		Passed:     g.Passed(),
+		Trick:      g.Trick(),
+		Opening:    g.Opening(),
+		History:    g.History(),
 		Hand:       g.Hand(seat),
 		Moves:      g.LegalMoves(seat),
 		Leading:    g.Trick() == nil,

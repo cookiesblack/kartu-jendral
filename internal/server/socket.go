@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/cookiesblack/kartu-jendral/internal/bot"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
@@ -35,6 +36,7 @@ type request struct {
 	Code  string        `json:"code"`
 	Rules *rules.Config `json:"rules"`
 	Bots  int           `json:"bots"`
+	Level bot.Level     `json:"level"` // practice, kosong berarti sedang
 	// Public dan MaxPlayers dipakai create. MaxPlayers 0 mengikuti aturan.
 	Public     bool         `json:"public"`
 	MaxPlayers int          `json:"max_players"`
@@ -230,7 +232,7 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		if req.MaxPlayers != 0 {
 			cfg.MaxPlayers = req.MaxPlayers
 		}
-		return s.Rooms.Create(p, c, mode, cfg, req.Bots)
+		return s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level)
 	case "list":
 		res.Rooms = s.Rooms.PublicRooms(p)
 		return nil

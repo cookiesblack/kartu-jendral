@@ -6,6 +6,7 @@ package room
 import (
 	"crypto/rand"
 	"fmt"
+	mrand "math/rand/v2"
 	"sync"
 	"time"
 
@@ -110,6 +111,7 @@ type Room struct {
 	id, code, mode string
 	hostID         int64
 	rules          rules.Config
+	level          bot.Level // tingkat lawan komputer, hanya untuk ModePractice
 	status         string
 	seats          []*seat
 	nextSeatID     int
@@ -349,7 +351,7 @@ func (r *Room) autoMove(match, seq int, asBot bool) {
 		err = r.game.Pass(turn)
 	} else {
 		view.CanDeclare = view.CanDeclare && asBot // kemenangan harus dipilih pemainnya sendiri
-		err = r.apply(turn, bot.Choose(view))
+		err = r.apply(turn, r.choose(view, asBot && r.seats[turn].bot))
 	}
 	if err != nil {
 		// Tidak seharusnya terjadi: pilihan bot selalu diambil dari langkah sah.
@@ -358,6 +360,25 @@ func (r *Room) autoMove(match, seq int, asBot bool) {
 	}
 	r.afterMove()
 	r.broadcast()
+}
+
+// choose memakai tingkat room untuk lawan komputer. Pengganti pemain yang
+// keluar atau kehabisan waktu selalu bermain sedang.
+func (r *Room) choose(v bot.View, computer bool) bot.Decision {
+	if !computer || r.level == "" || r.level == bot.Medium {
+		return bot.Choose(v)
+	}
+	if r.level == bot.Hard {
+		// Tingkat sulit berpikir belasan milidetik. Kalau semua prosesor sudah
+		// terpakai, langkah ini dimainkan sedang supaya room lain tidak menunggu.
+		select {
+		case r.opts.thinking <- struct{}{}:
+			defer func() { <-r.opts.thinking }()
+		default:
+			return bot.Choose(v)
+		}
+	}
+	return bot.ChooseLevel(v, r.level, mrand.New(mrand.NewPCG(mrand.Uint64(), mrand.Uint64())))
 }
 
 func (r *Room) apply(turn int, d bot.Decision) error {

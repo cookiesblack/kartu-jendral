@@ -79,9 +79,12 @@ export interface Match {
   result?: { reason: "empty_hand" | "four_kind"; ranks: number[] };
 }
 
+export type Level = "easy" | "medium" | "hard";
+
 export interface Room {
   code: string;
   mode: "private" | "public" | "practice";
+  level?: Level;
   status: "lobby" | "playing" | "finished";
   rules: RulesConfig;
   you: number;

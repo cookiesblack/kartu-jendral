@@ -5,8 +5,11 @@ import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
-import type { GameEvent, Match, Room } from "./types";
+import type { Level, GameEvent, Match, Room } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
+
+/** Nama tingkat lawan komputer. */
+export const LEVELS: Record<Level, string> = { easy: "Mudah", medium: "Sedang", hard: "Sulit" };
 
 export function Table({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
   const { you, seats } = room;
@@ -29,7 +32,7 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
         <button className="link" onClick={() => setOpen("leave")}>
           Keluar
         </button>
-        <span className="spacer">{room.mode === "practice" ? "Vs Komputer" : room.code}</span>
+        <span className="spacer">{room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}</span>
         <SoundToggle />
         <HelpButton onClick={() => setOpen("help")} />
       </nav>

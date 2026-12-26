@@ -150,28 +150,31 @@ func (c Config) Beats(a, b Combo) bool {
 // setiap seri dan setiap kartu c, daftar memuat versi terlemah dan terkuat yang
 // memakai c. Itu cukup untuk menjawab "kartu mana yang bisa dipakai" dan "apa
 // langkah termurah" tanpa ledakan jumlah kombinasi. Kalau must diisi, seri yang
-// melewati nilai must selalu memakai kartu itu.
-func (c Config) combosIn(hand []Card, must *Card) []Combo {
+// melewati nilai must selalu memakai kartu itu. fits menyaring jumlah kartu, supaya
+// bentuk yang sudah pasti tidak sah tidak ikut disusun.
+func (c Config) combosIn(hand []Card, must *Card, fits func(size int) bool) []Combo {
 	sorted := append([]Card(nil), hand...)
 	c.SortCards(sorted)
-	byRank := map[Rank][]Card{}
-	for _, card := range sorted {
-		byRank[card.Rank] = append(byRank[card.Rank], card)
+	var byRank [RankJokerRed + 1][]Card
+	for i, card := range sorted {
+		if i == 0 || card.Rank != sorted[i-1].Rank {
+			byRank[card.Rank] = sorted[i:i]
+		}
+		byRank[card.Rank] = byRank[card.Rank][:len(byRank[card.Rank])+1]
 	}
 
 	var out []Combo
-	seen := map[string]bool{}
+	seen := map[uint64]bool{}
 	add := func(cards []Card) {
-		combo, ok := c.Identify(cards)
-		if !ok {
+		key := uint64(0)
+		for _, card := range cards {
+			key += card.hash()
+		}
+		if !fits(len(cards)) || seen[key] {
 			return
 		}
-		key := ""
-		for _, card := range combo.Cards {
-			key += card.String()
-		}
-		if !seen[key] {
-			seen[key] = true
+		seen[key] = true
+		if combo, ok := c.Identify(cards); ok {
 			out = append(out, combo)
 		}
 	}
@@ -181,11 +184,14 @@ func (c Config) combosIn(hand []Card, must *Card) []Combo {
 	}
 	for r := Rank3; r <= Rank2; r++ {
 		for size := 2; size <= min(4, len(byRank[r])); size++ {
+			if !fits(size) {
+				continue
+			}
 			for _, set := range subsets(byRank[r], size) {
 				add(set)
 			}
 		}
-		if !c.AllowFull {
+		if !c.AllowFull || !fits(5) {
 			continue
 		}
 		for _, triple := range subsets(byRank[r], 3) {
@@ -212,7 +218,7 @@ func (c Config) combosIn(hand []Card, must *Card) []Combo {
 	}
 	for lo := Rank3; lo <= last; lo++ {
 		for hi := lo; hi <= last && len(byRank[hi]) > 0; hi++ {
-			if int(hi-lo)+1 < c.RunMin {
+			if size := int(hi-lo) + 1; size < c.RunMin || !fits(size) {
 				continue
 			}
 			for r := lo; r <= hi; r++ {
@@ -240,6 +246,15 @@ func (c Config) combosIn(hand []Card, must *Card) []Combo {
 		}
 	}
 	return out
+}
+
+// hash membuat penjumlahan beberapa kartu tetap khas untuk isinya, apa pun
+// urutannya.
+func (c Card) hash() uint64 {
+	x := (uint64(c.Rank)<<8 | uint64(c.Suit) + 1) * 0x9e3779b97f4a7c15
+	x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
+	x = (x ^ x>>27) * 0x94d049bb133111eb
+	return x ^ x>>31
 }
 
 // subsets mendaftar himpunan bagian cards berukuran size. cards harus sudah
@@ -274,6 +289,9 @@ func (c Config) fourRanks(hand []Card) []Rank {
 	}
 	return out
 }
+
+// HasFour melaporkan apakah hand memuat empat kartu sama yang dihitung aturan.
+func (c Config) HasFour(hand []Card) bool { return len(c.fourRanks(hand)) > 0 }
 
 // pickFour mengambil empat kartu bernilai rank dari hand, sebisanya berbeda
 // jenis supaya terlihat lengkap.

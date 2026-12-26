@@ -213,7 +213,7 @@ func TestPlayersAndMatches(t *testing.T) {
 			done <- *m.Room
 		}
 	})
-	if err := rooms.Create(p, c, room.ModePractice, rules.DefaultConfig(), 3); err != nil {
+	if err := rooms.Create(p, c, room.ModePractice, rules.DefaultConfig(), 3, ""); err != nil {
 		t.Fatal(err)
 	}
 	var last room.View

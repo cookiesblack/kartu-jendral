@@ -3,8 +3,9 @@ import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
+import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import type { Listing, Preset, RulesConfig } from "./types";
+import type { Level, Listing, Preset, RulesConfig } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
@@ -56,6 +57,7 @@ export function Home() {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
   const [packs, setPacks] = useState(1);
+  const [level, setLevel] = useState<Level>("medium");
   const [code, setCode] = useState("");
   const [open, setOpen] = useState<"" | "profile" | "help" | "create" | "terms">("");
   const [busy, setBusy] = useState(false);
@@ -89,6 +91,16 @@ export function Home() {
 
       <section className="panel">
         <h2>Vs Komputer</h2>
+        <div className="pick" role="radiogroup" aria-label="Tingkat">
+          <span>Tingkat</span>
+          <div className="choices wide">
+            {(Object.keys(LEVELS) as Level[]).map((l) => (
+              <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
+                {LEVELS[l]}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
           <span>Lawan</span>
           <div className="choices wide">
@@ -110,7 +122,7 @@ export function Home() {
           </div>
         </div>
         {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
-        <button className="primary" disabled={off || !rules} onClick={() => run("practice", { bots: rivals, rules: { ...rules, packs } })}>
+        <button className="primary" disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
           Lawan komputer
         </button>
       </section>

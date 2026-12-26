@@ -79,7 +79,25 @@ make build
 
 ## Vs Komputer
 
-Ada paling atas di beranda. Pemain memilih 1 sampai 3 lawan dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
+Ada paling atas di beranda. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
+
+| Tingkat | Cara main |
+|---|---|
+| Mudah | Sering mengeluarkan kartu sekenanya, kadang pass padahal bisa melawan, dan bisa lupa punya KARTU JENDRAL |
+| Sedang (bawaan) | Menyusun kartu supaya cepat habis, dan menyimpan 2 serta Joker |
+| Sulit | Menghitung kartu yang sudah keluar, menebak sisa kartu lawan, lalu mencoba tiap langkah di puluhan tebakan sebelum memilih |
+
+Tidak ada tingkat yang melihat kartu pemain: ketiganya hanya menerima hal yang juga terlihat dari kursinya sendiri (`View` di `internal/bot`), dan tesnya memeriksa itu.
+
+Kemenangan satu pemain melawan tingkat lain, 1 pack, dari 20.000 permainan (sedang lawan mudah) atau 1.000 permainan (lainnya):
+
+| | Berdua (seimbang 50%) | Berempat, lawannya setingkat semua (seimbang 25%) |
+|---|---|---|
+| Sedang lawan mudah | 85% | 67% |
+| Sulit lawan sedang | 68% | 42% |
+| Sedang lawan sulit | 32% | 20% |
+
+Tombol Saran, komputer yang ditambahkan di room, dan komputer yang menggantikan pemain keluar selalu bermain sedang. Tingkat sulit memakai sekitar 25 milidetik prosesor per langkah; kalau semua prosesor server sedang terpakai, langkah itu dimainkan sedang.
 
 ## Room publik dan privat
 

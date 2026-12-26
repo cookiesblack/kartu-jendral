@@ -3,6 +3,7 @@ package room
 import (
 	"time"
 
+	"github.com/cookiesblack/kartu-jendral/internal/bot"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 )
 
@@ -22,6 +23,7 @@ type RoomMessage struct {
 type View struct {
 	Code   string       `json:"code"`
 	Mode   string       `json:"mode"`
+	Level  bot.Level    `json:"level,omitempty"` // tingkat lawan komputer
 	Status string       `json:"status"`
 	Rules  rules.Config `json:"rules"`
 	You    int          `json:"you"`
@@ -75,7 +77,7 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Mode: r.mode, Status: r.status, Rules: r.rules, You: me, Host: -1}
+	v := &View{Code: r.code, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1}
 	for i, s := range r.seats {
 		v.Seats = append(v.Seats, SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,

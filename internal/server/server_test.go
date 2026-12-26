@@ -18,6 +18,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/cookiesblack/kartu-jendral/internal/bot"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
@@ -634,15 +635,19 @@ func TestPracticeAgainstBots(t *testing.T) {
 			if len(p.room.Seats) != bots+1 || p.room.Status == room.StatusLobby {
 				t.Fatalf("latihan harus langsung mulai: %+v", p.room)
 			}
+			if p.room.Level != bot.Medium {
+				t.Errorf("tingkat bawaan %q, mau sedang", p.room.Level)
+			}
 			finishMatch(p)
 			p.must("rematch")
 			finishMatch(p)
 			p.must("leave")
 			cfg := rules.DefaultConfig()
 			cfg.Packs = bots + 1
-			p.must("practice", "bots", bots, "rules", cfg)
-			if p.room.Rules.Packs != cfg.Packs || p.room.Mode != room.ModePractice {
-				t.Errorf("jumlah pack tidak dipakai: %+v", p.room.Rules)
+			level := []bot.Level{bot.Easy, bot.Medium, bot.Hard}[bots-1]
+			p.must("practice", "bots", bots, "rules", cfg, "level", level)
+			if p.room.Rules.Packs != cfg.Packs || p.room.Mode != room.ModePractice || p.room.Level != level {
+				t.Errorf("pilihan tidak dipakai: %+v", p.room)
 			}
 			finishMatch(p)
 		})
@@ -653,6 +658,9 @@ func TestPracticeAgainstBots(t *testing.T) {
 		if r := p.ask("practice", "bots", bad); r.OK {
 			t.Errorf("%d bot seharusnya ditolak", bad)
 		}
+	}
+	if r := p.ask("practice", "bots", 1, "level", "dewa"); r.Code != "bad_level" {
+		t.Errorf("tingkat asal seharusnya ditolak: %+v", r)
 	}
 	p.must("practice", "bots", 3) // penolakan tidak meninggalkan room
 	if r := e.join("Orang lain").ask("join", "code", p.room.Code); r.Code != "room_not_found" {

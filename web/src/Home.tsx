@@ -55,6 +55,7 @@ export function Home() {
   const { profile, status } = useNet();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
+  const [packs, setPacks] = useState(1);
   const [code, setCode] = useState("");
   const [open, setOpen] = useState<"" | "profile" | "help" | "create" | "terms">("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +67,7 @@ export function Home() {
   const rules = presets[0]?.config;
   const minBots = Math.max(1, (rules?.min_players ?? 2) - 1);
   const maxBots = (rules?.max_players ?? 4) - 1;
+  const rivals = Math.min(maxBots, Math.max(minBots, bots));
   const run = (type: string, extra?: object) => {
     setBusy(true);
     ask(type, extra).finally(() => setBusy(false));
@@ -84,6 +86,34 @@ export function Home() {
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
       <Wordmark />
+
+      <section className="panel">
+        <h2>Vs Komputer</h2>
+        <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
+          <span>Lawan</span>
+          <div className="choices wide">
+            {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
+              <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
+          <span>Pack kartu</span>
+          <div className="choices wide">
+            {PACKS.map((n) => (
+              <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
+        <button className="primary" disabled={off || !rules} onClick={() => run("practice", { bots: rivals, rules: { ...rules, packs } })}>
+          Lawan komputer
+        </button>
+      </section>
 
       <section className="panel">
         <h2>Main bersama teman</h2>
@@ -111,20 +141,6 @@ export function Home() {
       </section>
 
       <PublicRooms disabled={off} onJoin={(code) => run("join", { code })} />
-
-      <section className="panel">
-        <h2>Latihan lawan bot</h2>
-        <div className="choices wide" role="radiogroup" aria-label="Jumlah bot">
-          {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
-            <button key={n} role="radio" aria-checked={bots === n} onClick={() => setBots(n)}>
-              {n} bot
-            </button>
-          ))}
-        </div>
-        <button disabled={off} onClick={() => run("practice", { bots: Math.min(maxBots, Math.max(minBots, bots)) })}>
-          Mulai latihan
-        </button>
-      </section>
 
       <button className="link" onClick={() => setOpen("terms")}>
         Ketentuan penggunaan

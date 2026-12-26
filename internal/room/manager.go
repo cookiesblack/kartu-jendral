@@ -307,7 +307,7 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 		// Dek dan kursi diperiksa sebelum room didaftarkan, supaya kegagalan
 		// tidak meninggalkan room setengah jadi.
 		if n := bots + 1; n < cfg.MinPlayers || n > cfg.MaxPlayers {
-			return &Error{"bad_bots", "Jumlah bot tidak cocok dengan aturan ini."}
+			return &Error{"bad_bots", "Jumlah lawan komputer tidak cocok dengan aturan ini."}
 		}
 		for range bots {
 			if err := r.addBot(); err != nil {

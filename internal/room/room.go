@@ -160,7 +160,7 @@ func (r *Room) addBot() error {
 			}
 		}
 	}
-	r.addSeat(Player{Name: fmt.Sprintf("Bot %d", r.nextSeatID+1), Avatar: r.opts.Bots[0].Avatar}, true, nil)
+	r.addSeat(Player{Name: fmt.Sprintf("Komputer %d", r.nextSeatID+1), Avatar: r.opts.Bots[0].Avatar}, true, nil)
 	return nil
 }
 
@@ -234,7 +234,7 @@ func (r *Room) online() int {
 
 func (r *Room) startMatch() error {
 	if len(r.seats) < r.rules.MinPlayers {
-		return &Error{"not_enough_players", fmt.Sprintf("Butuh minimal %d pemain. Ajak teman atau tambah bot.", r.rules.MinPlayers)}
+		return &Error{"not_enough_players", fmt.Sprintf("Butuh minimal %d pemain. Ajak teman atau tambah komputer.", r.rules.MinPlayers)}
 	}
 	if len(r.seats) > r.rules.MaxPlayers {
 		return &Error{"too_many_players", fmt.Sprintf("Aturan ini hanya untuk %d pemain.", r.rules.MaxPlayers)}
@@ -397,7 +397,7 @@ func (r *Room) tryNextMatch() error {
 		}
 	}
 	if remaining < r.rules.MinPlayers {
-		return &Error{"not_enough_players", "Pemain yang tersisa kurang. Kembali ke room untuk mengajak teman atau menambah bot."}
+		return &Error{"not_enough_players", "Pemain yang tersisa kurang. Kembali ke room untuk mengajak teman atau menambah komputer."}
 	}
 	r.dropLeftSeats()
 	return r.startMatch()

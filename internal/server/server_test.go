@@ -638,7 +638,13 @@ func TestPracticeAgainstBots(t *testing.T) {
 			p.must("rematch")
 			finishMatch(p)
 			p.must("leave")
-			p.must("practice", "bots", bots)
+			cfg := rules.DefaultConfig()
+			cfg.Packs = bots + 1
+			p.must("practice", "bots", bots, "rules", cfg)
+			if p.room.Rules.Packs != cfg.Packs || p.room.Mode != room.ModePractice {
+				t.Errorf("jumlah pack tidak dipakai: %+v", p.room.Rules)
+			}
+			finishMatch(p)
 		})
 	}
 	e := newEnv(t)

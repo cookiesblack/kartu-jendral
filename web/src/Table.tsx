@@ -29,7 +29,7 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
         <button className="link" onClick={() => setOpen("leave")}>
           Keluar
         </button>
-        <span className="spacer">{room.mode === "practice" ? "Latihan" : room.code}</span>
+        <span className="spacer">{room.mode === "practice" ? "Vs Komputer" : room.code}</span>
         <SoundToggle />
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
@@ -59,10 +59,10 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
         >
           <p>
             {room.mode === "practice"
-              ? "Latihan ini akan berakhir."
+              ? "Permainan lawan komputer ini akan berakhir."
               : match.result
                 ? "Kamu bisa masuk lagi dengan kode room."
-                : "Bot akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
+                : "Komputer akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
           </p>
         </Dialog>
       )}
@@ -139,7 +139,7 @@ function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match;
       : match.passed[seat]
         ? "Pass"
         : s.left
-          ? "Digantikan bot"
+          ? "Diganti komputer"
           : !s.connected
             ? "Terputus"
             : "";

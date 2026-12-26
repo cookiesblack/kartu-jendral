@@ -26,7 +26,7 @@ const usage = `Pemakaian: jendral <perintah>
   migrate          jalankan migrasi yang belum jalan
   migrate status   lihat migrasi yang sudah dan belum jalan
   migrate down     batalkan migrasi terakhir (datanya ikut terhapus)
-  seed             isi aturan dan bot awal; yang sudah ada dibiarkan
+  seed             isi aturan dan lawan komputer awal; yang sudah ada dibiarkan
   seed --force     sama, tapi kembalikan aturan ke isi awal
 `
 
@@ -139,7 +139,7 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 		return err
 	}
 	if len(presets) == 0 || len(bots) == 0 {
-		return errors.New("aturan atau bot masih kosong, jalankan dulu: jendral seed")
+		return errors.New("aturan atau lawan komputer masih kosong, jalankan dulu: jendral seed")
 	}
 	if err := db.AbortUnfinished(ctx); err != nil {
 		return err

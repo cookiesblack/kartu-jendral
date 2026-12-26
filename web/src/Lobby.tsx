@@ -54,7 +54,7 @@ export function Lobby({ room }: { room: Room }) {
         </header>
       ) : (
         <header className="invite">
-          <strong className="words">Latihan</strong>
+          <strong className="words">Vs Komputer</strong>
         </header>
       )}
 
@@ -69,7 +69,7 @@ export function Lobby({ room }: { room: Room }) {
               <span>
                 <b>{s.name}</b>
                 <small>
-                  {[i === room.you && "Kamu", i === room.host && "Pembuat room", s.bot && "Bot", !s.connected && "Terputus"]
+                  {[i === room.you && "Kamu", i === room.host && "Pembuat room", s.bot && "Komputer", !s.connected && "Terputus"]
                     .filter(Boolean)
                     .join(", ") || "Siap"}
                 </small>
@@ -83,7 +83,7 @@ export function Lobby({ room }: { room: Room }) {
           ))}
           {free > 0 && host && (
             <li className="empty">
-              <button onClick={() => ask("add_bot")}>Tambah bot</button>
+              <button onClick={() => ask("add_bot")}>Tambah komputer</button>
             </li>
           )}
         </ul>

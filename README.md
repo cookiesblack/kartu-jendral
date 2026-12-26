@@ -1,6 +1,6 @@
 # Jendral
 
-Game kartu Jendral ala Manado untuk web, di HP maupun desktop. Bisa main bersama teman lewat kode room, bertemu orang lain di room publik, atau latihan lawan bot.
+Game kartu Jendral ala Manado untuk web, di HP maupun desktop. Bisa main bersama teman lewat kode room, bertemu orang lain di room publik, atau main lawan komputer.
 
 - **Backend:** Go, satu binary yang juga membawa frontend
 - **Frontend:** React, TypeScript, Vite
@@ -74,8 +74,12 @@ make build
 | `jendral migrate` | Jalankan migrasi yang belum jalan |
 | `jendral migrate status` | Lihat migrasi yang sudah dan belum jalan |
 | `jendral migrate down` | Batalkan migrasi terakhir, **datanya ikut terhapus** |
-| `jendral seed` | Isi aturan dan bot awal; yang sudah ada dibiarkan |
+| `jendral seed` | Isi aturan dan lawan komputer awal; yang sudah ada dibiarkan |
 | `jendral seed --force` | Sama, tapi aturan bawaan ditimpa kembali |
+
+## Vs Komputer
+
+Ada paling atas di beranda. Pemain memilih 1 sampai 3 lawan dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
 
 ## Room publik dan privat
 
@@ -139,7 +143,7 @@ make test-db
 |---|---|
 | `cmd/jendral` | Perintah `serve`, `migrate`, `seed` |
 | `internal/rules` | Mesin aturan: kartu, kombinasi, giliran, menang |
-| `internal/bot` | Pemilih langkah untuk bot dan tombol Saran |
+| `internal/bot` | Pemilih langkah untuk komputer dan tombol Saran |
 | `internal/room` | Room publik dan privat, batas waktu, sambung ulang, main lagi |
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |

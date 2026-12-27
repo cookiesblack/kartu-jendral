@@ -83,12 +83,12 @@ export function Home() {
       <nav>
         <button className="me" onClick={() => setOpen("profile")} aria-label="Ganti nama atau avatar">
           <Avatar id={profile!.avatar} />
-          {profile!.name}
+          <span>{profile!.name}</span>
         </button>
         <span className="spacer" />
         {googleURL && people && !people.member && (
           <button className="link" onClick={() => setOpen("profile")}>
-            Masuk
+            Login
           </button>
         )}
         <SoundToggle />

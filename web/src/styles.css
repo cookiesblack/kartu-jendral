@@ -67,7 +67,10 @@ nav { display: flex; align-items: center; min-height: 48px; }
 .panel h2 { font-size: 18px; font-weight: 700; }
 .panel > button:not(.primary) { justify-self: stretch; }
 .me { display: flex; align-items: center; gap: 10px; border: 0; padding: 0 8px 0 0; }
-.me .avatar { width: 38px; }
+.me .avatar { flex: none; width: 38px; }
+.me { min-width: 0; }
+.me span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home nav > .icon, .home nav > .link { flex: none; }
 input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--garis); border-radius: 10px; background: var(--malam); font-size: 17px; }
 .join { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .join input:not(:placeholder-shown) { letter-spacing: .2em; font-weight: 700; }
@@ -147,7 +150,7 @@ ol.people li > :last-child { min-width: 62px; text-align: center; }
 .google:focus-visible { outline: 3px solid var(--kuningan); outline-offset: 2px; }
 .google img { width: 40px; height: 40px; }
 .login { display: grid; gap: 12px; padding: 14px; border-radius: 12px; background: #0003; }
-.login b { overflow-wrap: anywhere; }
+.login b, .panel p b { overflow-wrap: anywhere; }
 .login button { justify-self: stretch; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--redup); }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--garis); }

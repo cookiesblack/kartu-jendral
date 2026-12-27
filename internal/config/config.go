@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+
+	"github.com/cookiesblack/kartu-jendral/internal/google"
 )
 
 // Config adalah pengaturan server.
@@ -20,6 +22,24 @@ type Config struct {
 	// TrustProxy membuat alamat pemain dibaca dari X-Forwarded-For. Nyalakan
 	// hanya kalau server memang di belakang reverse proxy milik sendiri.
 	TrustProxy bool
+	// AppURL adalah alamat game yang dibuka pemain, tanpa garis miring di akhir.
+	AppURL string
+	// GoogleID dan GoogleSecret kosong berarti login Google mati.
+	GoogleID, GoogleSecret string
+}
+
+// Google menyiapkan login Google, atau nil kalau belum diisi.
+func (c Config) Google() (*google.Client, error) {
+	if c.GoogleID == "" && c.GoogleSecret == "" {
+		return nil, nil
+	}
+	if c.GoogleID == "" || c.GoogleSecret == "" {
+		return nil, errors.New("GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET harus diisi keduanya, atau dikosongkan keduanya")
+	}
+	if err := google.CheckAppURL(c.AppURL); err != nil {
+		return nil, err
+	}
+	return &google.Client{ID: c.GoogleID, Secret: c.GoogleSecret, AppURL: c.AppURL}, nil
 }
 
 // Load membaca .env di direktori kerja kalau ada, lalu environment. Nilai yang
@@ -36,6 +56,10 @@ func Load() (Config, error) {
 		DBPassword: env("DB_PASSWORD", ""),
 		DBName:     env("DB_NAME", "jendral"),
 		TrustProxy: env("TRUST_PROXY", "false") == "true",
+
+		AppURL:       strings.TrimRight(env("APP_URL", "http://localhost:8080"), "/"),
+		GoogleID:     env("GOOGLE_CLIENT_ID", ""),
+		GoogleSecret: env("GOOGLE_CLIENT_SECRET", ""),
 	}, nil
 }
 

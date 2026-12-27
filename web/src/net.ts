@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { CardCode, Duels, Lesson, LessonVerdict, People, Preset, Profile, Reply, Room, TermsDoc } from "./types";
+import type { CardCode, Claim, Duels, Lesson, LessonVerdict, People, Preset, Profile, Reply, Room, TermsDoc } from "./types";
 
 // Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
 // dari server, jadi setelah tersambung ulang cukup memakai kiriman terbaru.
@@ -23,6 +23,10 @@ interface State {
   people: People | null; // papan juara dan teman, null berarti belum dimuat
   duels: Duels;
   duelsAt: number; // performance.now() saat duels diterima
+  googleURL: string; // alamat game yang bisa memulai login Google, kosong kalau mati
+  account: string; // email akun Google yang sedang dipakai, hanya untuk ditampilkan
+  claiming: boolean; // baru kembali dari Google, akunnya sedang dibuka
+  newAccount: string | null; // email akun yang belum punya pemain, menunggu nama
 }
 
 const noDuels: Duels = { incoming: [], outgoing: null };
@@ -31,6 +35,14 @@ const TOKEN = "jendral.token";
 const PROFILE = "jendral.profil";
 const TERMS = "jendral.ketentuan"; // versi yang disetujui di browser ini
 const SEEN = "jendral.pengenalan"; // pengenalan sudah pernah dilihat
+const ACCOUNT = "jendral.akun"; // email akun Google, tidak pernah disimpan server
+const GUEST = "jendral.tamu"; // tamu yang disisihkan selama akun Google dipakai
+const BACK = "jendral.kembali"; // alamat sebelum pergi ke Google
+
+// Kembali dari Google membawa hasilnya di #google. Alamat semula dipulihkan
+// supaya undangan room tidak hilang.
+const returned = location.hash.match(/^#google=(\w+)$/)?.[1];
+if (returned) history.replaceState(null, "", sessionStorage.getItem(BACK) ?? "/");
 
 function readProfile(): Profile | null {
   try {
@@ -54,6 +66,10 @@ let state: State = {
   people: null,
   duels: noDuels,
   duelsAt: 0,
+  googleURL: "",
+  account: localStorage.getItem(ACCOUNT) ?? "",
+  claiming: returned === "ok",
+  newAccount: null,
 };
 const listeners = new Set<() => void>();
 
@@ -128,10 +144,8 @@ export function connect() {
     if (e.code === 4002) {
       set({ status: "replaced" });
     } else if (e.code === 4001) {
-      // Database diganti atau akun tamunya sudah tidak ada.
-      localStorage.removeItem(TOKEN);
-      set({ profile: null, loaded: false, room: null, people: null });
-      loadTerms().catch(() => {});
+      // Database diganti, atau sesinya sudah dihapus.
+      forget();
     } else if (e.code === 4003) {
       set({ mustAccept: true });
       loadTerms().catch(() => {});
@@ -243,6 +257,7 @@ export async function acceptTerms() {
 }
 
 export async function saveProfile(p: Profile) {
+  if (state.newAccount !== null) return claim(p);
   let saved: Profile;
   if (localStorage.getItem(TOKEN)) {
     saved = await api<Profile>("PUT", "/api/me", p);
@@ -262,6 +277,70 @@ export async function saveProfile(p: Profile) {
   set({ profile: saved });
   if (!socket) connect();
 }
+
+/** Dipanggil sesaat sebelum pindah ke halaman Google. */
+export const rememberPlace = () => sessionStorage.setItem(BACK, location.pathname);
+
+export const cancelNewAccount = () => set({ newAccount: null });
+
+/** Dipanggil sekali saat halaman dibuka. */
+export async function start() {
+  loadTerms().catch(() => {}); // layar ketentuan punya tombol coba lagi
+  api<{ url: string }>("GET", "/api/google").then(
+    ({ url }) => set({ googleURL: url }),
+    () => {},
+  );
+  if (returned === "ok") {
+    await claim().catch((e) => notify(e.message));
+    set({ claiming: false });
+  } else if (returned) {
+    notify(returned === "batal" ? "Login Google dibatalkan." : "Login Google belum berhasil. Coba lagi.");
+  }
+  if (!socket) connect();
+}
+
+// claim membuka pemain milik akun Google yang baru saja dipastikan server.
+// Akun baru di browser tanpa pemain perlu nama dulu.
+async function claim(p?: Profile) {
+  const out = await api<Claim>("POST", "/api/google/claim", { ...p, terms: localStorage.getItem(TERMS) ?? "" }).catch((e) => {
+    if (e.code === "login_expired") set({ newAccount: null });
+    throw e;
+  });
+  if (!out.token) return set({ newAccount: out.email });
+  const guest = state.profile;
+  if (out.kept_guest) localStorage.setItem(GUEST, JSON.stringify({ token: localStorage.getItem(TOKEN), profile: guest }));
+  localStorage.setItem(PROFILE, JSON.stringify(out.player));
+  localStorage.setItem(ACCOUNT, out.email);
+  localStorage.setItem(TOKEN, out.token);
+  set({ profile: out.player, account: out.email, newAccount: null, loaded: false, room: null, people: null });
+  connect();
+  if (out.kept_guest) notify(`Selamat datang kembali, ${out.player.name}. Data tamu di sini disimpan terpisah.`);
+  else if (guest) notify("Akunmu tersambung. Kemenangan dan temanmu ikut ke akun ini.");
+  else if (!p) notify(`Selamat datang kembali, ${out.player.name}.`);
+}
+
+export async function logout() {
+  await api("POST", "/api/logout");
+  forget();
+}
+
+// forget melepas pemain dari browser ini. Tamu yang disisihkan saat login
+// muncul lagi.
+function forget() {
+  dropSocket();
+  const guest = JSON.parse(localStorage.getItem(GUEST) ?? "null");
+  [TOKEN, PROFILE, ACCOUNT, GUEST].forEach((k) => localStorage.removeItem(k));
+  if (guest) {
+    localStorage.setItem(PROFILE, JSON.stringify(guest.profile));
+    localStorage.setItem(TOKEN, guest.token);
+  }
+  set({ profile: readProfile(), account: "", status: "connecting", loaded: false, room: null, people: null });
+  loadTerms().catch(() => {});
+  connect();
+}
+
+// Login atau keluar di tab lain berlaku di semua tab.
+window.addEventListener("storage", (e) => e.key === TOKEN && location.reload());
 
 /** Membuka atau menutup panduan. Pengenalan hanya muncul sendiri sekali. */
 export function setGuide(guide: Guide) {

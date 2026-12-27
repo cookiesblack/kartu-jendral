@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cookiesblack/kartu-jendral/internal/duel"
+	"github.com/cookiesblack/kartu-jendral/internal/google"
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 	"github.com/cookiesblack/kartu-jendral/internal/store"
 	"github.com/cookiesblack/kartu-jendral/internal/terms"
@@ -31,14 +32,16 @@ import (
 
 // Players adalah bagian database yang dibutuhkan server.
 type Players interface {
-	CreatePlayer(ctx context.Context, name, avatar, terms string) (room.Player, string, error)
+	CreatePlayer(ctx context.Context, name, avatar, terms, googleSub string) (room.Player, string, error)
+	GoogleLogin(ctx context.Context, sub string, guest int64) (room.Player, string, error)
+	Logout(ctx context.Context, token string) error
 	PlayerByToken(ctx context.Context, token string) (room.Player, error)
 	PlayerByID(ctx context.Context, id int64) (room.Player, error)
 	UpdatePlayer(ctx context.Context, p room.Player) error
 	AcceptedTerms(ctx context.Context, id int64) (string, error)
 	AcceptTerms(ctx context.Context, id int64, version string) error
 	SeenIP(ctx context.Context, id int64, ip string) error
-	Top(ctx context.Context, limit int) ([]store.Record, error)
+	Top(ctx context.Context, limit int, members bool) ([]store.Record, error)
 	Links(ctx context.Context, id int64) ([]store.Link, error)
 	Befriend(ctx context.Context, from, to int64) (accepted, changed bool, err error)
 	AcceptFriend(ctx context.Context, id, from int64) error
@@ -55,6 +58,7 @@ type Server struct {
 	Terms      terms.Document
 	Static     fs.FS // hasil build frontend
 	TrustProxy bool
+	Google     *google.Client // nil berarti semua pemain adalah tamu
 	// MessageRate adalah batas pesan per detik per sambungan, bawaannya 15.
 	MessageRate float64
 
@@ -62,12 +66,15 @@ type Server struct {
 	top     topCache
 	asks    limiter // permintaan pertemanan per pemain
 	signups limiter
+	logins  limiter
+	tickets tickets
 	zipped  map[string][]byte // berkas teks di Static yang sudah dimampatkan
 }
 
 // Handler merangkai semua rute.
 func (s *Server) Handler() http.Handler {
 	s.signups = limiter{max: 20, window: time.Minute}
+	s.logins = limiter{max: 30, window: time.Minute}
 	if s.MessageRate == 0 {
 		s.MessageRate = 15
 	}
@@ -86,6 +93,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/players", s.createPlayer)
 	mux.HandleFunc("GET /api/me", s.me)
 	mux.HandleFunc("PUT /api/me", s.updateMe)
+	mux.HandleFunc("POST /api/logout", s.logout)
+	s.googleRoutes(mux)
 	mux.HandleFunc("GET /ws", s.socket)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Alamat tidak ditemukan.")
@@ -173,7 +182,7 @@ func (s *Server) createPlayer(w http.ResponseWriter, r *http.Request) {
 		termsRequired(w)
 		return
 	}
-	p, token, err := s.Players.CreatePlayer(r.Context(), in.Name, in.Avatar, in.Terms)
+	p, token, err := s.Players.CreatePlayer(r.Context(), in.Name, in.Avatar, in.Terms, "")
 	if err != nil {
 		serverError(w, err)
 		return
@@ -205,9 +214,13 @@ func (s *Server) acceptTerms(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]string{"version": in.Version})
 }
 
-func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (room.Player, bool) {
+func bearer(r *http.Request) string {
 	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	p, err := s.Players.PlayerByToken(r.Context(), token)
+	return token
+}
+
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (room.Player, bool) {
+	p, err := s.Players.PlayerByToken(r.Context(), bearer(r))
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Sesi tidak dikenal.")
 		return p, false
@@ -216,7 +229,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (room.Player,
 		serverError(w, err)
 		return p, false
 	}
-	return p, true
+	return s.known(p), true
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {

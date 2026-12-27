@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
+import { Account } from "./Google";
 import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
@@ -54,7 +55,7 @@ export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () =>
 }
 
 export function Home() {
-  const { profile, status } = useNet();
+  const { profile, status, people, googleURL } = useNet();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
   const [packs, setPacks] = useState(1);
@@ -85,6 +86,11 @@ export function Home() {
           {profile!.name}
         </button>
         <span className="spacer" />
+        {googleURL && people && !people.member && (
+          <button className="link" onClick={() => setOpen("profile")}>
+            Masuk
+          </button>
+        )}
         <SoundToggle />
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
@@ -167,6 +173,7 @@ export function Home() {
       )}
       {open === "profile" && (
         <Dialog title="Profil" onClose={() => setOpen("")}>
+          <Account onDone={() => setOpen("")} />
           <ProfileForm submit="Simpan" onDone={() => setOpen("")} />
         </Dialog>
       )}

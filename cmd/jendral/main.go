@@ -121,6 +121,10 @@ func migrateStatus(ctx context.Context, _ config.Config, db *store.Store) error 
 }
 
 func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
+	login, err := cfg.Google()
+	if err != nil {
+		return err
+	}
 	all, err := db.MigrationStatus(ctx)
 	if err != nil {
 		return err
@@ -147,12 +151,17 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 
 	recorder := store.NewRecorder(db)
 	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots})
-	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy}
+	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy, Google: login}
 	srv := &http.Server{Addr: cfg.Addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("server jalan", "alamat", cfg.Addr)
+	if login != nil {
+		slog.Info("login Google menyala", "buka game di", login.AppURL)
+	} else {
+		slog.Info("login Google mati, GOOGLE_CLIENT_ID belum diisi")
+	}
 
 	select {
 	case err = <-failed:

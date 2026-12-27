@@ -34,6 +34,45 @@ type memPlayers struct {
 	ips   []string // "nomor alamat"
 	top   []store.Record
 	links map[[2]int64]*link // nomor kecil dulu
+	subs  map[string]int64   // pemilik akun Google
+	spent map[string]bool    // token yang sudah tidak berlaku
+	extra int                // sesi tambahan yang pernah dibuka
+}
+
+// session membuka sesi tambahan. Dipanggil dengan kunci dipegang.
+func (m *memPlayers) session(id int64) string {
+	m.extra++
+	return fmt.Sprintf("token-%d-%d", id, m.extra)
+}
+
+func (m *memPlayers) GoogleLogin(_ context.Context, sub string, guest int64) (room.Player, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := m.subs[sub]
+	if id == 0 {
+		if guest == 0 || m.list[guest-1].Member {
+			return room.Player{}, "", store.ErrNotFound
+		}
+		id = guest
+		m.own(sub, id)
+		m.spent[fmt.Sprintf("token-%d", id)] = true
+	}
+	return m.list[id-1], m.session(id), nil
+}
+
+func (m *memPlayers) own(sub string, id int64) {
+	if m.subs == nil {
+		m.subs, m.spent = map[string]int64{}, map[string]bool{}
+	}
+	m.subs[sub] = id
+	m.list[id-1].Member = true
+}
+
+func (m *memPlayers) Logout(_ context.Context, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.spent[token] = true
+	return nil
 }
 
 type link struct {
@@ -48,10 +87,15 @@ func (m *memPlayers) SeenIP(_ context.Context, id int64, ip string) error {
 	return nil
 }
 
-func (m *memPlayers) Top(_ context.Context, limit int) ([]store.Record, error) {
+func (m *memPlayers) Top(_ context.Context, limit int, members bool) (out []store.Record, _ error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.top[:min(limit, len(m.top))], nil
+	for _, r := range m.top {
+		if len(out) < limit && (!members || m.list[r.ID-1].Member) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 func (m *memPlayers) Links(_ context.Context, id int64) (out []store.Link, _ error) {
@@ -104,16 +148,26 @@ func (m *memPlayers) RemoveFriend(_ context.Context, id, other int64) error {
 	return nil
 }
 
-func (m *memPlayers) CreatePlayer(_ context.Context, name, avatar, terms string) (room.Player, string, error) {
+func (m *memPlayers) CreatePlayer(_ context.Context, name, avatar, terms, sub string) (room.Player, string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p := room.Player{ID: int64(len(m.list) + 1), Name: name, Avatar: avatar}
 	m.list = append(m.list, p)
 	m.terms = append(m.terms, terms)
+	if sub != "" {
+		m.own(sub, p.ID)
+		p.Member = true
+	}
 	return p, fmt.Sprintf("token-%d", p.ID), nil
 }
 
 func (m *memPlayers) PlayerByToken(ctx context.Context, token string) (room.Player, error) {
+	m.mu.Lock()
+	spent := m.spent[token]
+	m.mu.Unlock()
+	if spent {
+		return room.Player{}, store.ErrNotFound
+	}
 	var id int64
 	if _, err := fmt.Sscanf(token, "token-%d", &id); err != nil {
 		return room.Player{}, store.ErrNotFound
@@ -180,22 +234,25 @@ func (r *memRecorder) MatchEnded(x room.MatchRecord) {
 }
 
 type env struct {
-	t    *testing.T
-	url  string
-	srv  *Server
-	rec  *memRecorder
-	rate float64
+	t   *testing.T
+	url string
+	srv *Server
+	rec *memRecorder
 
 	mu    sync.Mutex
 	decks [][]rules.Card // urutan dek tiap pertandingan
 }
 
 func newEnv(t *testing.T, mut ...func(*room.Options)) *env {
-	return newEnvRate(t, 1e6, mut...) // pemain tes jauh lebih cepat dari manusia
+	return newEnvWith(t, func(*Server) {}, mut...)
 }
 
 func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
-	e := &env{t: t, rec: &memRecorder{}, rate: rate}
+	return newEnvWith(t, func(s *Server) { s.MessageRate = rate }, mut...)
+}
+
+func newEnvWith(t *testing.T, set func(*Server), mut ...func(*room.Options)) *env {
+	e := &env{t: t, rec: &memRecorder{}}
 	opts := room.Options{
 		Recorder:        e.rec,
 		BotDelay:        func() time.Duration { return time.Millisecond },
@@ -217,7 +274,7 @@ func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
 	rooms := room.NewManager(opts)
 	s := &Server{
 		Players: &memPlayers{}, Rooms: rooms, Presets: store.SeedPresets(),
-		MessageRate: e.rate,
+		MessageRate: 1e6, // pemain tes jauh lebih cepat dari manusia
 		Terms:       terms.Current(),
 		Static: fstest.MapFS{
 			"index.html":     {Data: []byte("<!doctype html><title>Jendral</title>")},
@@ -225,6 +282,7 @@ func newEnvRate(t *testing.T, rate float64, mut ...func(*room.Options)) *env {
 			"assets/app.css": {Data: []byte(strings.Repeat(".a{}", 100))},
 		},
 	}
+	set(s)
 	e.srv = s
 	srv := httptest.NewServer(s.Handler())
 	e.url = srv.URL

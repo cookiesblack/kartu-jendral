@@ -13,7 +13,8 @@ import (
 
 // people adalah papan juara dan pertemanan, disusun untuk satu pemain.
 type people struct {
-	Code     string        `json:"code"` // kode pemain itu sendiri
+	Member   bool          `json:"member"` // tamu hanya bisa melihat papan juara
+	Code     string        `json:"code"`   // kode pemain itu sendiri
 	Top      []champion    `json:"top"`
 	Friends  []duel.Person `json:"friends"`
 	Requests []duel.Person `json:"requests"` // menunggu dikonfirmasi pemain ini
@@ -62,7 +63,7 @@ func (s *Server) champions(ctx context.Context) ([]store.Record, error) {
 	if time.Since(s.top.at) < 2*time.Second {
 		return s.top.list, nil
 	}
-	list, err := s.Players.Top(ctx, topSize)
+	list, err := s.Players.Top(ctx, topSize, s.Google != nil)
 	if err == nil {
 		s.top.list, s.top.at = list, time.Now()
 	}
@@ -76,13 +77,16 @@ func (s *Server) people(p room.Player) (*people, error) {
 	if err != nil {
 		return nil, err
 	}
+	out := &people{Member: p.Member, Code: p.Code(), Top: []champion{}, Friends: []duel.Person{}, Requests: []duel.Person{}, Sent: []duel.Person{}}
+	for _, r := range top {
+		out.Top = append(out.Top, champion{s.person(r.Player), r.Wins, r.Matches})
+	}
+	if !p.Member {
+		return out, nil
+	}
 	links, err := s.Players.Links(ctx, p.ID)
 	if err != nil {
 		return nil, err
-	}
-	out := &people{Code: p.Code(), Top: []champion{}, Friends: []duel.Person{}, Requests: []duel.Person{}, Sent: []duel.Person{}}
-	for _, r := range top {
-		out.Top = append(out.Top, champion{s.person(r.Player), r.Wins, r.Matches})
 	}
 	for _, l := range links {
 		switch who := duel.PersonOf(l.Player); {
@@ -105,6 +109,8 @@ func (s *Server) person(p room.Player) duel.Person {
 
 var (
 	errNoSuchPlayer = &room.Error{Code: "no_such_player", Message: "Pemain dengan kode itu tidak ditemukan."}
+	errLoginFirst   = &room.Error{Code: "login_required", Message: "Masuk dengan Google dulu."}
+	errGuest        = &room.Error{Code: "guest", Message: "Pemain itu belum masuk dengan Google."}
 	errRequestGone  = &room.Error{Code: "request_gone", Message: "Permintaan itu sudah tidak ada."}
 )
 
@@ -146,10 +152,13 @@ func (s *Server) befriend(ctx context.Context, p room.Player, other int64) (news
 	if !s.asks.allow(p.Code()) {
 		return "", &room.Error{Code: "slow_down", Message: "Terlalu banyak permintaan. Tunggu sebentar."}
 	}
-	if _, err := s.Players.PlayerByID(ctx, other); errors.Is(err, store.ErrNotFound) {
+	switch q, err := s.Players.PlayerByID(ctx, other); {
+	case errors.Is(err, store.ErrNotFound):
 		return "", errNoSuchPlayer
-	} else if err != nil {
+	case err != nil:
 		return "", err
+	case !s.known(q).Member:
+		return "", errGuest
 	}
 	accepted, changed, err := s.Players.Befriend(ctx, p.ID, other)
 	switch {

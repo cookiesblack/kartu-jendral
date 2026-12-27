@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
+import { LoginPrompt } from "./Google";
 import { ask, loadPeople, notify, useNet } from "./net";
 import { sounds } from "./sound";
 import type { DuelOffer, People, Person } from "./types";
@@ -65,15 +66,18 @@ function TopSheet({ onClose }: { onClose: () => void }) {
               {p.code === people.code ? (
                 <small>Kamu</small>
               ) : (
-                <>
-                  <FriendButton person={p} />
-                  <DuelButton person={p} />
-                </>
+                people.member && (
+                  <>
+                    <FriendButton person={p} />
+                    <DuelButton person={p} />
+                  </>
+                )
               )}
             </li>
           ))}
         </ol>
       )}
+      {people && !people.member && <LoginPrompt text="Masuk supaya namamu bisa ada di papan ini, dan kamu bisa menantang mereka duel." />}
     </Dialog>
   );
 }
@@ -91,7 +95,7 @@ function DuelButton({ person }: { person: Person }) {
 export function FriendButton({ person }: { person: Person }) {
   const { people } = useNet();
   const has = (l: Person[]) => l.some((p) => p.code === person.code);
-  if (!people || person.code === people.code || has(people.friends)) return null;
+  if (!people?.member || person.code === people.code || has(people.friends)) return null;
   if (has(people.sent)) return <small>Diminta</small>;
   if (has(people.requests)) return <button onClick={() => ask("accept_friend", { player: person.code })}>Terima</button>;
   return (
@@ -133,6 +137,12 @@ function FriendsSheet({ onClose }: { onClose: () => void }) {
     return (
       <Dialog title="Teman" onClose={onClose}>
         <p className="quiet left">Memuat daftar…</p>
+      </Dialog>
+    );
+  if (!people.member)
+    return (
+      <Dialog title="Teman" onClose={onClose}>
+        <LoginPrompt text="Masuk untuk menambah teman dan menantang mereka duel. Teman yang sudah ada di sini ikut ke akunmu saat pertama kali masuk." />
       </Dialog>
     );
   const who = (p: Person, info: string) => (

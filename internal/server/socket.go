@@ -122,8 +122,10 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	s.seen(r, player.ID)
 	s.Rooms.Connect(player, c)
 	defer s.Rooms.Disconnect(player, c)
-	s.duels.Join(player, c)
-	defer s.duels.Leave(player, c)
+	if player.Member { // tamu tidak bisa ditantang, jadi tidak perlu terlihat online
+		s.duels.Join(player, c)
+		defer s.duels.Leave(player, c)
+	}
 	s.read(ctx, conn, player, c)
 }
 
@@ -146,7 +148,7 @@ func (s *Server) authenticate(ctx context.Context, conn *websocket.Conn) (room.P
 	if err == nil && accepted != s.Terms.Version {
 		err = errTerms // tanpa ini permainan tidak bisa dimasuki lewat jalan lain
 	}
-	return p, err
+	return s.known(p), err
 }
 
 func (c *client) write(ctx context.Context, conn *websocket.Conn) {
@@ -221,6 +223,12 @@ func (s *Server) read(ctx context.Context, conn *websocket.Conn, p room.Player, 
 }
 
 func (s *Server) handle(p room.Player, c *client, req request, res *reply) error {
+	switch req.Type {
+	case "challenge", "answer", "befriend", "accept_friend", "unfriend":
+		if !p.Member {
+			return errLoginFirst
+		}
+	}
 	switch req.Type {
 	case "ping": // frontend memastikan sambungan masih hidup setelah layar menyala
 		return nil
@@ -313,7 +321,7 @@ func (s *Server) refresh(p room.Player) room.Player {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if fresh, err := s.Players.PlayerByID(ctx, p.ID); err == nil {
-		return fresh
+		return s.known(fresh)
 	}
 	return p
 }

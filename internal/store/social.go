@@ -25,11 +25,12 @@ type Record struct {
 }
 
 // Top membaca pemain dengan kemenangan terbanyak. Kalau sama, yang mainnya
-// lebih sedikit di atas.
-func (s *Store) Top(ctx context.Context, limit int) ([]Record, error) {
+// lebih sedikit di atas. members membatasinya ke pemain yang masuk dengan
+// Google.
+func (s *Store) Top(ctx context.Context, limit int, members bool) ([]Record, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, display_name, avatar, wins, matches FROM players
-		 WHERE wins > 0 ORDER BY wins DESC, matches, id LIMIT ?`, limit)
+		`SELECT id, display_name, avatar, google_sub IS NOT NULL, wins, matches FROM players
+		 WHERE wins > 0 AND (google_sub IS NOT NULL OR NOT ?) ORDER BY wins DESC, matches, id LIMIT ?`, members, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +38,7 @@ func (s *Store) Top(ctx context.Context, limit int) ([]Record, error) {
 	var out []Record
 	for rows.Next() {
 		var r Record
-		if err := rows.Scan(&r.ID, &r.Name, &r.Avatar, &r.Wins, &r.Matches); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Avatar, &r.Member, &r.Wins, &r.Matches); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -61,7 +62,7 @@ var ErrTooManyLinks = errors.New("daftar teman penuh")
 // Links membaca semua teman dan permintaan pertemanan pemain, urut nama.
 func (s *Store) Links(ctx context.Context, id int64) ([]Link, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT p.id, p.display_name, p.avatar, f.accepted_at IS NOT NULL, f.requested_by = ?
+		`SELECT p.id, p.display_name, p.avatar, p.google_sub IS NOT NULL, f.accepted_at IS NOT NULL, f.requested_by = ?
 		 FROM (
 		   SELECT high_id AS other, accepted_at, requested_by FROM friendships WHERE low_id = ?
 		   UNION ALL
@@ -75,7 +76,7 @@ func (s *Store) Links(ctx context.Context, id int64) ([]Link, error) {
 	var out []Link
 	for rows.Next() {
 		var l Link
-		if err := rows.Scan(&l.ID, &l.Name, &l.Avatar, &l.Accepted, &l.Mine); err != nil {
+		if err := rows.Scan(&l.ID, &l.Name, &l.Avatar, &l.Member, &l.Accepted, &l.Mine); err != nil {
 			return nil, err
 		}
 		out = append(out, l)

@@ -142,6 +142,17 @@ ol.people li > :last-child { min-width: 62px; text-align: center; }
 .duel p { color: var(--redup); }
 .nowrap { white-space: nowrap; }
 
+/* Login. Warna tombolnya tema Neutral dari aturan merek Google. */
+.google { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 12px; border-radius: 10px; background: #f2f2f2; color: #1f1f1f; font: 500 16px/20px "Google Sans", Roboto, system-ui, sans-serif; text-decoration: none; touch-action: manipulation; }
+.google:focus-visible { outline: 3px solid var(--kuningan); outline-offset: 2px; }
+.google img { width: 40px; height: 40px; }
+.login { display: grid; gap: 12px; padding: 14px; border-radius: 12px; background: #0003; }
+.login b { overflow-wrap: anywhere; }
+.login button { justify-self: stretch; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--redup); }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--garis); }
+p a { color: var(--kuningan); overflow-wrap: anywhere; }
+
 /* Ketentuan penggunaan */
 .gate { height: 100%; max-width: 640px; margin: 0 auto; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
 .gate .scroll { overflow-y: auto; padding: calc(20px + env(safe-area-inset-top)) 20px 28px; }

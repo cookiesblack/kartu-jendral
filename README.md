@@ -53,7 +53,7 @@ make build
 
 Buka http://localhost:8080.
 
-Untuk mencoba dari HP di Wi-Fi yang sama, buka `http://IP-MAC:8080`. IP-nya bisa dilihat dengan `ipconfig getifaddr en0`.
+Untuk mencoba dari HP di Wi-Fi yang sama, buka `http://IP-MAC:8080`. IP-nya bisa dilihat dengan `ipconfig getifaddr en0`. Lewat alamat itu pemain hanya bisa jadi tamu; untuk login Google dari HP, lihat [Login Google](#login-google).
 
 ### Memperbarui
 
@@ -118,7 +118,7 @@ Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isiny
 
 ## Papan juara, duel, dan teman
 
-Dibuka lewat dua tombol di atas beranda.
+Dibuka lewat dua tombol di atas beranda. Kalau login Google menyala, hanya pemain yang sudah masuk yang bisa ada di papan juara, berteman, dan berduel; tamu tetap bisa melihat papannya. Kalau login Google mati, semuanya terbuka untuk semua pemain.
 
 **Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
 
@@ -132,7 +132,55 @@ Dibuka lewat dua tombol di atas beranda.
 
 **Teman** ditambah dari papan juara, lobi room, atau dengan kode enam huruf milik setiap pemain. Pertemanan baru jadi setelah dikonfirmasi pihak lain, dan kalau dua orang saling meminta, keduanya langsung berteman. Kode yang sama dipakai untuk membedakan pemain yang namanya sama.
 
-Kemenangan dan pertemanan menempel ke baris di tabel `players`. Pemain masih tamu, jadi menghapus data browser berarti mulai dari nol.
+Kemenangan dan pertemanan menempel ke baris di tabel `players`.
+
+## Login Google
+
+Lawan komputer dan semua room bisa dimainkan tanpa login. Login membuat nama, avatar, kemenangan, dan teman kembali di HP mana pun.
+
+| Keadaan saat login | Yang terjadi |
+|---|---|
+| Akun baru, HP sudah punya tamu | Tamu itu menjadi pemain milik akun, lengkap dengan kemenangan dan temannya |
+| Akun baru, HP masih kosong | Pemain memilih nama dulu |
+| Akun sudah punya pemain, HP masih kosong | Langsung masuk ke pemain itu |
+| Akun sudah punya pemain, HP punya tamu lain | Masuk ke pemain milik akun. Tamunya tidak digabung, dan muncul lagi setelah keluar |
+
+Keluar dari akun hanya berlaku di HP itu. Kemenangan tamu tetap dihitung, tapi baru tampil di papan juara setelah ia login.
+
+Yang disimpan server hanya nomor akun Google (`players.google_sub`). Email dipakai untuk menunjukkan akun mana yang sedang dipakai dan hanya tersimpan di browser pemain itu sendiri.
+
+### Menyalakan
+
+1. Buka https://console.cloud.google.com, buat project baru, lalu buka menu **Google Auth platform** dan tekan **Get started**.
+2. Isi nama aplikasi dan email dukungan, pilih **External** di bagian Audience, isi email kontak, setujui kebijakannya, lalu tekan **Create**.
+3. Buka **Clients**, tekan **Create client**, dan pilih **Web application**.
+4. Di **Authorized redirect URIs**, tambahkan `http://localhost:8080/api/google/callback`. Kalau game sudah punya domain, tambahkan juga `https://DOMAIN/api/google/callback`. Bagian **Authorized JavaScript origins** boleh kosong.
+5. Salin **Client ID** dan **Client secret** ke `.env`. Secret hanya ditampilkan sekali, saat client dibuat.
+
+```sh
+APP_URL=http://localhost:8080
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+```
+
+6. Nyalakan ulang server. Barisnya di terminal: `login Google menyala`.
+7. Pasang logo G resmi di tombolnya, langkahnya di [web/src/google/BACA.md](web/src/google/BACA.md).
+
+Game hanya meminta alamat email, jadi akun Google mana pun bisa masuk walaupun status aplikasinya masih **Testing**. Sebelum dibuka untuk umum, pakai project terpisah untuk domainnya dan tekan **Publish app**. Google mewajibkan aplikasi yang sudah dibuka untuk umum punya halaman depan dan kebijakan privasi di domain milik sendiri.
+
+### Di mana bisa dipakai
+
+Google hanya menerima alamat HTTPS dengan nama domain. Pengecualiannya `localhost`.
+
+| Dibuka dari | Login Google |
+|---|---|
+| `http://localhost:8080` di Mac | Bisa |
+| `http://IP-MAC:8080` di HP | Tidak bisa, hanya sebagai tamu |
+| HP Android lewat kabel USB | Bisa, setelah `adb reverse tcp:8080 tcp:8080` lalu buka `http://localhost:8080` di HP itu |
+| Domain dengan HTTPS | Bisa di semua HP, dengan `APP_URL` berisi domain itu |
+| Browser di dalam aplikasi lain, seperti Instagram | Ditolak Google. Pemain perlu membukanya di Chrome atau Safari |
+
+Login hanya bisa dimulai dari `APP_URL`. Di alamat lain, tombolnya berganti menjadi tautan ke alamat yang benar.
 
 ## Pengenalan dan tutorial
 
@@ -173,7 +221,7 @@ go run ./cmd/jendral serve
 cd web && npm install && npm run dev
 ```
 
-Buka http://localhost:5173. Perubahan frontend langsung terlihat, dan permintaan ke `/api` serta `/ws` diteruskan ke server Go.
+Buka http://localhost:5173. Untuk mencoba login Google dari sana, isi `APP_URL=http://localhost:5173` dan daftarkan `http://localhost:5173/api/google/callback`. Perubahan frontend langsung terlihat, dan permintaan ke `/api` serta `/ws` diteruskan ke server Go.
 
 Tes:
 
@@ -201,6 +249,7 @@ make test-db
 | `internal/rules` | Mesin aturan: kartu, kombinasi, giliran, menang |
 | `internal/bot` | Pemilih langkah untuk komputer dan tombol Saran |
 | `internal/duel` | Siapa yang sedang online dan tantangan duel |
+| `internal/google` | Login Google (OpenID Connect) |
 | `internal/room` | Room publik dan privat, batas waktu, sambung ulang, main lagi |
 | `internal/server` | HTTP dan WebSocket |
 | `internal/store` | MySQL, migrasi, seed |
@@ -214,5 +263,5 @@ Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, 
 
 - Meja yang sedang berjalan disimpan di memori. Kalau server dimatikan, pertandingan itu tercatat batal.
 - Karena itu jalankan satu proses server saja untuk satu database.
-- Pemain adalah tamu, tanpa sandi. Identitasnya tersimpan di browser, jadi menghapus data situs berarti mulai sebagai pemain baru.
-- Untuk dipasang di internet, taruh di belakang reverse proxy dengan HTTPS yang meneruskan WebSocket serta header `Host` dan `X-Forwarded-For`, lalu isi `TRUST_PROXY=true`.
+- Pemain yang belum login adalah tamu. Identitasnya hanya tersimpan di browser, jadi menghapus data situs berarti mulai sebagai pemain baru.
+- Untuk dipasang di internet, taruh di belakang reverse proxy dengan HTTPS yang meneruskan WebSocket serta header `Host` dan `X-Forwarded-For`, lalu isi `TRUST_PROXY=true` dan `APP_URL=https://DOMAIN`.

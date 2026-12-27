@@ -66,7 +66,7 @@ func TestMigrateUpDown(t *testing.T) {
 		t.Fatalf("status: %+v %v", all, err)
 	}
 	// Turun dengan room publik di dalamnya: datanya tidak boleh menghalangi.
-	p, _, err := s.CreatePlayer(t.Context(), "Edwin", "yaki", "v1")
+	p, _, err := s.CreatePlayer(t.Context(), "Edwin", "yaki", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestOldPresetsAreUpdatedByMigration(t *testing.T) {
 func TestPlayersAndMatches(t *testing.T) {
 	s := open(t)
 	ctx := t.Context()
-	p, token, err := s.CreatePlayer(ctx, "Edu 🃏", "yaki", "v1")
+	p, token, err := s.CreatePlayer(ctx, "Edu 🃏", "yaki", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestPlayersAndMatches(t *testing.T) {
 	}
 
 	// Hanya pertandingan dengan minimal dua orang yang menambah statistik.
-	q, _, err := s.CreatePlayer(ctx, "Meiske", "anoa", "v1")
+	q, _, err := s.CreatePlayer(ctx, "Meiske", "anoa", "v1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func (s *Store) play(t *testing.T, id string, players ...room.Player) {
 func (s *Store) people(t *testing.T, names ...string) (out []room.Player) {
 	t.Helper()
 	for _, n := range names {
-		p, _, err := s.CreatePlayer(t.Context(), n, "yaki", "v1")
+		p, _, err := s.CreatePlayer(t.Context(), n, "yaki", "v1", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,7 +320,7 @@ func (s *Store) people(t *testing.T, names ...string) (out []room.Player) {
 
 func TestTop(t *testing.T) {
 	s := open(t)
-	if top, err := s.Top(t.Context(), 10); err != nil || len(top) != 0 {
+	if top, err := s.Top(t.Context(), 10, false); err != nil || len(top) != 0 {
 		t.Fatalf("%v %v", top, err)
 	}
 	ps := s.people(t, "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L")
@@ -328,7 +328,7 @@ func TestTop(t *testing.T) {
 		s.db.Exec(`UPDATE players SET wins = ?, matches = ? WHERE id = ?`, i, 30, p.ID)
 	}
 	s.db.Exec(`UPDATE players SET wins = 11, matches = 20 WHERE id = ?`, ps[4].ID) // sama banyak menang, lebih sedikit main
-	top, err := s.Top(t.Context(), 10)
+	top, err := s.Top(t.Context(), 10, false)
 	if err != nil || len(top) != 10 {
 		t.Fatalf("%v %v", top, err)
 	}

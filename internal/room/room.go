@@ -34,6 +34,8 @@ type Player struct {
 	ID     int64  `json:"-"`
 	Name   string `json:"name"`
 	Avatar string `json:"avatar"`
+	// Member berarti boleh berteman, ditantang duel, dan masuk papan juara.
+	Member bool `json:"-"`
 }
 
 // Kode pemain adalah nomor pemain yang diacak urutannya, enam huruf. Browser

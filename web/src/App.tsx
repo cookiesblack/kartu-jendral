@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { preloadCards } from "./Card";
+import { GoogleButton } from "./Google";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
-import { ask, connect, playEasy, setGuide, useNet } from "./net";
+import { ask, cancelNewAccount, connect, playEasy, setGuide, useNet } from "./net";
 import { DuelDialogs } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
@@ -53,6 +54,13 @@ export function App() {
   let screen;
   if (net.mustAccept || (!profile && !net.terms)) {
     screen = <TermsGate />;
+  } else if (net.claiming) {
+    screen = (
+      <main className="home">
+        <Wordmark />
+        <p className="quiet">Membuka akunmu…</p>
+      </main>
+    );
   } else if (net.guide === "tutorial") {
     screen = <Tutorial />;
   } else if (net.guide === "intro" && !invite) {
@@ -63,7 +71,24 @@ export function App() {
         <Wordmark />
         <section className="panel">
           <h2>{invite ? `Masuk room ${invite}` : "Siapa namamu?"}</h2>
+          {net.newAccount !== null ? (
+            <p>
+              Akun <b>{net.newAccount}</b> baru pertama kali dipakai di Jendral. Pilih nama untuk pemainmu.
+            </p>
+          ) : (
+            net.googleURL && (
+              <>
+                <GoogleButton />
+                <p className="or">atau main sebagai tamu</p>
+              </>
+            )
+          )}
           <ProfileForm submit={invite ? "Masuk room" : "Lanjut"} />
+          {net.newAccount !== null && (
+            <button className="link" onClick={cancelNewAccount}>
+              Batal
+            </button>
+          )}
         </section>
       </main>
     );

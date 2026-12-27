@@ -122,6 +122,7 @@ export interface Person extends Profile {
 }
 
 export interface People {
+  member: boolean; // false untuk tamu, yang hanya bisa melihat papan juara
   code: string; // kode sendiri
   top: (Person & { wins: number; matches: number })[];
   friends: Person[];
@@ -170,4 +171,12 @@ export interface TermsDoc {
 export interface Profile {
   name: string;
   avatar: string;
+}
+
+/** Jawaban sesudah login Google. Tanpa token berarti akunnya belum punya nama. */
+export interface Claim {
+  email: string;
+  token?: string;
+  player: Profile;
+  kept_guest?: boolean;
 }

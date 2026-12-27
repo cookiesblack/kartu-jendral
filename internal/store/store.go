@@ -3,8 +3,6 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -52,36 +50,18 @@ func Open(ctx context.Context, c config.Config) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-// CreatePlayer membuat pemain tamu. Token hanya dikembalikan sekali; yang
-// disimpan hanya hash-nya. terms adalah versi ketentuan yang ia setujui.
-func (s *Store) CreatePlayer(ctx context.Context, name, avatar, terms string) (room.Player, string, error) {
-	token := rand.Text() + rand.Text()
-	hash := sha256.Sum256([]byte(token))
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO players (token_hash, display_name, avatar, terms_version, terms_accepted_at)
-		 VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP(3))`, hash[:], name, avatar, terms)
-	if err != nil {
-		return room.Player{}, "", err
-	}
-	id, err := res.LastInsertId()
-	return room.Player{ID: id, Name: name, Avatar: avatar}, token, err
-}
-
-// PlayerByToken mencari pemain dari token, atau ErrNotFound.
-func (s *Store) PlayerByToken(ctx context.Context, token string) (room.Player, error) {
-	hash := sha256.Sum256([]byte(token))
-	return s.player(ctx, `token_hash = ?`, hash[:])
-}
-
 // PlayerByID mencari pemain dari nomornya, atau ErrNotFound.
 func (s *Store) PlayerByID(ctx context.Context, id int64) (room.Player, error) {
-	return s.player(ctx, `id = ?`, id)
+	return readPlayer(ctx, s.db, `id = ?`, id)
 }
 
-func (s *Store) player(ctx context.Context, where string, arg any) (room.Player, error) {
+// readPlayer membaca satu pemain, langsung atau di dalam transaksi.
+func readPlayer(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, where string, arg any) (room.Player, error) {
 	var p room.Player
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, display_name, avatar FROM players WHERE `+where, arg).Scan(&p.ID, &p.Name, &p.Avatar)
+	err := db.QueryRowContext(ctx,
+		`SELECT id, display_name, avatar, google_sub IS NOT NULL FROM players WHERE `+where, arg).Scan(&p.ID, &p.Name, &p.Avatar, &p.Member)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, ErrNotFound
 	}

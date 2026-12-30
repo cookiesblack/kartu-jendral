@@ -278,7 +278,7 @@ Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, 
 
 Dek dikocok ulang di setiap pertandingan, dengan benih 256 bit dari sumber acak sistem operasi (`SecureShuffle` di `internal/room/manager.go`). Tes `TestSecureShuffleIsFair` mengocok 200.000 kali dan memastikan setiap kartu sama seringnya jatuh di setiap posisi.
 
-Saat giliran tiba, layar menampilkan "Giliranmu!" sekali, lengkap dengan bunyi dan getar (getar tidak ada di iPhone), dan tombol Pass berkedip selama boleh dipakai. Kalau tab-nya sedang tidak dibuka, judul tab yang memanggil. Ini bukan notifikasi HP: tidak ada izin yang diminta, dan tidak muncul kalau browsernya ditutup.
+Saat giliran tiba, layar menampilkan "Giliranmu!" sekali, lengkap dengan bunyi dan getar (getar tidak ada di iPhone), dan tombol Pass, kalau boleh dipakai, mulai berkedip setelah 5 detik tanpa memilih kartu. Kalau tab-nya sedang tidak dibuka, judul tab yang memanggil. Ini bukan notifikasi HP: tidak ada izin yang diminta, dan tidak muncul kalau browsernya ditutup.
 
 Animasi kocok dan bagi di awal pertandingan (`web/src/Deal.tsx`) hanya pertunjukan: kartunya sudah terbagi di server dan terbang tertutup. Giliran pertama dan komputer menunggu sampai semua layar selesai atau dilewati, paling lama 7 detik (`DealLimit`).
 

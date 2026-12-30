@@ -440,6 +440,23 @@ function liveDealer(match: Match): Dealer {
   };
 }
 
+const NUDGE_MS = 5000;
+
+/**
+ * Tombol Pass baru berkedip setelah pemain diam selama ini tanpa memilih kartu.
+ * Kalau waktunya mepet, separuh sisanya saja.
+ */
+function useNudge(idle: boolean, turn: string, left: number | null): boolean {
+  const [nudge, setNudge] = useState("");
+  useEffect(() => {
+    setNudge("");
+    if (!idle) return;
+    const t = setTimeout(() => setNudge(turn), left === null ? NUDGE_MS : Math.min(NUDGE_MS, left / 2));
+    return () => clearTimeout(t);
+  }, [idle, turn]);
+  return idle && nudge === turn;
+}
+
 /** Kartu pemain dan tombolnya. children menggantikan tombol kalau diisi. */
 export function Hand({
   room,
@@ -453,7 +470,7 @@ export function Hand({
   match: Match;
   receivedAt: number;
   dealer?: Dealer;
-  blink?: boolean; // tombol Pass berkedip selama boleh dipakai
+  blink?: boolean; // tombol Pass berkedip kalau pemain lama diam
   children?: ReactNode;
 }) {
   const { mine } = match;
@@ -467,6 +484,7 @@ export function Hand({
   const wide = useWide();
   const left = useTimeLeft(match, receivedAt);
 
+  const nudge = useNudge(blink && myTurn && mine.can_pass && !match.answering && !busy && !picked.length, `${match.no}-${match.seq}`, left);
   const drawn = useDrawn(match, room.you);
   const hand = copies(sortHand(mine.hand, bySuit));
   const fresh = hand.findLast((c) => c.code === drawn)?.id;
@@ -574,7 +592,7 @@ export function Hand({
                 Keluarkan KARTU JENDRAL
               </button>
             )}
-            <button className={[myTurn && mine.playable.length === 0 && "primary", blink && myTurn && mine.can_pass && !busy && "blink"].filter(Boolean).join(" ")} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
+            <button className={[myTurn && mine.playable.length === 0 && "primary", nudge && "blink"].filter(Boolean).join(" ")} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
               Pass
             </button>
             <button disabled={!myTurn || busy} onClick={hint}>

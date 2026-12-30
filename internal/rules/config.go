@@ -58,8 +58,12 @@ type Config struct {
 
 	// Jokers adalah jumlah Joker di satu pack. Kalau JokersEach false, hanya
 	// satu pack yang membawa Joker, berapa pun jumlah packnya.
-	Jokers     int    `json:"jokers"`
-	JokersEach bool   `json:"jokers_each"`
+	Jokers     int  `json:"jokers"`
+	JokersEach bool `json:"jokers_each"`
+	// JokerColor membuat Joker hanya melawan kartu satuan sewarna: hitam untuk
+	// keriting dan sekop, merah untuk wajik dan hati. Kedua Joker beda warna,
+	// jadi tidak saling mengalahkan dan JokerOrder tidak berpengaruh.
+	JokerColor bool   `json:"joker_color"`
 	JokerOrder string `json:"joker_order"`
 	JokerBeats string `json:"joker_beats"`
 
@@ -117,6 +121,7 @@ func DefaultConfig() Config {
 		Packs:           1,
 		Jokers:          2,
 		JokersEach:      true,
+		JokerColor:      true,
 		JokerOrder:      JokerRedHigh,
 		JokerBeats:      JokerBeatsSingle,
 		MaxHand:         18,

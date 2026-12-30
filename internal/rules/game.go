@@ -265,16 +265,27 @@ func (c Config) errMissingSuits(cards []Card) error {
 	return &Error{"invalid_combo", "Belum " + name + ", kurang " + strings.Join(missing, " ") + "."}
 }
 
-// errSingleSuit menyebut kartu mana yang bisa melawan satuan di meja.
-func (c Config) errSingleSuit(table Card) error {
-	msg := "Harus " + suitSign[table.Suit] + " yang lebih tinggi dari " + table.Label()
+// errSingle menjelaskan kenapa satuan card tidak bisa melawan table.
+func (c Config) errSingle(card, table Card) error {
+	msg, joker := "", c.JokerAgainst(table.Suit)
 	switch {
-	case table.Rank == Rank2 && c.Jokers > 0:
-		msg = "Hanya Joker yang bisa melawan " + table.Label()
+	case table.IsJoker() && c.JokerColor:
+		msg = "Joker tidak bisa dikalahkan kartu satuan"
+	case card == JokerBlack && c.JokerColor:
+		msg = "Joker hitam hanya melawan ♣ dan ♠"
+	case card == JokerRed && c.JokerColor:
+		msg = "Joker merah hanya melawan ♦ dan ♥"
+	case table.IsJoker() || !c.SingleSuit:
+		return ErrTooLow
+	case table.Rank == Rank2 && joker != "":
+		msg = "Hanya " + joker + " yang bisa melawan " + table.Label()
 	case table.Rank == Rank2:
 		msg = "Tidak ada satuan yang bisa melawan " + table.Label()
-	case c.Jokers > 0:
-		msg += ", atau Joker"
+	default:
+		msg = "Harus " + suitSign[table.Suit] + " yang lebih tinggi dari " + table.Label()
+		if joker != "" {
+			msg += ", atau " + joker
+		}
 	}
 	return &Error{ErrTooLow.Code, msg + "."}
 }
@@ -284,8 +295,8 @@ func (g *Game) checkCombo(combo Combo) error {
 		return &Error{errOpeningCode, "Langkah pertama harus memakai " + g.opening.Label() + "."}
 	}
 	if g.trick != nil && !g.cfg.Beats(combo, g.trick.Combo) {
-		if top := g.trick.Combo; combo.Kind == Single && top.Kind == Single && !top.isJoker() && g.cfg.SingleSuit {
-			return g.cfg.errSingleSuit(top.Top())
+		if table := g.trick.Combo; combo.Kind == Single && table.Kind == Single {
+			return g.cfg.errSingle(combo.Top(), table.Top())
 		}
 		return ErrTooLow
 	}

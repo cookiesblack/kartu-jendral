@@ -940,7 +940,7 @@ func TestHTTP(t *testing.T) {
 		{"POST", "/api/players", "", `{`, 400, "bad_request"},
 		{"GET", "/api/tidak-ada", "", "", 404, "not_found"},
 		{"GET", "/api/tutorial", "", "", 200, `"id":"jendral"`},
-		{"POST", "/api/tutorial", "", `{"lesson":"joker","cards":["JB"]}`, 200, `"done":true`},
+		{"POST", "/api/tutorial", "", `{"lesson":"joker","cards":["JR"]}`, 200, `"done":true`},
 		{"POST", "/api/tutorial", "", `{"lesson":"joker","cards":["AC"]}`, 200, `"ok":false`},
 		{"POST", "/api/tutorial", "", `{"lesson":"jendral","declare":true}`, 200, `"done":true`},
 		{"POST", "/api/tutorial", "", `{"lesson":"x"}`, 404, "not_found"},

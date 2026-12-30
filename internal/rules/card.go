@@ -55,6 +55,24 @@ const rankChars = "3456789TJQKA2"
 // IsJoker melaporkan apakah kartu ini Joker.
 func (c Card) IsJoker() bool { return c.Rank >= RankJokerBlack }
 
+func (c Card) red() bool { return c == JokerRed || c.Suit == Diamonds || c.Suit == Hearts }
+
+// JokerAgainst menyebut Joker yang bisa melawan kartu satuan berjenis s,
+// misalnya "Joker merah". Kosong kalau tidak ada.
+func (c Config) JokerAgainst(s Suit) string {
+	joker := JokerRed
+	if !(Card{Suit: s}).red() {
+		joker = JokerBlack
+	}
+	switch {
+	case c.Jokers == 0 || c.JokerColor && c.Jokers == 1 && joker == JokerBlack: // satu Joker selalu yang merah
+		return ""
+	case !c.JokerColor:
+		return "Joker"
+	}
+	return joker.Label()
+}
+
 // String memakai kode dua huruf: "3C", "TH", "2S", "JB" (Joker hitam),
 // dan "JR" (Joker merah).
 func (c Card) String() string {

@@ -62,7 +62,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         <p>
           Dari kiri paling rendah. Angka 2 di atas A
           {rules.jokers > 0 && ", dan Joker di atas 2"}
-          {rules.jokers > 1 && rules.joker_order === "red_high" && ". Joker merah mengalahkan Joker hitam"}.{" "}
+          {rules.jokers > 1 && !rules.joker_color && rules.joker_order === "red_high" && ". Joker merah mengalahkan Joker hitam"}.{" "}
           {rules.suits_matter
             ? `Kalau nilainya sama, jenis yang menentukan: ${[...rules.suit_order].map((s) => suitNames[s]).join(", ")}, dari yang terendah.`
             : "Nilai yang sama tidak bisa saling mengalahkan."}
@@ -108,7 +108,10 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
             {rules.allow_runs && !rules.run_longer_beats && " dan jumlah yang sama"}, tapi lebih tinggi.
             {rules.single_suit && " Kartu satuan juga harus sejenis: 3♠ hanya bisa dilawan 4♠ ke atas."}
             {rules.jokers > 0 &&
-              (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : ` Joker hanya melawan kartu satuan${rules.single_suit ? ", tapi jenis apa pun" : ""}.`)}
+              (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : ` Joker hanya melawan kartu satuan${rules.joker_color ? "" : ", jenis apa pun"}.`)}
+            {rules.jokers > 0 &&
+              rules.joker_color &&
+              ` ${rules.joker_beats === "any" ? "Untuk kartu satuan harus sewarna: " : ""}Joker merah melawan ♦ dan ♥${rules.jokers > 1 ? ", Joker hitam ♣ dan ♠. Keduanya tidak saling mengalahkan" : ""}.`}
           </li>
           <li>
             {rules.pass_rule === "free" ? "Boleh pass kapan saja" : "Pass hanya boleh kalau tidak punya kartu yang bisa melawan"},
@@ -243,9 +246,15 @@ const groups: { title: string; fields: Field[] }[] = [
         options: yesNo("Ikut dipakai", "Satu pack saja"),
       },
       {
+        key: "joker_color",
+        label: "Joker melawan satuan",
+        show: (r) => r.jokers > 0,
+        options: yesNo("Yang sewarna", "Warna apa pun"),
+      },
+      {
         key: "joker_order",
         label: "Joker merah dan hitam",
-        show: (r) => r.jokers === 2,
+        show: (r) => r.jokers === 2 && !r.joker_color,
         options: [
           { value: "red_high", text: "Merah lebih tinggi" },
           { value: "equal", text: "Sama kuat" },

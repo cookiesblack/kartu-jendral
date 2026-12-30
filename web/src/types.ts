@@ -8,6 +8,7 @@ export interface RulesConfig {
   packs: number;
   jokers: number;
   jokers_each: boolean;
+  joker_color: boolean;
   joker_order: "red_high" | "equal";
   joker_beats: "single" | "any";
   max_hand: number;

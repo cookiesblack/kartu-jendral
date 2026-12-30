@@ -65,8 +65,8 @@ var scripts = []script{
 				s += " ♣"
 			}
 			s += " yang lebih tinggi"
-			if c.Jokers > 0 {
-				s += ", atau Joker"
+			if joker := c.JokerAgainst(rules.Clubs); joker != "" {
+				s += ", atau " + joker
 			}
 			return s + "."
 		},
@@ -94,16 +94,25 @@ var scripts = []script{
 	},
 	{
 		id: "joker", title: "Angka 2 dan Joker",
-		table: "2H", hand: "9D KS AC JB", solve: "JB",
+		table: "2H", hand: "9D KS AC JB JR", solve: "JR",
 		needs: func(c rules.Config) bool { return c.Jokers > 0 },
-		text:  say("Urutannya 3 sampai 10, lalu J, Q, K, A, dan yang tertinggi 2. Hanya Joker yang mengalahkan 2. Keluarkan Jokermu."),
+		text: func(c rules.Config) string {
+			s := "Urutannya 3 sampai 10, lalu J, Q, K, A, dan yang tertinggi 2. Hanya Joker yang mengalahkan 2."
+			if c.JokerColor {
+				return s + " Joker hanya melawan kartu sewarna. 2♥ merah, jadi keluarkan Joker merah."
+			}
+			return s + " Keluarkan Joker merah."
+		},
 		note: func(c rules.Config) string {
 			if c.JokerBeats == rules.JokerBeatsAny {
 				return "Di game ini satu Joker boleh melawan bentuk apa pun."
 			}
+			if c.JokerColor {
+				return "Joker hitam melawan ♣ dan ♠, Joker merah melawan ♦ dan ♥. Keduanya tidak saling mengalahkan."
+			}
 			return "Di game ini Joker hanya melawan kartu satuan, apa pun simbolnya."
 		},
-		done: say("Joker mengalahkan 2. Simpan 2 dan Joker untuk saat yang penting."),
+		done: say("Joker merah mengalahkan 2♥. Simpan 2 dan Joker untuk saat yang penting."),
 	},
 	{
 		id: "tiga", title: "Tiga kartu sama",

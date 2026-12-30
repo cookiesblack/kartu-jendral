@@ -287,7 +287,8 @@ export function Hand({
   // Satuan hanya dilawan yang sejenis: sebutkan jenis yang dicari.
   const top = match.table.at(-1)?.combo;
   const suit = room.rules.single_suit && top?.kind === "single" && !isJoker(top.cards[0]) ? top.cards[0][1] : "";
-  const need = !suit ? "" : mine.playable.some((c) => !isJoker(c) && c[1] === suit) ? SIGNS[suit] : mine.playable.some(isJoker) ? "Joker" : "";
+  const joker = mine.playable.find(isJoker);
+  const need = !suit ? "" : mine.playable.some((c) => !isJoker(c) && c[1] === suit) ? SIGNS[suit] : joker ? cardName(joker) : "";
   const rows = wide ? (hand.length > 20 ? 2 : 1) : hand.length > 20 ? 3 : hand.length > 9 ? 2 : 1;
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);

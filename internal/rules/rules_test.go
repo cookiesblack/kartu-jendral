@@ -141,7 +141,7 @@ func TestManyPacksKeepHandsPlayable(t *testing.T) {
 }
 
 func TestTwinCards(t *testing.T) {
-	g := game(t, config(func(c *Config) { c.Packs, c.SuitsMatter = 2, true }), "3C 8C 8C KH", "4C 8C 8C 8D JR", "5C JR 9C")
+	g := game(t, config(func(c *Config) { c.Packs, c.SuitsMatter = 2, true }), "3C 8C 8C KH", "4C 8C 8C 8D JB", "5C JB 9C")
 	wantErr(t, g.Play(0, cards(t, "3C 3C")), "card_not_in_hand")
 	play(t, g, 0, "3C")
 	play(t, g, 1, "4C")
@@ -151,8 +151,8 @@ func TestTwinCards(t *testing.T) {
 		t.Fatalf("kembarannya harus tetap di tangan, sisa %v", got)
 	}
 	wantErr(t, g.Play(1, cards(t, "8C")), "does_not_beat") // kartu yang sama persis
-	play(t, g, 1, "JR")
-	wantErr(t, g.Play(2, cards(t, "JR")), "does_not_beat")
+	play(t, g, 1, "JB")
+	wantErr(t, g.Play(2, cards(t, "JB")), "does_not_beat")
 	pass(t, g, 2)
 	pass(t, g, 0)
 	play(t, g, 1, "8C 8C 8D") // kembar tetap tiga sama
@@ -329,6 +329,7 @@ func TestIdentify(t *testing.T) {
 
 func TestBeats(t *testing.T) {
 	suits := func(c *Config) { c.SuitsMatter = true }
+	anyColor := func(c *Config) { c.JokerColor = false }
 	anySuit := func(c *Config) { c.SingleSuit = false }
 	equal := func(c *Config) { c.JokerOrder = JokerEqual }
 	anyc := func(c *Config) { c.JokerBeats = JokerBeatsAny }
@@ -349,8 +350,18 @@ func TestBeats(t *testing.T) {
 		{"nilai sama beda jenis, urutan jenis dihitung", "4S", "4C", config(suits), false},
 		{"2 sejenis", "2D", "AD", config(), true},
 		{"2 beda jenis", "2C", "3S", config(), false},
-		{"Joker hitam melawan jenis apa pun", "JB", "3H", config(), true},
-		{"Joker merah melawan jenis apa pun", "JR", "2D", config(), true},
+		{"Joker hitam lawan keriting", "JB", "2C", config(), true},
+		{"Joker hitam lawan wajik", "JB", "3D", config(), false},
+		{"Joker hitam lawan hati", "JB", "2H", config(), false},
+		{"Joker merah lawan wajik", "JR", "2D", config(), true},
+		{"Joker merah lawan hati", "JR", "3H", config(), true},
+		{"Joker merah lawan keriting", "JR", "3C", config(), false},
+		{"Joker merah lawan sekop", "JR", "2S", config(), false},
+		{"Joker merah lawan Joker hitam", "JR", "JB", config(), false},
+		{"Joker lawan kembarannya", "JR", "JR", config(), false},
+		{"sesuai warna walau jenis bebas", "JR", "3C", config(anySuit), false},
+		{"warna bebas, hitam lawan hati", "JB", "3H", config(anyColor), true},
+		{"warna bebas, merah lawan sekop", "JR", "2S", config(anyColor), true},
 		{"jenis bebas, lebih tinggi", "4C", "3S", config(anySuit), true},
 		{"jenis bebas, lebih rendah", "3S", "4C", config(anySuit), false},
 		{"jenis bebas, 2 di atas A", "2C", "AS", config(anySuit), true},
@@ -362,9 +373,9 @@ func TestBeats(t *testing.T) {
 		{"A tidak mengalahkan 2", "AS", "2C", config(), false},
 		{"Joker hitam di atas 2", "JB", "2S", config(), true},
 		{"2 tidak mengalahkan Joker", "2S", "JB", config(), false},
-		{"Joker merah di atas hitam", "JR", "JB", config(), true},
-		{"Joker hitam di bawah merah", "JB", "JR", config(), false},
-		{"Joker sama kuat", "JR", "JB", config(equal), false},
+		{"Joker merah di atas hitam", "JR", "JB", config(anyColor), true},
+		{"Joker hitam di bawah merah", "JB", "JR", config(anyColor), false},
+		{"Joker sama kuat", "JR", "JB", config(anyColor, equal), false},
 		{"Joker lawan pasangan", "JR", "3C 3D", config(pairs), false},
 		{"Joker lawan pasangan, diizinkan", "JR", "3C 3D", config(anyc, pairs), true},
 		{"Joker lawan seri, diizinkan", "JB", "3C 4C 5C", config(anyc), true},
@@ -564,7 +575,8 @@ func TestTwoAndJokerInPlay(t *testing.T) {
 		t.Fatal("kursi 1 harus membuka putaran baru")
 	}
 	play(t, g, 1, "JB")
-	play(t, g, 2, "JR")
+	wantErr(t, g.Play(2, cards(t, "JR")), "does_not_beat") // beda warna, tidak saling mengalahkan
+	pass(t, g, 2)
 }
 
 func TestFourDeclare(t *testing.T) {
@@ -581,6 +593,38 @@ func TestFourDeclare(t *testing.T) {
 	wantErr(t, g.Play(2, cards(t, "6C")), "match_over")
 }
 
+// Aturan Edwin, 30 Desember 2026: "joker hanya bisa membunuh sesuai warna".
+func TestJokerOnlyBeatsItsColor(t *testing.T) {
+	g := game(t, config(), "3C 7H 9D", "JR JB 4D", "5H 6S QS")
+	play(t, g, 0, "3C")
+	if moves := g.LegalMoves(1); len(moves) != 1 || moves[0].Top() != JokerBlack {
+		t.Fatalf("yang ditawarkan %v, mau hanya Joker hitam", moves)
+	}
+	err := g.Play(1, cards(t, "JR"))
+	if err == nil || err.Error() != "Joker merah hanya melawan ♦ dan ♥." {
+		t.Fatalf("dapat %v", err)
+	}
+	for in, want := range map[string]string{
+		"JB 3H": "Joker hitam hanya melawan ♣ dan ♠.",
+		"JR JB": "Joker tidak bisa dikalahkan kartu satuan.",
+		"2S JB": "Joker tidak bisa dikalahkan kartu satuan.",
+		"AH 2H": "Hanya Joker merah yang bisa melawan 2♥.",
+	} {
+		c := cards(t, in)
+		if got := config().errSingle(c[0], c[1]).Error(); got != want {
+			t.Errorf("%s: %q, mau %q", in, got, want)
+		}
+	}
+	// Dengan satu Joker per pack hanya ada yang merah, jadi kartu hitam aman.
+	one := config(func(c *Config) { c.Jokers = 1 })
+	if got := one.errSingle(Card{RankAce, Spades}, Card{Rank2, Spades}).Error(); got != "Tidak ada satuan yang bisa melawan 2♠." {
+		t.Error(got)
+	}
+	if one.JokerAgainst(Clubs) != "" || one.JokerAgainst(Hearts) != "Joker merah" {
+		t.Error("Joker yang disebut tidak cocok dengan dek")
+	}
+}
+
 // Aturan Edwin, 30 Desember 2026: satuan hanya dibunuh kartu sejenis yang lebih
 // tinggi. Kalau tidak ada yang bisa, pemain terakhir bebas membuka lagi, dan
 // kombinasinya dilawan menurut bentuknya, bukan jenisnya.
@@ -591,7 +635,7 @@ func TestSingleOnlyBeatenBySameSuit(t *testing.T) {
 	for _, card := range []string{"KC", "KH", "2C"} {
 		err := g.Play(1, cards(t, card))
 		wantErr(t, err, "does_not_beat")
-		if err.Error() != "Harus ♠ yang lebih tinggi dari 3♠, atau Joker." {
+		if err.Error() != "Harus ♠ yang lebih tinggi dari 3♠, atau Joker hitam." {
 			t.Fatalf("penjelasan salah: %v", err)
 		}
 	}
@@ -619,7 +663,7 @@ func TestSingleOnlyBeatenBySameSuit(t *testing.T) {
 	play(t, g, 1, "2C")
 	err := g.Play(2, cards(t, "2D"))
 	wantErr(t, err, "does_not_beat")
-	if err.Error() != "Hanya Joker yang bisa melawan 2♣." {
+	if err.Error() != "Hanya Joker hitam yang bisa melawan 2♣." {
 		t.Fatalf("penjelasan salah: %v", err)
 	}
 	play(t, g, 2, "JB")
@@ -734,10 +778,10 @@ func TestFourInstant(t *testing.T) {
 
 func TestFourBomb(t *testing.T) {
 	cfg := config(func(c *Config) { c.FourKind = FourBomb })
-	g := game(t, cfg, "3C JR 9H", "5C 5D 5H 5S 8C")
+	g := game(t, cfg, "3C JB 9H", "5C 5D 5H 5S 8C")
 	play(t, g, 0, "3C")
 	play(t, g, 1, "8C")
-	play(t, g, 0, "JR")
+	play(t, g, 0, "JB")
 	wantErr(t, g.Declare(1), "no_four")
 	play(t, g, 1, "5C 5D 5H 5S")
 	if g.Winner() != 1 || g.Reason() != WinEmptyHand {
@@ -805,7 +849,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.MaxHand = []int{0, 7, 13, 18}[r.IntN(4)]
 		c.OpeningMustPlay = flip()
 		c.NextStarter = pick(StartOpeningCard, StartWinner, StartLoser)
-		c.SingleSuit = flip()
+		c.SingleSuit, c.JokerColor = flip(), flip()
 		c.SuitsMatter = flip()
 		c.SuitOrder = pick("CDHS", "DCHS", "SHDC")
 		c.AllowPairs, c.AllowTriples, c.AllowFull, c.AllowRuns = flip(), flip(), flip(), flip()

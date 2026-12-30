@@ -13,6 +13,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5 dan
 3. **Kartu satuan hanya bisa dilawan kartu sejenis yang lebih tinggi.** 3♠ hanya kalah oleh 4♠, 5♠, dan seterusnya (`single_suit`, bisa dilonggarkan per room).
 4. Kalau tidak ada yang bisa melawan, pemain terakhir bebas membuka lagi, dengan satuan atau kombinasi. Kombinasi hanya dilawan menurut aturannya sendiri di bawah ini.
 5. Urutannya 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2. Kartu 2 adalah yang tertinggi di antara kartu biasa, dan Joker mengalahkannya.
+   **Joker hanya mengalahkan kartu satuan sewarna:** Joker hitam untuk ♣ dan ♠, Joker merah untuk ♦ dan ♥ (`joker_color`, bisa dilonggarkan per room).
 6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
 7. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
 8. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
@@ -27,8 +28,10 @@ Contoh:
 | 8♦ | 10♦ | Sah |
 | 8♦ | K♠ | Ditolak, jenisnya beda |
 | 8♦ | 2♦ | Sah, 2 juga harus sejenis |
-| 8♦ | Joker | Sah |
-| 2♦ | 2♠ | Ditolak, hanya Joker yang bisa |
+| 8♦ | Joker merah | Sah |
+| 8♦ | Joker hitam | Ditolak, warnanya beda |
+| 2♦ | 2♠ | Ditolak, hanya Joker merah yang bisa |
+| Joker hitam | Joker merah | Ditolak, warnanya beda |
 | 5♣ 6♦ 7♥ | 8♠ 9♦ 10♦ | Sah, jenis seri bebas |
 | 6 6 6 | 9 9 9 | Sah |
 | 6 6 6 | 9 9 9 4 4 | Ditolak, bentuknya beda |
@@ -42,7 +45,8 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 
 - "Lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya.
 - KARTU JENDRAL dikeluarkan pada giliran sendiri.
-- Kartu 2 juga harus sejenis, dan Joker mengalahkan satuan jenis apa pun.
+- Kartu 2 juga harus sejenis.
+- Kedua Joker tidak saling mengalahkan. Joker yang dibuka hanya kalah oleh KARTU JENDRAL.
 
 ## Yang masih dugaan
 
@@ -51,8 +55,8 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6; di room publik dipilih saat membuat room |
 | Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | 5 sampai 27, atau `0` untuk dibagi habis dengan batas 27 |
 | Jumlah pack kartu | 1 | `packs` | 2 sampai 4, dipilih saat membuat room atau di lobi. Lihat bagian di bawah |
-| Jumlah Joker | 2 di tiap pack | `jokers` | 0 atau 1 |
-| Joker merah dan hitam | Merah lebih tinggi | `joker_order` | `equal`: sama kuat |
+| Jumlah Joker | 2 di tiap pack | `jokers` | 0, atau 1 yaitu yang merah, sehingga 2♣ dan 2♠ tidak terkalahkan |
+| Joker merah dan hitam | Tidak saling mengalahkan, karena beda warna | `joker_order`, hanya kalau `joker_color` dimatikan | `red_high`: merah lebih tinggi. `equal`: sama kuat |
 | Joker melawan apa | Kartu satuan saja | `joker_beats` | `any`: bentuk apa pun |
 | Jenis kartu (♣♦♥♠) kalau nilainya sama | Tidak menentukan. Untuk satuan tidak berpengaruh, karena sudah harus sejenis | `suits_matter`, `suit_order` | Jenis yang lebih kuat menang |
 | Panjang seri | Minimal 3 kartu | `run_min` | Minimal 4 atau 5 |
@@ -134,7 +138,7 @@ Dicari pada 25 Desember 2026. Tidak ada sumber yang menyebut Manado, jadi ini ha
 - Boleh pass walaupun punya kartu yang bisa melawan. Permainan memakai peringkat dan nilai, dan yang kalah menukar kartu dengan yang menang ([1], [2]).
 - Aplikasi lain bernama Jend'ral dimainkan 2 sampai 4 orang, dengan empat kartu 2 sebagai kombinasi terkuat ([3]).
 
-Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`single_suit`, `allow_pairs`, `allow_triples`, `allow_full`, `allow_runs`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
+Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`single_suit`, `joker_color`, `allow_pairs`, `allow_triples`, `allow_full`, `allow_runs`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
 
 [1]: https://tipstrikmainpokeronline.blogspot.com/2019/12/tips-cara-bermain-kartu-jendral.html
 [2]: http://suarrich-netmark.blogspot.com/2011/02/bermain-jendral-bisa-mengurangi-stress.html

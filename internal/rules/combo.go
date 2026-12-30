@@ -128,6 +128,9 @@ func (c Config) Beats(a, b Combo) bool {
 	if a.Kind != b.Kind {
 		return false
 	}
+	if a.isJoker() && c.JokerColor && a.Top().red() != b.Top().red() {
+		return false
+	}
 	if a.isJoker() && b.isJoker() {
 		return c.JokerOrder == JokerRedHigh && a.Top().Rank > b.Top().Rank
 	}

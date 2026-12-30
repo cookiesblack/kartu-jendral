@@ -58,7 +58,22 @@ var scripts = []script{
 		id: "buka", title: "Mulai dengan 3 keriting", opens: true,
 		hand: "3C 5D 8H JC KD AS", solve: "3C",
 		needs: func(c rules.Config) bool { return c.OpeningMustPlay && c.OpeningCard.String() == "3C" },
-		text:  say("Pemegang 3♣ selalu mulai duluan, dan kartu itu harus ikut keluar. Ketuk 3♣, lalu tekan Keluarkan."),
+		text: func(c rules.Config) string {
+			s := "Pemegang 3♣ selalu mulai duluan"
+			if c.NextStarter != rules.StartOpeningCard {
+				s = "Di permainan pertama, pemegang 3♣ mulai duluan"
+			}
+			return s + ", dan kartu itu harus ikut keluar. Ketuk 3♣, lalu tekan Keluarkan."
+		},
+		note: func(c rules.Config) string {
+			switch c.NextStarter {
+			case rules.StartWinner:
+				return "Di permainan berikutnya, pemenang yang mulai, bebas dengan kartu apa saja."
+			case rules.StartLoser:
+				return "Di permainan berikutnya, yang kalah yang mulai, bebas dengan kartu apa saja."
+			}
+			return ""
+		},
 		done: func(c rules.Config) string {
 			s := "Permainan dimulai. Sekarang lawan harus mengeluarkan kartu"
 			if c.SingleSuit {

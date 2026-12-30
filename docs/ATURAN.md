@@ -6,9 +6,9 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, 11, dan 12 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 13 ditegaskan atau diubah pada 30 Desember 2026.
 
-1. Memakai kartu remi, dan dimulai dari 3 keriting (♣3).
+1. Memakai kartu remi, dan permainan pertama dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
 3. **Kartu satuan hanya bisa dilawan kartu sejenis yang lebih tinggi.** 3♠ hanya kalah oleh 4♠, 5♠, dan seterusnya (`single_suit`, bisa dilonggarkan per room).
 4. Kalau tidak ada yang bisa melawan, pemain terakhir bebas membuka lagi, dengan satuan atau kombinasi. Kombinasi hanya dilawan menurut aturannya sendiri di bawah ini.
@@ -21,6 +21,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 10. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
 11. **Seri** ada di Manado, misalnya 5♠ 6♠ 7♠, dan **harus satu jenis** (`run_one_suit`). Seri hanya dikalahkan **seri sejenis** yang lebih tinggi (`run_same_suit`). Keduanya bisa dilonggarkan per room. Tiga sama dan pasangannya boleh campur jenis. Rincian lain, seperti panjang minimal, masih dugaan di bawah.
 12. Permainan **tidak berhenti saat ada pemenang**. Yang pertama habis kartunya menang, lalu yang lain lanjut untuk peringkat 2, 3, dan seterusnya, sampai tersisa satu pemain yang kalah (`end_mode`, bisa diubah per room).
+13. **Pemenang mulai duluan di permainan berikutnya** (`next_starter`, bisa diubah per room).
 
 Contoh:
 
@@ -70,7 +71,6 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Seri satu jenis melawan seri campuran | Sama saja, dan hanya berlaku kalau `run_one_suit` dimatikan | `flush_run_higher` | Di atas seri campuran |
 | Pass | Boleh kapan saja, kecuali saat membuka putaran | `pass_rule` | `stuck`: hanya kalau tidak bisa melawan |
 | Setelah pass | Menunggu putaran berikutnya | `pass_locks` | Boleh ikut lagi |
-| Yang memulai pertandingan ulang | Pemegang ♣3 lagi | `next_starter` | Pemenang, atau yang kalah |
 | Waktu per giliran | 30 detik | `turn_seconds` | `0` untuk tanpa batas, atau 5 sampai 300 |
 
 ## Kalau memakai lebih dari satu pack
@@ -95,6 +95,9 @@ Yang berlaku tetap:
 Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
 - **♣3 tidak terbagi.** Bisa terjadi kalau ada sisa kartu, misalnya saat bermain berdua. Pemegang kartu terendah yang mulai, dan kartu itu wajib ikut di langkah pertama.
+- **Langkah pertama pemenang.** Bebas dengan kartu apa saja, tidak harus ♣3.
+- **Pemenang sudah keluar dari room.** Permainan berikutnya dimulai pemegang ♣3 lagi. Kalau hanya pemain lain yang keluar atau masuk, pemenang tetap mulai.
+- **Pemenang sesudah KARTU JENDRAL.** Yang mulai adalah peringkat 1. Kalau sudah ada yang habis kartunya sebelum KARTU JENDRAL keluar, dialah peringkat 1.
 - **Langkah pertama.** ♣3 wajib ikut, boleh sebagai bagian dari tiga sama, tiga sama + pasangan, atau seri (`opening_must_play`).
 - **Siapa membuka putaran baru.** Pemain yang terakhir mengeluarkan kartu, setelah semua lawan pass. Kalau kartunya sudah habis, giliran jatuh ke pemain aktif berikutnya.
 - **Kartu tidak terbagi rata.** Dengan 4 pemain dan 54 kartu, dua orang memegang 14 dan dua orang memegang 13. Yang mendapat lebih bergeser setiap pertandingan.

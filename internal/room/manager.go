@@ -643,7 +643,6 @@ func (m *Manager) SetRules(p Player, cfg rules.Config) error {
 			return &Error{"too_many_players", "Pemain di room sudah melebihi batas aturan itu."}
 		}
 		r.rules = cfg
-		r.prevRanks, r.prevSeatIDs = nil, nil
 		return nil
 	})
 }

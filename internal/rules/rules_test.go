@@ -35,8 +35,8 @@ func config(mut ...func(*Config)) Config {
 func anytime(c *Config) { c.FourWhen = FourAnytime }
 
 // newGameFromHands menganggap kartu dibagikan per kursi, mulai dari kursi 0.
-func newGameFromHands(cfg Config, hands [][]Card, prevRanks []int) (*Game, error) {
-	return start(cfg, hands, prevRanks, func(want Card) (seats []int) {
+func newGameFromHands(cfg Config, hands [][]Card, starter int) (*Game, error) {
+	return start(cfg, hands, starter, func(want Card) (seats []int) {
 		for seat, hand := range hands {
 			for _, card := range hand {
 				if card == want {
@@ -54,7 +54,7 @@ func game(t testing.TB, cfg Config, hands ...string) *Game {
 	for i, h := range hands {
 		hs[i] = cards(t, h)
 	}
-	g, err := newGameFromHands(cfg, hs, nil)
+	g, err := newGameFromHands(cfg, hs, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestDeckPacks(t *testing.T) {
 
 func TestManyPacksKeepHandsPlayable(t *testing.T) {
 	cfg := config(func(c *Config) { c.Packs, c.MaxHand = 2, 0 })
-	g, err := NewGame(cfg, 2, cfg.Deck(), 0, nil)
+	g, err := NewGame(cfg, 2, cfg.Deck(), 0, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestOpeningCardTwins(t *testing.T) {
 	// Lewat NewGame, urutan pembagian yang menentukan, bukan nomor kursi.
 	cfg := config(func(c *Config) { c.Packs, c.MaxHand = 2, 5 })
 	deck := cards(t, "4C 5C 3C 3C 6C 7C 8C 9C TC")
-	g, err := NewGame(cfg, 3, deck, 0, nil) // 3C pertama ke kursi 2, kedua ke kursi 0
+	g, err := NewGame(cfg, 3, deck, 0, -1) // 3C pertama ke kursi 2, kedua ke kursi 0
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestDealing(t *testing.T) {
 		{4, 13, []int{13, 13, 13, 13}},
 	} {
 		cfg := config(func(c *Config) { c.MaxHand = tc.maxHand })
-		g, err := NewGame(cfg, tc.players, NewDeck(2), 1, nil)
+		g, err := NewGame(cfg, tc.players, NewDeck(2), 1, -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -464,10 +464,10 @@ func TestDealing(t *testing.T) {
 			}
 		}
 	}
-	if _, err := NewGame(config(), 5, NewDeck(2), 0, nil); err == nil {
+	if _, err := NewGame(config(), 5, NewDeck(2), 0, -1); err == nil {
 		t.Error("lima pemain melebihi batas pengaturan, seharusnya ditolak")
 	}
-	if _, err := NewGame(config(), 1, NewDeck(2), 0, nil); err == nil {
+	if _, err := NewGame(config(), 1, NewDeck(2), 0, -1); err == nil {
 		t.Error("satu pemain seharusnya ditolak")
 	}
 }
@@ -501,20 +501,42 @@ func TestOpeningCardNotDealt(t *testing.T) {
 	play(t, g, 2, "3D")
 }
 
+// Pemenang mulai duluan di permainan berikutnya dan bebas memilih kartu.
 func TestNextStarter(t *testing.T) {
 	hands := func() [][]Card { return [][]Card{cards(t, "4C 5C"), cards(t, "3C 8H"), cards(t, "6C 7C")} }
-	ranks := []int{2, 3, 1}
-	for starter, want := range map[string]int{StartOpeningCard: 1, StartWinner: 2, StartLoser: 1} {
-		g, err := newGameFromHands(config(func(c *Config) { c.NextStarter = starter }), hands(), ranks)
+	if config().NextStarter != StartWinner {
+		t.Fatal("bawaannya pemenang mulai")
+	}
+	for _, tc := range []struct {
+		next  string
+		ranks []int
+		want  int
+		why   string
+	}{
+		{StartWinner, []int{2, 3, 1}, 2, StartWinner},
+		{StartWinner, []int{2, 2, 1}, 2, StartWinner}, // sesudah KARTU JENDRAL
+		{StartLoser, []int{2, 3, 1}, 1, StartLoser},
+		{StartOpeningCard, []int{2, 3, 1}, 1, StartOpeningCard},
+		{StartWinner, nil, 1, StartOpeningCard}, // permainan pertama
+	} {
+		cfg := config(func(c *Config) { c.NextStarter = tc.next })
+		g, err := newGameFromHands(cfg, hands(), cfg.NextStarterSeat(tc.ranks))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if g.Turn() != want {
-			t.Errorf("%s: kursi %d mulai, mau %d", starter, g.Turn(), want)
+		if g.Turn() != tc.want || g.StartedBy() != tc.why {
+			t.Errorf("%s %v: kursi %d mulai karena %s", tc.next, tc.ranks, g.Turn(), g.StartedBy())
 		}
-		if (g.Opening() != nil) != (starter == StartOpeningCard) {
-			t.Errorf("%s: syarat pembuka salah", starter)
+		if (g.Opening() != nil) != (tc.why == StartOpeningCard) {
+			t.Errorf("%s: syarat pembuka salah", tc.next)
 		}
+	}
+	if _, err := NewGame(config(), 2, NewDeck(2), 0, 2); err == nil {
+		t.Error("pemula harus salah satu pemain")
+	}
+	g, _ := newGameFromHands(config(), [][]Card{cards(t, "5C"), cards(t, "4D")}, -1)
+	if g.StartedBy() != StartLowestCard {
+		t.Error(g.StartedBy())
 	}
 }
 
@@ -982,7 +1004,7 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 		n := 2 + r.IntN(5)
 		deck := cfg.Deck()
 		r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
-		g, err := NewGame(cfg, n, deck, r.IntN(n), nil)
+		g, err := NewGame(cfg, n, deck, r.IntN(n), -1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1043,7 +1065,7 @@ func TestLegalMovesMatchBruteForce(t *testing.T) {
 			}
 		}
 		r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
-		g, err := NewGame(cfg, 2, deck, 0, nil)
+		g, err := NewGame(cfg, 2, deck, 0, -1)
 		if err != nil {
 			t.Fatal(err)
 		}

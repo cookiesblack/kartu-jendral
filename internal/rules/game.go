@@ -74,22 +74,28 @@ type Game struct {
 	passed  []bool
 	out     []int // kursi yang sudah habis kartunya, berurutan
 	opening *Card // kartu yang wajib ikut di langkah pertama
-	seq     int
-	over    bool
-	reason  WinReason
-	ranks   []int
-	history []Action
+	// startedBy adalah alasan pemain pertama mulai, salah satu dari Start...
+	startedBy string
+	seq       int
+	over      bool
+	reason    WinReason
+	ranks     []int
+	history   []Action
 }
 
 // NewGame membagikan deck (sudah diacak pemanggil) ke players pemain.
-// firstDealt adalah kursi yang menerima kartu pertama. prevRanks adalah
-// peringkat pertandingan sebelumnya, atau nil untuk pertandingan pertama.
-func NewGame(cfg Config, players int, deck []Card, firstDealt int, prevRanks []int) (*Game, error) {
+// firstDealt adalah kursi yang menerima kartu pertama. starter adalah kursi yang
+// mulai karena hasil pertandingan sebelumnya, lihat NextStarterSeat, atau -1
+// kalau kartu pembuka yang menentukan.
+func NewGame(cfg Config, players int, deck []Card, firstDealt, starter int) (*Game, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	if players < cfg.MinPlayers || players > cfg.MaxPlayers {
 		return nil, fmt.Errorf("jumlah pemain %d di luar batas %d-%d", players, cfg.MinPlayers, cfg.MaxPlayers)
+	}
+	if starter >= players {
+		return nil, fmt.Errorf("kursi pemula %d tidak ada", starter)
 	}
 	limit := HardMaxHand
 	if cfg.MaxHand > 0 {
@@ -101,7 +107,7 @@ func NewGame(cfg Config, players int, deck []Card, firstDealt int, prevRanks []i
 		seat := (firstDealt + i) % players
 		hands[seat] = append(hands[seat], card)
 	}
-	return start(cfg, hands, prevRanks, func(want Card) (seats []int) {
+	return start(cfg, hands, starter, func(want Card) (seats []int) {
 		for i, card := range deck {
 			if card == want {
 				seats = append(seats, (firstDealt+i)%players)
@@ -138,7 +144,7 @@ func Resume(cfg Config, p Position) *Game {
 
 // start memulai permainan dari kartu yang sudah terbagi. holders menyebut kursi
 // penerima setiap lembar sebuah kartu, urut pembagian.
-func start(cfg Config, hands [][]Card, prevRanks []int, holders func(Card) []int) (*Game, error) {
+func start(cfg Config, hands [][]Card, starter int, holders func(Card) []int) (*Game, error) {
 	g := &Game{cfg: cfg, hands: hands, passed: make([]bool, len(hands))}
 	for seat := range hands {
 		if len(hands[seat]) == 0 {
@@ -146,7 +152,7 @@ func start(cfg Config, hands [][]Card, prevRanks []int, holders func(Card) []int
 		}
 		cfg.SortCards(hands[seat])
 	}
-	g.chooseStarter(prevRanks, holders)
+	g.chooseStarter(starter, holders)
 
 	if cfg.FourKind == FourInstant {
 		best, bestRank := -1, Rank(0)
@@ -162,21 +168,32 @@ func start(cfg Config, hands [][]Card, prevRanks []int, holders func(Card) []int
 	return g, nil
 }
 
-func (g *Game) chooseStarter(prevRanks []int, holders func(Card) []int) {
-	if len(prevRanks) == len(g.hands) && g.cfg.NextStarter != StartOpeningCard {
-		pick := 0
-		for seat, rank := range prevRanks {
-			if g.cfg.NextStarter == StartWinner && rank < prevRanks[pick] ||
-				g.cfg.NextStarter == StartLoser && rank > prevRanks[pick] {
-				pick = seat
-			}
-		}
-		g.turn = pick
+// NextStarterSeat menyebut kursi yang mulai di pertandingan berikutnya menurut
+// peringkat pertandingan sebelumnya, atau -1 kalau kartu pembuka yang
+// menentukan.
+func (c Config) NextStarterSeat(ranks []int) int {
+	if len(ranks) == 0 {
+		return -1
+	}
+	switch c.NextStarter {
+	case StartWinner:
+		return slices.Index(ranks, 1)
+	case StartLoser:
+		return slices.Index(ranks, slices.Max(ranks))
+	}
+	return -1
+}
+
+func (g *Game) chooseStarter(starter int, holders func(Card) []int) {
+	if starter >= 0 {
+		g.turn, g.startedBy = starter, g.cfg.NextStarter
 		return
 	}
+	g.startedBy = StartOpeningCard
 	// Kalau kartu pembuka tidak ikut dibagikan, pemegang kartu terendah mulai.
 	card := g.cfg.OpeningCard
 	if len(holders(card)) == 0 {
+		g.startedBy = StartLowestCard
 		card = g.hands[0][0]
 		for _, hand := range g.hands {
 			if g.cfg.lowerCard(hand[0], card) {
@@ -202,6 +219,9 @@ func (g *Game) chooseStarter(prevRanks []int, holders func(Card) []int) {
 		g.opening = &card
 	}
 }
+
+// StartedBy adalah alasan pemain pertama mulai duluan.
+func (g *Game) StartedBy() string { return g.startedBy }
 
 // Check memvalidasi langkah tanpa mengubah keadaan.
 func (g *Game) Check(seat int, cards []Card) (Combo, error) {

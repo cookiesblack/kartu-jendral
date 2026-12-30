@@ -76,8 +76,11 @@ func TestTokensSurviveMigration(t *testing.T) {
 	if err := s.Logout(ctx, goneToken); err != nil {
 		t.Fatal(err)
 	}
-	if down, err := s.MigrateDown(ctx); err != nil || down != "0006_akun_google" {
-		t.Fatal(down, err)
+	for down := ""; down != "0006_akun_google"; {
+		var err error
+		if down, err = s.MigrateDown(ctx); err != nil || down == "" {
+			t.Fatal(down, err)
+		}
 	}
 	if n := count(t, s, `SELECT COUNT(DISTINCT token_hash) FROM players WHERE id IN (?, ?)`, p.ID, gone.ID); n != 2 {
 		t.Fatal(n)

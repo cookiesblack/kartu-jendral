@@ -99,13 +99,19 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         <h3>Giliran</h3>
         <ul className="plain">
           <li>
-            Pemegang 3 keriting mulai{rules.opening_must_play && ", dan kartu itu harus ikut di langkah pertama"}. Kalau 3
+            {rules.next_starter === "opening_card" ? "Pemegang 3 keriting mulai" : "Di permainan pertama, pemegang 3 keriting mulai"}{rules.opening_must_play && ", dan kartu itu harus ikut di langkah pertama"}. Kalau 3
             keriting tidak terbagi, pemegang kartu terendah yang mulai.
             {rules.packs > 1 &&
               (rules.opening_tie === "most"
                 ? " Kalau dipegang beberapa orang, yang punya paling banyak mulai."
                 : " Kalau dipegang beberapa orang, yang menerimanya lebih dulu mulai.")}
           </li>
+          {rules.next_starter !== "opening_card" && (
+            <li>
+              Di permainan berikutnya, {rules.next_starter === "winner" ? "pemenang" : "yang kalah"} mulai duluan, bebas dengan kartu apa saja.
+              Kalau orangnya sudah keluar, kembali ke pemegang 3 keriting.
+            </li>
+          )}
           <li>
             Lawan kartu di meja dengan bentuk yang sama
             {rules.allow_runs && !rules.run_longer_beats && " dan jumlah yang sama"}, tapi lebih tinggi.
@@ -357,10 +363,10 @@ const groups: { title: string; fields: Field[] }[] = [
       },
       {
         key: "next_starter",
-        label: "Main lagi dimulai oleh",
+        label: "Permainan berikutnya dimulai oleh",
         options: [
-          { value: "opening_card", text: "Pemegang 3 keriting" },
           { value: "winner", text: "Pemenang" },
+          { value: "opening_card", text: "Pemegang 3 keriting" },
           { value: "loser", text: "Yang kalah" },
         ],
       },

@@ -15,7 +15,7 @@ func newGame(t *testing.T, r *rand.Rand, players int, mut func(*rules.Config)) *
 	}
 	deck := cfg.Deck()
 	r.Shuffle(len(deck), func(i, j int) { deck[i], deck[j] = deck[j], deck[i] })
-	g, err := rules.NewGame(cfg, players, deck, 0, nil)
+	g, err := rules.NewGame(cfg, players, deck, 0, -1)
 	if err != nil {
 		t.Fatal(err)
 	}

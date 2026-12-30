@@ -15,6 +15,7 @@ const (
 	JokerBeatsAny    = "any"    // satu Joker boleh melawan kombinasi apa pun
 
 	StartOpeningCard = "opening_card" // pemegang kartu pembuka selalu mulai
+	StartLowestCard  = "lowest_card"  // kartu pembuka tidak terbagi; bukan pilihan aturan
 	StartWinner      = "winner"       // pemenang sebelumnya mulai
 	StartLoser       = "loser"        // yang kalah sebelumnya mulai
 
@@ -75,7 +76,10 @@ type Config struct {
 	OpeningCard     Card `json:"opening_card"`
 	OpeningMustPlay bool `json:"opening_must_play"`
 	// OpeningTie memilih yang mulai kalau kartu pembuka ada lebih dari satu.
-	OpeningTie  string `json:"opening_tie"`
+	OpeningTie string `json:"opening_tie"`
+	// NextStarter memilih yang mulai di pertandingan berikutnya. Yang mulai
+	// karena menang atau kalah bebas mengeluarkan kartu apa saja. Pertandingan
+	// pertama selalu dimulai kartu pembuka.
 	NextStarter string `json:"next_starter"`
 
 	// SingleSuit membuat kartu satuan hanya bisa dilawan kartu sejenis yang
@@ -134,7 +138,7 @@ func DefaultConfig() Config {
 		OpeningCard:     Card{Rank: Rank3, Suit: Clubs},
 		OpeningMustPlay: true,
 		OpeningTie:      TieFirstDealt,
-		NextStarter:     StartOpeningCard,
+		NextStarter:     StartWinner,
 		SingleSuit:      true,
 		SuitsMatter:     false,
 		SuitOrder:       "CDHS",

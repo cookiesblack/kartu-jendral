@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	mrand "math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -178,7 +179,7 @@ type Room struct {
 	dealFirst   int // penerima kartu pertama di pertandingan ini
 	dealTimer   *time.Timer
 	prevRanks   []int
-	prevSeatIDs []int
+	prevSeats   []*seat // yang duduk di pertandingan sebelumnya, sejajar prevRanks
 	turnStarted time.Time
 	deadline    time.Time // kosong kalau tanpa batas waktu
 	timer       *time.Timer
@@ -288,6 +289,20 @@ func (r *Room) online() int {
 	return n
 }
 
+// nextStarter adalah kursi yang mulai duluan karena hasil pertandingan
+// sebelumnya. Dia tetap mulai walaupun pemain lain keluar atau masuk, juga kalau
+// dia sendiri sempat keluar lalu kembali. Kalau dia tidak ada, hasilnya -1.
+func (r *Room) nextStarter() int {
+	i := r.rules.NextStarterSeat(r.prevRanks)
+	if i < 0 {
+		return -1
+	}
+	was := r.prevSeats[i]
+	return slices.IndexFunc(r.seats, func(s *seat) bool {
+		return s == was || !s.bot && !was.bot && s.player.ID == was.player.ID
+	})
+}
+
 func (r *Room) startMatch() error {
 	if len(r.seats) < r.rules.MinPlayers {
 		return &Error{"not_enough_players", fmt.Sprintf("Butuh minimal %d pemain. Ajak teman atau tambah komputer.", r.rules.MinPlayers)}
@@ -298,18 +313,8 @@ func (r *Room) startMatch() error {
 	deck := r.rules.Deck()
 	r.opts.Shuffle(deck)
 
-	// Peringkat lama hanya berlaku kalau pemainnya masih sama.
-	prev := r.prevRanks
-	if len(r.prevSeatIDs) != len(r.seats) {
-		prev = nil
-	}
-	for i, id := range r.prevSeatIDs {
-		if prev != nil && r.seats[i].id != id {
-			prev = nil
-		}
-	}
 	first := r.dealer % len(r.seats)
-	game, err := rules.NewGame(r.rules, len(r.seats), deck, first, prev)
+	game, err := rules.NewGame(r.rules, len(r.seats), deck, first, r.nextStarter())
 	if err != nil {
 		return &Error{"cannot_start", err.Error()}
 	}
@@ -410,10 +415,7 @@ func (r *Room) afterMove() {
 	r.stopTimer()
 	r.status = StatusFinished
 	r.prevRanks = r.game.Ranks()
-	r.prevSeatIDs = r.prevSeatIDs[:0]
-	for _, s := range r.seats {
-		r.prevSeatIDs = append(r.prevSeatIDs, s.id)
-	}
+	r.prevSeats = slices.Clone(r.seats)
 	r.recordResult()
 	r.passHost()
 }

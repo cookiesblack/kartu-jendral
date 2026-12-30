@@ -253,6 +253,14 @@ function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: 
   );
 }
 
+/** Kenapa seseorang mulai duluan, tampil sampai kartu pertama keluar. */
+const STARTS: Record<NonNullable<Match["started_by"]>, string> = {
+  opening_card: "memegang 3♣, jadi mulai duluan",
+  lowest_card: "memegang kartu terendah, jadi mulai duluan",
+  winner: "menang tadi, jadi mulai duluan",
+  loser: "kalah tadi, jadi mulai duluan",
+};
+
 export function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: number) => CSSProperties }) {
   const plays = match.table.slice(-3);
   const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
@@ -269,7 +277,11 @@ export function Pile({ room, match, from }: { room: Room; match: Match; from: (s
           <>
             <b>{name(top.seat)}</b> mengeluarkan {comboName(top.combo!.kind, top.combo!.cards.length).replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase())}
           </>
-        ) : match.deal ? null : match.turn === room.you ? (
+        ) : match.deal ? null : match.started_by ? (
+          <>
+            <b>{name(match.turn)}</b> {STARTS[match.started_by]}
+          </>
+        ) : match.turn === room.you ? (
           <>{cleared ? "Semua pass. " : ""}Kamu membuka putaran</>
         ) : (
           <>
@@ -400,7 +412,7 @@ export function Hand({
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className={`line ${almost ? "long" : ""}`}>
-          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
+          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>

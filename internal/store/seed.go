@@ -14,8 +14,6 @@ func SeedPresets() []Preset {
 	umum.MinPlayers = 3
 	umum.AllowPairs = true
 	umum.FourKind = rules.FourBomb
-	umum.EndMode = rules.EndRankAll
-	umum.NextStarter = rules.StartLoser
 	umum.FlushRunHigher = true
 	return []Preset{
 		{"manado", "Jendral Manado", "Tiga sama, tiga sama + pasangan, dan seri. Empat kartu sama adalah KARTU JENDRAL.", rules.DefaultConfig()},

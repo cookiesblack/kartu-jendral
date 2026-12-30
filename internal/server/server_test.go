@@ -1056,3 +1056,102 @@ func TestPlayGoesOnAfterFirstWinner(t *testing.T) {
 		t.Fatal("tidak pernah ada pemenang")
 	}
 }
+
+// Pemenang mulai duluan di permainan berikutnya, juga kalau pemain lain
+// berganti. Kalau pemenangnya yang keluar, kembali ke pemegang ♣3.
+func TestWinnerStartsNextMatch(t *testing.T) {
+	e := newEnv(t)
+	ps := table(e, 3, nil)
+	starter := func(p *player) (int, string) {
+		p.until("mulai", func(v *room.View) bool { return dealt(v) && v.Match.Seq == 0 && !finished(v) })
+		return p.room.Match.Turn, p.room.Match.StartedBy
+	}
+	// finish menyelesaikan pertandingan dan mengembalikan kursi juara 1.
+	finish := func(ps ...*player) *player {
+		t.Helper()
+		finishMatch(ps...)
+		first := slices.Index(ps[0].room.Match.Result.Ranks, 1)
+		for _, p := range ps {
+			if p.room.You == first {
+				return p
+			}
+		}
+		t.Fatal("juara tidak ditemukan")
+		return nil
+	}
+	ps[0].must("start")
+	if _, why := starter(ps[0]); why != rules.StartOpeningCard {
+		t.Fatalf("permainan pertama dimulai karena %s", why)
+	}
+	win := finish(ps...)
+
+	for _, p := range ps {
+		p.must("rematch")
+	}
+	for _, p := range ps {
+		if turn, why := starter(p); turn != win.room.You || why != rules.StartWinner {
+			t.Fatalf("main lagi: kursi %d mulai karena %s", turn, why)
+		}
+	}
+	mine := win.room.Match.Mine
+	if mine.Opening != nil || len(mine.Playable) != len(slices.Compact(slices.Clone(mine.Hand))) {
+		t.Fatalf("pemenang harus bebas memilih kartu: %+v", mine)
+	}
+	win = finish(ps...)
+
+	// Yang bukan juara keluar, orang baru masuk. Kursi juara boleh bergeser.
+	var out *player
+	stay := []*player{}
+	for _, p := range ps {
+		if out == nil && p != win {
+			out = p
+		} else {
+			stay = append(stay, p)
+		}
+	}
+	out.must("leave")
+	host := func() *player {
+		for _, p := range stay {
+			p.until("kembali ke room", func(v *room.View) bool { return len(v.Seats) > 0 })
+			if p.room.You == p.room.Host {
+				return p
+			}
+		}
+		t.Fatal("tidak ada pembuat room")
+		return nil
+	}
+	for _, p := range stay { // ambil kiriman terakhir, siapa pembuat room bisa berganti
+		p.must("ping")
+	}
+	host().must("lobby")
+	fresh := e.join("Orang baru")
+	fresh.must("join", "code", stay[0].room.Code)
+	stay = append(stay, fresh)
+	h := stay[0]
+	for _, p := range stay {
+		p.until("bertiga di lobi", func(v *room.View) bool { return v.Status == room.StatusLobby && len(v.Seats) == 3 })
+		if p.room.You == p.room.Host {
+			h = p
+		}
+	}
+	h.must("start")
+	if turn, why := starter(win); turn != win.room.You || why != rules.StartWinner {
+		t.Fatalf("sesudah pemain lain berganti: kursi %d mulai karena %s, juara di kursi %d", turn, why, win.room.You)
+	}
+	win = finish(stay...)
+
+	win.must("leave")
+	for _, p := range stay {
+		if p != win {
+			p.must("rematch")
+		}
+	}
+	for _, p := range stay {
+		if p == win {
+			continue
+		}
+		if _, why := starter(p); why == rules.StartWinner {
+			t.Fatalf("juara sudah keluar, tapi mulai karena %s", why)
+		}
+	}
+}

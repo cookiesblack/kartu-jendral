@@ -414,11 +414,15 @@ func (r *Room) afterMove() {
 	for _, s := range r.seats {
 		r.prevSeatIDs = append(r.prevSeatIDs, s.id)
 	}
+	r.recordResult()
+	r.passHost()
+}
+
+func (r *Room) recordResult() {
 	m := r.record()
 	m.Ranks, m.CardsLeft = r.game.Ranks(), r.game.Counts()
 	m.Reason, m.History, m.EndedAt = r.game.Reason(), r.game.History(), time.Now()
 	r.opts.Recorder.MatchEnded(m)
-	r.passHost()
 }
 
 func (r *Room) stopTimer() {
@@ -439,7 +443,11 @@ func (r *Room) schedule() {
 	match, seq := r.matchNo, r.game.Seq()
 
 	if s.bot || s.left {
-		r.timer = time.AfterFunc(r.opts.BotDelay(), func() { r.autoMove(match, seq, true) })
+		delay := r.opts.BotDelay()
+		if !r.playersLeft() {
+			delay /= 4 // semua orang tinggal menonton
+		}
+		r.timer = time.AfterFunc(delay, func() { r.autoMove(match, seq, true) })
 		return
 	}
 	if r.rules.TurnSeconds > 0 {
@@ -454,6 +462,16 @@ func (r *Room) schedule() {
 	if !r.deadline.IsZero() {
 		r.timer = time.AfterFunc(time.Until(r.deadline), func() { r.autoMove(match, seq, false) })
 	}
+}
+
+// playersLeft melaporkan apakah masih ada orang yang memegang kartu.
+func (r *Room) playersLeft() bool {
+	for i, n := range r.game.Counts() {
+		if n > 0 && r.seats[i].human() {
+			return true
+		}
+	}
+	return false
 }
 
 // autoMove dijalankan pewaktu: langkah bot, atau pengganti pemain yang

@@ -160,7 +160,7 @@ func TestTwinCards(t *testing.T) {
 	pass(t, g, 2)
 	pass(t, g, 0)
 	play(t, g, 1, "8C 8C 8D") // kembar tetap tiga sama
-	if g.Winner() != 1 {
+	if g.Places()[1] != 1 {
 		t.Error("kursi 1 seharusnya menang")
 	}
 }
@@ -745,12 +745,13 @@ func TestJendralEndsGameEveryoneElseLoses(t *testing.T) {
 	first := game(t, config(anytime), "3C 5C 5D 5H 5S", "4C 8H")
 	play(t, first, 0, "5C 5D 5H 5S")
 
-	// Yang sudah lebih dulu habis kartunya pun ikut kalah.
-	all := game(t, config(anytime, func(c *Config) { c.EndMode = EndRankAll }), "3C", "5C 5D 5H 5S 8H", "6C 7C")
+	// Yang sudah lebih dulu habis tetap di peringkatnya, yang mengeluarkan
+	// mendapat peringkat berikutnya, dan sisanya kalah.
+	all := game(t, config(anytime), "3C", "5C 5D 5H 5S 8H", "6C 7C", "9D TD JD")
 	play(t, all, 0, "3C")
 	play(t, all, 1, "5C 5D 5H 5S")
-	if all.Winner() != 1 || all.Ranks()[0] != 2 {
-		t.Fatalf("peringkat %v", all.Ranks())
+	if got := all.Ranks(); !all.Over() || all.Winner() != 0 || !slices.Equal(got, []int{1, 2, 3, 3}) {
+		t.Fatalf("peringkat %v", got)
 	}
 }
 
@@ -889,7 +890,7 @@ func TestFourOff(t *testing.T) {
 }
 
 func TestEndFirstOut(t *testing.T) {
-	g := game(t, config(), "3C", "5D 8H", "6C 7C 9H", "TC JC")
+	g := game(t, config(func(c *Config) { c.EndMode = EndFirstOut }), "3C", "5D 8H", "6C 7C 9H", "TC JC")
 	play(t, g, 0, "3C")
 	if !g.Over() || g.Reason() != WinEmptyHand {
 		t.Fatal("kartu habis harus mengakhiri pertandingan")
@@ -902,9 +903,25 @@ func TestEndFirstOut(t *testing.T) {
 	}
 }
 
-func TestEndRankAll(t *testing.T) {
-	g := game(t, config(func(c *Config) { c.EndMode = EndRankAll }), "3C", "5D 8H", "6D 7C")
+// Pertandingan yang ditinggal semua orang tetap punya hasil kalau sudah ada yang
+// menang.
+func TestSettle(t *testing.T) {
+	g := game(t, config(), "3C", "5D 8H", "6D")
+	if g.Settle() || g.Over() {
+		t.Fatal("belum ada yang habis, jadi belum ada hasil")
+	}
 	play(t, g, 0, "3C")
+	if !g.Settle() || !slices.Equal(g.Ranks(), []int{1, 3, 2}) {
+		t.Fatalf("peringkat %v", g.Ranks())
+	}
+}
+
+func TestEndRankAll(t *testing.T) {
+	g := game(t, config(), "3C", "5D 8H", "6D 7C")
+	play(t, g, 0, "3C")
+	if !slices.Equal(g.Places(), []int{1, 0, 0}) {
+		t.Fatalf("tempat %v", g.Places())
+	}
 	if g.Over() || g.Turn() != 1 {
 		t.Fatal("pertandingan harus lanjut untuk mengisi peringkat")
 	}

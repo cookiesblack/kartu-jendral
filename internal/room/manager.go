@@ -199,7 +199,9 @@ func (m *Manager) closeRoom(r *Room) {
 	r.closed = true
 	r.stopTimer()
 	r.stopDealing()
-	if r.status == StatusPlaying {
+	if r.status == StatusPlaying && r.game.Settle() {
+		r.recordResult() // sudah ada pemenangnya, jadi kemenangan itu tetap dihitung
+	} else if r.status == StatusPlaying {
 		rec := r.record()
 		rec.EndedAt = time.Now()
 		m.opts.Recorder.MatchEnded(rec)

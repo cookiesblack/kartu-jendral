@@ -124,7 +124,7 @@ Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isiny
 
 Dibuka lewat dua tombol di atas beranda. Kalau login Google menyala, hanya pemain yang sudah masuk yang bisa ada di papan juara, berteman, dan berduel; tamu tetap bisa melihat papannya. Kalau login Google mati, semuanya terbuka untuk semua pemain.
 
-**Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
+**Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang berarti peringkat 1, dan tetap dihitung walaupun semua orang keluar sebelum permainannya selesai. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
 
 **Duel** bisa dikirim ke pemain di papan juara atau teman yang sedang online, yaitu yang gamenya terbuka dan tersambung.
 

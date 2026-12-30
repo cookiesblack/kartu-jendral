@@ -35,7 +35,7 @@ const (
 	TieMost       = "most"        // pemegang kartu pembuka terbanyak
 
 	EndFirstOut = "first_out" // selesai begitu satu pemain menang
-	EndRankAll  = "rank_all"  // lanjut sampai semua peringkat terisi
+	EndRankAll  = "rank_all"  // lanjut sampai tersisa satu pemain yang kalah
 )
 
 // Batas jumlah pemain yang didukung mesin.
@@ -150,7 +150,7 @@ func DefaultConfig() Config {
 		FourKind:        FourDeclare,
 		FourWhen:        FourVsJoker,
 		FourSuits:       true,
-		EndMode:         EndFirstOut,
+		EndMode:         EndRankAll,
 		TurnSeconds:     30,
 	}
 }

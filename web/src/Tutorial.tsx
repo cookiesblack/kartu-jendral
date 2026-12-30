@@ -28,13 +28,13 @@ const PAGES: { cards: CardCode[]; title: string; text: string | ((r?: RulesConfi
   {
     cards: ["3C", "8D", "KS", "2H"],
     title: "Habiskan kartumu duluan",
-    text: (r) => `Lawan kartu di meja dengan yang ${r?.single_suit ? "sejenis dan " : ""}lebih tinggi. Siapa yang kartunya habis lebih dulu, dia yang menang.`,
+    text: (r) => `Lawan kartu di meja dengan yang ${r?.single_suit ? "sejenis dan " : ""}lebih tinggi. Siapa yang kartunya habis lebih dulu, dia yang menang${r?.end_mode === "rank_all" ? ", dan yang lain lanjut sampai tersisa satu yang kalah" : ""}.`,
   },
   {
     cards: ["QC", "QD", "QH", "QS"],
     title: "Awas KARTU JENDRAL",
     text: (r) =>
-      `Empat kartu sama dengan simbol lengkap${r?.four_when === "vs_joker" ? ", hanya untuk membunuh Joker di meja" : ""}. Begitu keluar, permainan selesai: pemiliknya menang dan semua yang lain kalah.`,
+      `Empat kartu sama dengan simbol lengkap${r?.four_when === "vs_joker" ? ", hanya untuk membunuh Joker di meja" : ""}. Begitu keluar, permainan selesai: pemiliknya menang dan semua yang masih memegang kartu kalah.`,
     needs: (r) => r.four_kind === "declare" && (r.four_when !== "vs_joker" || r.jokers > 0),
   },
   {
@@ -183,6 +183,7 @@ function Practice({ lesson, rules, at, of, onNext }: { lesson: Lesson; rules: Ru
     time_left_ms: 0,
     counts: [lesson.hand.length - (played?.cards.length ?? 0), 5],
     passed: [false, false],
+    places: [0, 0],
     table,
     recent: [],
     mine: {

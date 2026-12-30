@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, 11, dan 12 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -17,9 +17,10 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
 7. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
 8. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
-9. Empat kartu sama adalah **KARTU JENDRAL**. Keempatnya **hanya bisa dikeluarkan untuk membunuh Joker** yang baru dikeluarkan lawan, bukan saat membuka putaran atau melawan kartu lain (`four_when`, bisa dilonggarkan per room). Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
+9. Empat kartu sama adalah **KARTU JENDRAL**. Keempatnya **hanya bisa dikeluarkan untuk membunuh Joker** yang baru dikeluarkan lawan, bukan saat membuka putaran atau melawan kartu lain (`four_when`, bisa dilonggarkan per room). Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang masih memegang kartu kalah tanpa peringkat.
 10. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
 11. **Seri** ada di Manado, misalnya 5♠ 6♠ 7♠, dan **harus satu jenis** (`run_one_suit`). Seri hanya dikalahkan **seri sejenis** yang lebih tinggi (`run_same_suit`). Keduanya bisa dilonggarkan per room. Tiga sama dan pasangannya boleh campur jenis. Rincian lain, seperti panjang minimal, masih dugaan di bawah.
+12. Permainan **tidak berhenti saat ada pemenang**. Yang pertama habis kartunya menang, lalu yang lain lanjut untuk peringkat 2, 3, dan seterusnya, sampai tersisa satu pemain yang kalah (`end_mode`, bisa diubah per room).
 
 Contoh:
 
@@ -48,6 +49,7 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 
 - "Lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya.
 - KARTU JENDRAL dikeluarkan pada giliran sendiri, setelah giliran pemain di antaranya lewat dan Joker itu masih yang teratas.
+- Kalau KARTU JENDRAL keluar setelah ada yang habis kartunya, yang sudah habis tetap di peringkatnya, yang mengeluarkannya mendapat peringkat berikutnya, dan sisanya kalah.
 - Kartu 2 juga harus sejenis.
 - Kedua Joker tidak saling mengalahkan. Joker yang dibuka hanya kalah oleh KARTU JENDRAL.
 
@@ -68,7 +70,6 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Seri satu jenis melawan seri campuran | Sama saja, dan hanya berlaku kalau `run_one_suit` dimatikan | `flush_run_higher` | Di atas seri campuran |
 | Pass | Boleh kapan saja, kecuali saat membuka putaran | `pass_rule` | `stuck`: hanya kalau tidak bisa melawan |
 | Setelah pass | Menunggu putaran berikutnya | `pass_locks` | Boleh ikut lagi |
-| Kalau menang tanpa KARTU JENDRAL | Selesai begitu ada pemenang | `end_mode` | `rank_all`: lanjut sampai semua dapat peringkat |
 | Yang memulai pertandingan ulang | Pemegang ♣3 lagi | `next_starter` | Pemenang, atau yang kalah |
 | Waktu per giliran | 30 detik | `turn_seconds` | `0` untuk tanpa batas, atau 5 sampai 300 |
 
@@ -100,7 +101,9 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 - **Menutup permainan dengan 2 atau Joker.** Boleh.
 - **Joker sebagai pengganti kartu lain.** Tidak didukung. Joker hanya dimainkan satuan.
 - **Beberapa orang memegang KARTU JENDRAL.** Yang lebih dulu mengeluarkannya yang menang.
-- **Peringkat sesudah ada pemenang biasa.** Diurutkan dari sisa kartu paling sedikit. Jumlah yang sama berbagi peringkat.
+- **Kalau permainan berhenti saat ada pemenang** (`end_mode`: `first_out`). Yang lain diurutkan dari sisa kartu paling sedikit. Jumlah yang sama berbagi peringkat.
+- **Semua orang meninggalkan meja sebelum selesai.** Kalau sudah ada yang habis kartunya, hasilnya tetap dicatat dengan cara yang sama. Kalau belum, pertandingannya batal.
+- **Tinggal komputer yang bermain.** Langkahnya empat kali lebih cepat.
 - **Waktu habis.** Pemain otomatis pass. Kalau ia yang harus membuka putaran, server memilihkan kartu. KARTU JENDRAL tidak pernah dikeluarkan otomatis.
 
 ## Seberapa sering KARTU JENDRAL muncul

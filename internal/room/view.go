@@ -52,6 +52,7 @@ type MatchView struct {
 	TimeLeftMS int64    `json:"time_left_ms"` // 0 berarti tanpa batas
 	Counts     []int    `json:"counts"`
 	Passed     []bool   `json:"passed"`
+	Places     []int    `json:"places"` // peringkat yang sudah habis kartunya, 0 kalau masih bermain
 	Table      []Event  `json:"table"`  // kartu di putaran ini, terakhir paling atas
 	Recent     []Event  `json:"recent"` // kejadian terakhir untuk animasi dan suara
 	Mine       MineView `json:"mine"`
@@ -116,7 +117,7 @@ func (r *Room) matchView(me int) *MatchView {
 	g := r.game
 	m := &MatchView{
 		No: r.matchNo, Seq: g.Seq(), Turn: g.Turn(),
-		Counts: g.Counts(), Passed: g.Passed(),
+		Counts: g.Counts(), Passed: g.Passed(), Places: g.Places(),
 		Table: []Event{}, Recent: []Event{},
 		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
 	}

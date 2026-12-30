@@ -168,10 +168,11 @@ func (v View) guess(unseen []rules.Card, r *rand.Rand) [][]rules.Card {
 }
 
 // playOut memainkan d lalu sisanya dengan Choose, dan menilai hasilnya untuk
-// kursi ini: 1 untuk menang, 0 untuk peringkat terakhir.
+// kursi ini: 1 untuk menang, 0 untuk peringkat terakhir. Sisa permainan sesudah
+// kursi ini habis kartunya tidak perlu dimainkan, karena peringkatnya sudah pasti.
 func (v View) playOut(hands [][]rules.Card, d Decision) float64 {
 	g := rules.Resume(v.Rules, rules.Position{Hands: hands, Turn: v.Seat, Trick: v.Trick, Passed: v.Passed, Opening: v.Opening})
-	for step := 0; !g.Over() && step < hardMaxSteps; step++ {
+	for step := 0; !g.Over() && g.Places()[v.Seat] == 0 && step < hardMaxSteps; step++ {
 		var err error
 		switch turn := g.Turn(); {
 		case d.Declare:
@@ -188,10 +189,12 @@ func (v View) playOut(hands [][]rules.Card, d Decision) float64 {
 			d = Choose(ViewOf(g))
 		}
 	}
-	if !g.Over() {
+	rank := g.Places()[v.Seat]
+	if g.Over() {
+		rank = g.Ranks()[v.Seat]
+	} else if rank == 0 {
 		return 0
 	}
-	rank := g.Ranks()[v.Seat]
 	if rank == 1 {
 		return 1
 	}

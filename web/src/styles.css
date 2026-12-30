@@ -301,6 +301,7 @@ body:has(.tutorial) .toast { top: 42%; }
 .slot[aria-pressed="true"] { transform: translateY(-15px); }
 .slot[aria-pressed="true"] .card { box-shadow: 0 0 0 3px var(--kuningan), 0 4px 10px #0007; }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 8px; padding-top: 6px; }
+.actions p { grid-column: 1 / -1; display: grid; place-items: center; min-height: 52px; text-align: center; color: var(--redup); }
 .actions button { min-height: 52px; padding: 0 6px; background-color: #0003; }
 .actions .primary { background: var(--kuningan); font-size: 17px; }
 .actions .declare { grid-column: 1 / -1; background: var(--krem); border-color: var(--kuningan); border-width: 3px; color: var(--merah); font-weight: 800; animation: beat .8s ease-in-out infinite alternate; }

@@ -6,7 +6,7 @@ import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
-import type { CardCode, GameEvent, Level, Match, Reply, Room } from "./types";
+import { standing, type CardCode, type GameEvent, type Level, type Match, type Reply, type Room } from "./types";
 import { Dialog, HelpButton, SoundToggle } from "./ui";
 
 /** Nama tingkat lawan komputer. */
@@ -68,7 +68,9 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
               ? "Permainan lawan komputer ini akan berakhir."
               : match.result
                 ? "Kamu bisa masuk lagi dengan kode room."
-                : "Komputer akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
+                : match.places[you]
+                  ? `Kartumu sudah habis, jadi peringkat ${match.places[you]} tetap milikmu.`
+                  : "Komputer akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
           </p>
         </Dialog>
       )}
@@ -161,14 +163,15 @@ function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: 
   const left = useTimeLeft(match, receivedAt);
   const total = room.rules.turn_seconds * 1000;
   const part = turn && left !== null && total > 0 ? Math.min(1, left / total) : 1;
-  const tag = match.result
-    ? match.result.reason === "four_kind"
-      ? match.result.ranks[seat] === 1
+  const end = match.result && standing(match, room.rules, seat);
+  const tag = end
+    ? end.lost
+      ? "Kalah"
+      : end.won
         ? "Menang"
-        : "Kalah"
-      : `Peringkat ${match.result.ranks[seat]}`
-    : count === 0
-      ? "Habis"
+        : `Peringkat ${end.rank}`
+    : match.places[seat]
+      ? `Peringkat ${match.places[seat]}`
       : match.passed[seat]
         ? "Pass"
         : s.left
@@ -325,7 +328,11 @@ export function Hand({
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
   const others = room.seats.some((s, i) => i !== room.you && !s.bot && s.connected);
-  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.passed[room.you] ? "Kamu pass di putaran ini" : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
+  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.places[room.you]
+      ? `Kamu peringkat ${match.places[room.you]}. Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`
+      : match.passed[room.you]
+        ? "Kamu pass di putaran ini"
+        : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
 
   return (
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
@@ -362,7 +369,9 @@ export function Hand({
       </div>
 
       <div className="actions">
-        {children ?? (
+        {children ?? (match.places[room.you] && !match.result ? (
+          <p>Kartumu sudah habis. Permainan lanjut sampai tersisa satu yang kalah.</p>
+        ) : (
           <>
             {mine.can_declare && (
               <button className="declare" disabled={busy} onClick={() => act("declare")}>
@@ -379,17 +388,16 @@ export function Hand({
               Keluarkan
             </button>
           </>
-        )}
+        ))}
       </div>
     </section>
   );
 }
 
 function Result({ room, match }: { room: Room; match: Match }) {
-  const { ranks, reason } = match.result!;
+  const { ranks } = match.result!;
   const winner = ranks.indexOf(1);
-  const won = winner === room.you;
-  const jendral = reason === "four_kind"; // semua kalah kecuali satu, tanpa peringkat
+  const { won, by } = standing(match, room.rules, room.you);
   const me = room.seats[room.you];
   const waiting = room.seats.filter((s) => !s.bot && !s.left && s.connected && !s.wants_next && s !== me);
   const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
@@ -406,16 +414,20 @@ function Result({ room, match }: { room: Room; match: Match }) {
         </>
       }
     >
-      <p>{jendral ? "KARTU JENDRAL keluar. Semua yang lain kalah." : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
+      <p>{by >= 0 ? `${by === room.you ? "Kamu" : room.seats[by].name} mengeluarkan KARTU JENDRAL. Semua yang masih memegang kartu kalah.` : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
       <ol className="standings">
-        {order.map((i) => (
-          <li key={room.seats[i].id} className={i === room.you ? "you" : ""}>
-            <span className="rank">{!jendral ? ranks[i] : i === winner ? "★" : ""}</span>
-            <Avatar id={room.seats[i].avatar} />
-            <b>{room.seats[i].name}</b>
-            <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : jendral ? (i === winner ? "Menang" : "Kalah") : i === winner ? "" : `sisa ${match.counts[i]} kartu`}</span>
-          </li>
-        ))}
+        {order.map((i) => {
+          const end = standing(match, room.rules, i);
+          const result = [i === by ? "KARTU JENDRAL" : end.lost && "Kalah", match.counts[i] > 0 && i !== by && `sisa ${match.counts[i]} kartu`].filter(Boolean).join(", ");
+          return (
+            <li key={room.seats[i].id} className={i === room.you ? "you" : ""}>
+              <span className="rank">{by >= 0 && end.lost ? "" : ranks[i]}</span>
+              <Avatar id={room.seats[i].avatar} />
+              <b>{room.seats[i].name}</b>
+              <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : result}</span>
+            </li>
+          );
+        })}
       </ol>
       {me.wants_next && waiting.length > 0 && <p className="quiet">Menunggu {waiting.map((s) => s.name).join(", ")}</p>}
     </Dialog>

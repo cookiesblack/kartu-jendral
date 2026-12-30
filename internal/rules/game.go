@@ -409,7 +409,9 @@ func (g *Game) CheckDeclare(seat int) error {
 	return nil
 }
 
-// winByFour mengakhiri permainan: seat menang, semua yang lain kalah.
+// winByFour mengakhiri permainan. Yang sudah lebih dulu habis tetap di
+// peringkatnya, seat mendapat peringkat berikutnya, dan yang masih memegang
+// kartu kalah tanpa peringkat di antara mereka.
 func (g *Game) winByFour(seat int, cards []Card) {
 	four := Combo{Kind: Four, Cards: cards}
 	g.hands[seat] = Without(g.hands[seat], four.Cards)
@@ -418,9 +420,12 @@ func (g *Game) winByFour(seat int, cards []Card) {
 	g.over, g.reason, g.opening = true, WinFourKind, nil
 	g.ranks = make([]int, len(g.hands))
 	for i := range g.ranks {
-		g.ranks[i] = 2 // tidak ada peringkat di antara yang kalah
+		g.ranks[i] = len(g.out) + 2
 	}
-	g.ranks[seat] = 1
+	for i, s := range g.out {
+		g.ranks[s] = i + 1
+	}
+	g.ranks[seat] = len(g.out) + 1
 }
 
 // advance memindahkan giliran, dan membersihkan meja kalau tidak ada lagi yang
@@ -474,6 +479,15 @@ func (g *Game) finish() {
 			g.ranks[seat] = g.ranks[rest[i-1]]
 		}
 	}
+}
+
+// Settle menutup pertandingan yang tidak akan dilanjutkan. Kalau sudah ada yang
+// habis kartunya, hasilnya dikunci dan Settle mengembalikan true.
+func (g *Game) Settle() bool {
+	if !g.over && len(g.out) > 0 {
+		g.finish()
+	}
+	return g.over
 }
 
 // LegalMoves mendaftar langkah sah untuk seat (lihat catatan di combosIn).
@@ -540,6 +554,16 @@ func (g *Game) Ranks() []int { return append([]int(nil), g.ranks...) }
 
 // History adalah riwayat publik. Pemanggil tidak boleh mengubahnya.
 func (g *Game) History() []Action { return g.history }
+
+// Places adalah urutan habisnya kartu tiap kursi selama permainan: 1 untuk yang
+// pertama, 0 untuk yang masih bermain.
+func (g *Game) Places() []int {
+	places := make([]int, len(g.hands))
+	for i, seat := range g.out {
+		places[seat] = i + 1
+	}
+	return places
+}
 
 // Winner adalah kursi peringkat pertama, atau -1 sebelum selesai.
 func (g *Game) Winner() int {

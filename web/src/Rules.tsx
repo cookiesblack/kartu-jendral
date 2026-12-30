@@ -29,7 +29,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
 
   const kind = rules.four_suits ? "Empat kartu bernilai sama dengan simbol lengkap ♣ ♦ ♥ ♠" : "Empat kartu bernilai sama";
   const four = {
-    declare: `${kind} adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang lain kalah.`,
+    declare: `${kind} adalah KARTU JENDRAL. Keluarkan saat giliranmu: permainan selesai, kamu menang, dan semua yang masih memegang kartu kalah.${rules.end_mode === "rank_all" ? " Kalau sudah ada yang habis lebih dulu, ia tetap di peringkatnya dan kamu di peringkat berikutnya." : ""}`,
     instant: `${kind} adalah KARTU JENDRAL. Siapa yang mendapatkannya langsung menang begitu kartu selesai dibagikan, dan semua yang lain kalah.`,
     bomb: `${kind} mengalahkan apa pun di meja, termasuk Joker.`,
     off: "Empat kartu bernilai sama tidak punya arti khusus.",
@@ -135,7 +135,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         <p>
           {rules.end_mode === "first_out"
             ? "Begitu ada yang kartunya habis, permainan selesai. Yang lain diurutkan dari sisa kartu paling sedikit."
-            : "Permainan lanjut sampai semua pemain mendapat peringkat."}
+            : "Yang pertama habis kartunya menang. Yang lain lanjut bermain untuk peringkat berikutnya, sampai tersisa satu pemain yang kalah."}
         </p>
       </div>
     </Dialog>
@@ -342,8 +342,8 @@ const groups: { title: string; fields: Field[] }[] = [
         key: "end_mode",
         label: "Permainan selesai",
         options: [
+          { value: "rank_all", text: "Saat tersisa satu yang kalah" },
           { value: "first_out", text: "Saat ada pemenang" },
-          { value: "rank_all", text: "Saat semua dapat peringkat" },
         ],
       },
       {

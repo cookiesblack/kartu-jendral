@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from "react";
 import { Card } from "./Card";
 import { soundOn, sounds } from "./sound";
-import type { Match, Room } from "./types";
+import { standing, type Match, type Room } from "./types";
 
 const COLORS = ["#f0b43c", "#fbf4e4", "#c8323a", "#4f8a6b", "#7f92dd"];
 
@@ -15,22 +15,26 @@ const SHOW_MS = 3800;
 
 /** Notifikasi akhir permainan. Setiap pemain melihat versinya sendiri. */
 export function Finale({ room, match, onDone }: { room: Room; match: Match; onDone: () => void }) {
-  const { ranks, reason } = match.result!;
-  const winner = ranks.indexOf(1);
-  const name = room.seats[winner].name;
-  const jendral = reason === "four_kind";
-  const won = winner === room.you;
-  const placed = !won && !jendral && room.rules.end_mode === "rank_all" && ranks[room.you] < Math.max(...ranks);
+  const { rank, won, lost, by } = standing(match, room.rules, room.you);
+  const name = room.seats[match.result!.ranks.indexOf(1)].name;
+  const jendral = by === room.you || (by >= 0 && lost); // yang sudah selesai tidak kena
+  const caller = by >= 0 ? room.seats[by].name : "";
+  const left = match.counts[room.you];
 
   const view = jendral
-    ? won
-      ? { mood: "win jendral", title: "JENDRAL!", text: "Kamu mengeluarkan KARTU JENDRAL. Semua lawan kalah.", sound: sounds.jendral }
-      : { mood: "lose jendral", title: "KENA JENDRAL!", text: `${name} mengeluarkan KARTU JENDRAL. Semua yang lain kalah.`, sound: sounds.kenaJendral }
+    ? by === room.you
+      ? {
+          mood: "win jendral",
+          title: "JENDRAL!",
+          text: rank === 1 ? "Kamu mengeluarkan KARTU JENDRAL. Semua lawan kalah." : `Kamu mengeluarkan KARTU JENDRAL dan dapat peringkat ${rank}.`,
+          sound: sounds.jendral,
+        }
+      : { mood: "lose jendral", title: "KENA JENDRAL!", text: `${caller} mengeluarkan KARTU JENDRAL. Semua yang masih memegang kartu kalah.`, sound: sounds.kenaJendral }
     : won
-      ? { mood: "win", title: "MENANG!", text: "Kartumu habis lebih dulu.", sound: sounds.win }
-      : placed
-        ? { mood: "placed", title: `PERINGKAT ${ranks[room.you]}`, text: `${name} menang.`, sound: sounds.turn }
-        : { mood: "lose", title: "KALAH!", text: `${name} menang. Kartumu sisa ${match.counts[room.you]}.`, sound: sounds.lose };
+      ? { mood: "win", title: "MENANG!", text: caller ? `Kartumu habis lebih dulu. ${caller} menutup dengan KARTU JENDRAL.` : "Kartumu habis lebih dulu.", sound: sounds.win }
+      : lost || room.rules.end_mode === "first_out"
+        ? { mood: "lose", title: "KALAH!", text: `${name} menang. Kartumu sisa ${left}.`, sound: sounds.lose }
+        : { mood: "placed", title: `PERINGKAT ${rank}`, text: `${name} menang.`, sound: sounds.turn };
 
   useEffect(() => {
     view.sound();

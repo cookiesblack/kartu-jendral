@@ -195,7 +195,7 @@ var scripts = []script{
 			if c.FourWhen == rules.FourVsJoker {
 				s += ", dan hanya bisa keluar untuk membunuh Joker di meja"
 			}
-			return s + ". Begitu keluar, kamu menang dan semua yang lain kalah. Utu baru mengeluarkan Joker, jadi keluarkan sekarang!"
+			return s + ". Begitu keluar, kamu menang dan semua yang masih memegang kartu kalah. Utu baru mengeluarkan Joker, jadi keluarkan sekarang!"
 		},
 		done: say("Itulah senjata terkuat di Jendral."),
 	},

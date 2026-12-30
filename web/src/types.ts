@@ -72,6 +72,7 @@ export interface Match {
   time_left_ms: number;
   counts: number[];
   passed: boolean[];
+  places: number[]; // peringkat yang sudah habis kartunya, 0 kalau masih bermain
   table: GameEvent[];
   recent: GameEvent[];
   mine: {
@@ -187,4 +188,17 @@ export interface Claim {
   token?: string;
   player: Profile;
   kept_guest?: boolean;
+}
+
+/** Hasil satu kursi di akhir permainan. by adalah yang mengeluarkan KARTU JENDRAL. */
+export function standing(match: Match, rules: RulesConfig, seat: number) {
+  const { ranks, reason } = match.result!;
+  const jendral = reason === "four_kind";
+  const last = ranks[seat] === Math.max(...ranks);
+  return {
+    rank: ranks[seat],
+    won: ranks[seat] === 1,
+    lost: last && (jendral || rules.end_mode === "rank_all"),
+    by: jendral ? match.table.at(-1)!.seat : -1,
+  };
 }

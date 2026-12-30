@@ -1003,3 +1003,56 @@ func TestOldTabKeepsNewDefaults(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// Sesudah ada yang habis kartunya, permainan lanjut sampai tersisa satu. Kalau
+// semua orang keluar di tengahnya, kemenangan yang sudah ada tetap dicatat.
+func TestPlayGoesOnAfterFirstWinner(t *testing.T) {
+	seen := 0 // sekali ditinggal, sekali dimainkan sampai habis
+	for try := 0; try < 40 && seen < 2; try++ {
+		e := newEnv(t)
+		ps := table(e, 3, nil)
+		ps[0].must("start")
+		for _, p := range ps {
+			p.until("kartu dibagi", dealt)
+		}
+		places := func(v *room.View) int { return slices.Max(v.Match.Places) }
+		for places(ps[0].room) == 0 && !finished(ps[0].room) {
+			turn := ps[0].room.Match.Turn
+			p := ps[turn]
+			p.until("giliran", myTurn)
+			before := p.room.Match.Seq
+			p.playOne()
+			for _, q := range ps {
+				q.until("langkah", func(v *room.View) bool { return v.Match.Seq > before })
+			}
+		}
+		if finished(ps[0].room) {
+			continue // KARTU JENDRAL keluar sebelum ada yang habis
+		}
+		seen++
+		v := ps[0].room
+		first := slices.Index(v.Match.Places, 1)
+		if v.Status != room.StatusPlaying || v.Match.Counts[first] != 0 || v.Match.Turn == first || v.Match.Result != nil {
+			t.Fatalf("%+v", v.Match)
+		}
+		if r := ps[first].ask("play", "turn", ps[first].turn(), "cards", cards("3C")); r.Code != "not_your_turn" {
+			t.Fatalf("yang sudah habis hanya menonton: %+v", r)
+		}
+		if seen == 1 {
+			for _, p := range ps {
+				p.must("leave")
+			}
+		} else {
+			finishMatch(ps...)
+		}
+		e.rec.mu.Lock()
+		m := e.rec.ended[len(e.rec.ended)-1]
+		e.rec.mu.Unlock()
+		if len(m.Ranks) != 3 || m.Ranks[first] != 1 {
+			t.Fatalf("hasil tercatat %+v", m.Ranks)
+		}
+	}
+	if seen < 2 {
+		t.Fatal("tidak pernah ada pemenang")
+	}
+}

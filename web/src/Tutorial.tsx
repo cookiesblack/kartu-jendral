@@ -242,7 +242,7 @@ function Practice({ lesson, rules, at, of, onNext }: { lesson: Lesson; rules: Ru
         {!played && lesson.note && <small>{lesson.note}</small>}
       </section>
       <Pile room={room} match={match} from={(s) => ({ "--from-x": "0", "--from-y": s === 0 ? "32vh" : "-26vh" }) as CSSProperties} />
-      <Hand room={room} match={match} receivedAt={0} dealer={dealer}>
+      <Hand room={room} match={match} receivedAt={0} dealer={dealer} blink={!lesson.solution.cards?.length}>
         {played && (
           <button className="primary next" onClick={onNext} autoFocus>
             {at + 1 === of ? "Selesai" : "Lanjut"}

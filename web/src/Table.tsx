@@ -19,6 +19,8 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
   const [open, setOpen] = useState<"" | "help" | "leave">("");
   const [stage, setStage] = useStage(match);
   useEffects(room, match);
+  const cue = useCue(room, match);
+  useTitle(myTurn);
 
   // Lawan diurutkan menurut giliran, mulai dari pemain sesudah kita.
   const others = seats.map((_, i) => (you + 1 + i) % seats.length).slice(0, -1);
@@ -46,6 +48,9 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
       </ul>
 
       <Pile room={room} match={match} from={from} />
+      <div className="cue" aria-hidden="true">
+        {cue && <b key={cue.key}>{cue.text}</b>}
+      </div>
       <Hand key={match.no} room={room} match={match} receivedAt={receivedAt} />
       {plan && <Deal key={match.no} plan={plan} you={you} onDone={finish} />}
 
@@ -124,7 +129,7 @@ function useStage(match: Match) {
 
 /** Suara dan getar untuk kejadian baru sejak kiriman terakhir. */
 function useEffects(room: Room, match: Match) {
-  const last = useRef({ no: 0, seq: 0, turn: -1, low: "" });
+  const last = useRef({ no: 0, seq: 0, turn: -1, low: "", place: 0 });
   useEffect(() => {
     const seen = last.current;
     const fresh = seen.no === match.no;
@@ -132,17 +137,72 @@ function useEffects(room: Room, match: Match) {
     if (events.some((e) => e.kind === "play" || e.kind === "declare")) sounds.play();
     else if (events.some((e) => e.kind === "pass")) sounds.pass();
 
+    const place = match.places[room.you];
     const low = match.counts.map((n, i) => (i !== room.you && n === 1 ? i : "")).join();
     if (match.result) {
       // Suara akhir permainan ikut dengan tampilannya, lihat Finale.
+    } else if (fresh && place > seen.place) {
+      sounds.win(); // kartu sendiri habis, yang lain masih main
+      navigator.vibrate?.([80, 60, 80, 60, 160]);
     } else if (match.turn === room.you && (!fresh || events.length || seen.turn !== match.turn)) {
       sounds.turn();
-      navigator.vibrate?.(30);
+      navigator.vibrate?.([60, 40, 60]);
     } else if (fresh && low !== seen.low && events.some((e) => match.counts[e.seat] === 1)) {
       sounds.warn();
     }
-    last.current = { no: match.no, seq: match.seq, turn: match.turn, low };
+    last.current = { no: match.no, seq: match.seq, turn: match.turn, low, place };
   }, [room, match]);
+}
+
+/**
+ * Pemberitahuan singkat di atas kartu sendiri: sekali setiap giliran tiba, dan
+ * setiap ada yang kartunya habis. Pembaca layar sudah mendapatnya dari baris
+ * status.
+ */
+function useCue(room: Room, match: Match) {
+  const { you, seats } = room;
+  const last = useRef({ no: 0, turn: "", places: match.places });
+  const [cue, setCue] = useState<{ key: string; text: string; turn: boolean } | null>(null);
+  useEffect(() => {
+    if (match.deal) return; // kartu masih dibagikan
+    const seen = last.current;
+    const key = `${match.no}-${match.seq}`;
+    const mine = match.turn === you;
+    const out = seen.no === match.no ? match.places.findIndex((p, i) => p > 0 && !seen.places[i]) : -1;
+    last.current = { no: match.no, turn: mine ? key : seen.turn, places: match.places };
+    if (match.result) return setCue(null);
+    const turn = mine && seen.turn !== key;
+    if (out < 0 && !turn) return mine ? undefined : setCue((c) => (c?.turn ? null : c)); // gilirannya sudah lewat
+    const news = out < 0 ? "" : out === you ? `Kartumu habis, peringkat ${match.places[out]}!` : `${seats[out].name} peringkat ${match.places[out]}`;
+    setCue({ key, text: [news, turn && "Giliranmu!"].filter(Boolean).join(". "), turn: !news });
+  }, [match]);
+  useEffect(() => {
+    if (!cue) return;
+    const t = setTimeout(() => setCue(null), cue.turn ? 1800 : 2800);
+    return () => clearTimeout(t);
+  }, [cue]);
+  return cue;
+}
+
+/** Judul tab memanggil selama giliran sendiri menunggu di tab yang tertutup. */
+function useTitle(myTurn: boolean) {
+  useEffect(() => {
+    if (!myTurn) return;
+    const title = document.title;
+    let on = false;
+    const show = () => {
+      on = !on;
+      document.title = document.hidden ? (on ? "● Giliranmu!" : "Giliranmu!") : title;
+    };
+    show();
+    const t = setInterval(show, 1000);
+    document.addEventListener("visibilitychange", show);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", show);
+      document.title = title;
+    };
+  }, [myTurn]);
 }
 
 function useTimeLeft(match: Match, receivedAt: number): number | null {
@@ -268,12 +328,14 @@ export function Hand({
   match,
   receivedAt,
   dealer = liveDealer(match),
+  blink = true,
   children,
 }: {
   room: Room;
   match: Match;
   receivedAt: number;
   dealer?: Dealer;
+  blink?: boolean; // tombol Pass berkedip selama boleh dipakai
   children?: ReactNode;
 }) {
   const { mine } = match;
@@ -378,7 +440,7 @@ export function Hand({
                 Keluarkan KARTU JENDRAL
               </button>
             )}
-            <button className={myTurn && mine.playable.length === 0 ? "primary" : ""} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
+            <button className={[myTurn && mine.playable.length === 0 && "primary", blink && myTurn && mine.can_pass && !busy && "blink"].filter(Boolean).join(" ")} disabled={!mine.can_pass || busy} onClick={() => act("pass")}>
               Pass
             </button>
             <button disabled={!myTurn || busy} onClick={hint}>

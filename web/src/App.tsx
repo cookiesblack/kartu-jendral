@@ -22,7 +22,7 @@ export function App() {
   useEffect(() => {
     if (!invite || status !== "online" || joining.current) return;
     if (room) {
-      if (room.code !== invite) notify(`Kamu masih di room ${room.code}. Keluar dulu, lalu buka lagi tautannya.`);
+      if (room.code !== invite) notify("Kamu masih di room lain. Keluar dulu, lalu buka lagi tautannya.");
       setInvite(null);
       return;
     }

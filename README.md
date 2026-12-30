@@ -93,9 +93,9 @@ Kemenangan satu pemain melawan tingkat lain, 1 pack, dari 20.000 permainan (seda
 
 | | Berdua (seimbang 50%) | Berempat, lawannya setingkat semua (seimbang 25%) |
 |---|---|---|
-| Sedang lawan mudah | 85% | 67% |
-| Sulit lawan sedang | 68% | 42% |
-| Sedang lawan sulit | 32% | 20% |
+| Sedang lawan mudah | 82% | 58% |
+| Sulit lawan sedang | 66% | 45% |
+| Sedang lawan sulit | 32% | 17% |
 
 Tombol Saran, komputer yang ditambahkan di room, dan komputer yang menggantikan pemain keluar selalu bermain sedang. Tingkat sulit memakai sekitar 25 milidetik prosesor per langkah; kalau semua prosesor server sedang terpakai, langkah itu dimainkan sedang.
 

@@ -98,7 +98,7 @@ export function App() {
     screen = (
       <main className="home">
         <Wordmark />
-        <p className="quiet">{status === "connecting" ? "Menyambung ke server…" : "Masuk ke room…"}</p>
+        <p className="quiet">{net.updating ? "Server sedang diperbarui…" : status === "connecting" ? "Menyambung ke server…" : "Masuk ke room…"}</p>
       </main>
     );
   } else if (!room) {
@@ -114,7 +114,7 @@ export function App() {
       {screen}
       {profile && loaded && !net.mustAccept && status === "connecting" && (
         <div className="banner" role="status">
-          Sambungan terputus. Menyambung lagi…
+          {net.updating ? "Server sedang diperbarui. Room-mu tersimpan, tunggu sebentar…" : "Sambungan terputus. Menyambung lagi…"}
         </div>
       )}
       {status === "replaced" && (

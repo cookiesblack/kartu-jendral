@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -66,6 +67,60 @@ type reply struct {
 	People  *people        `json:"people,omitempty"`  // jawaban people
 }
 
+// hello adalah pesan pertama. Browser memuat ulang halamannya kalau build
+// berubah sejak halaman itu dibuka.
+type hello struct {
+	Type  string `json:"type"`
+	Build string `json:"build"`
+}
+
+// stopper mencatat sambungan yang masih terbuka, supaya semuanya bisa ditutup
+// dengan alasan yang benar saat server berhenti.
+type stopper struct {
+	mu       sync.Mutex
+	stopping bool
+	open     map[*client]bool
+	wg       sync.WaitGroup
+}
+
+func (s *stopper) add(c *client) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping {
+		return false
+	}
+	if s.open == nil {
+		s.open = map[*client]bool{}
+	}
+	s.open[c] = true
+	s.wg.Add(1)
+	return true
+}
+
+func (s *stopper) done(c *client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.open, c)
+	s.wg.Done()
+}
+
+// Stop menutup semua sambungan pemain, dan menunggu paling lama limit sampai
+// browsernya tahu server sedang diperbarui.
+func (s *Server) Stop(limit time.Duration) {
+	s.stop.mu.Lock()
+	s.stop.stopping = true
+	for c := range s.stop.open {
+		c.cancel(errStopping)
+	}
+	s.stop.mu.Unlock()
+	closed := make(chan struct{})
+	go func() { s.stop.wg.Wait(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(limit):
+	}
+}
+
 // client menghubungkan satu WebSocket dengan paket room.
 type client struct {
 	ip     string
@@ -75,6 +130,7 @@ type client struct {
 
 var (
 	errReplaced = errors.New("dibuka di tempat lain")
+	errStopping = errors.New("server sedang diperbarui")
 	errTooSlow  = errors.New("sambungan terlalu lambat")
 	errTerms    = errors.New("ketentuan belum disetujui")
 )
@@ -121,7 +177,15 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
 	c := &client{ip: s.clientIP(r), out: make(chan []byte, 64), cancel: cancel}
-	go c.write(ctx, conn)
+	if !s.stop.add(c) {
+		conn.Close(websocket.StatusServiceRestart, "server sedang diperbarui")
+		return
+	}
+	go func() {
+		defer s.stop.done(c)
+		c.write(ctx, conn)
+	}()
+	c.Send(hello{Type: "hello", Build: s.build})
 
 	s.seen(r, player.ID)
 	s.Rooms.Connect(player, c)
@@ -161,21 +225,26 @@ func (c *client) write(ctx context.Context, conn *websocket.Conn) {
 	for {
 		select {
 		case <-ctx.Done():
-			if errors.Is(context.Cause(ctx), errReplaced) {
+			switch cause := context.Cause(ctx); {
+			case errors.Is(cause, errReplaced):
 				conn.Close(closeReplaced, "dibuka di tempat lain")
-			} else {
+			case errors.Is(cause, errStopping):
+				conn.Close(websocket.StatusServiceRestart, "server sedang diperbarui")
+			default:
 				conn.CloseNow()
 			}
 			return
 		case b := <-c.out:
-			wctx, done := context.WithTimeout(ctx, writeTimeout)
+			// Tidak ikut batal bersama ctx, karena tulisan yang terpotong memutus
+			// sambungan sebelum alasan tutupnya terkirim.
+			wctx, done := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
 			err := conn.Write(wctx, websocket.MessageText, b)
 			done()
 			if err != nil {
 				c.cancel(err)
 			}
 		case <-ping.C:
-			pctx, done := context.WithTimeout(ctx, pingTimeout)
+			pctx, done := context.WithTimeout(context.WithoutCancel(ctx), pingTimeout)
 			err := conn.Ping(pctx)
 			done()
 			if err != nil {

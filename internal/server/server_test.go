@@ -210,6 +210,17 @@ type memRecorder struct {
 	closed  []string
 	started []room.MatchRecord
 	ended   []room.MatchRecord
+	saved   map[string][]byte
+}
+
+func (r *memRecorder) RoomSaved(s room.SavedRoom) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.saved == nil {
+		r.saved = map[string][]byte{}
+	}
+	r.saved[s.ID] = s.State
+	return true
 }
 
 func (r *memRecorder) RoomOpened(x room.RoomRecord) {
@@ -221,6 +232,7 @@ func (r *memRecorder) RoomClosed(id string, _ time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.closed = append(r.closed, id)
+	delete(r.saved, id)
 }
 func (r *memRecorder) MatchStarted(x room.MatchRecord) {
 	r.mu.Lock()
@@ -366,6 +378,8 @@ func (p *player) read() *reply {
 		return nil
 	}
 	switch head.Type {
+	case "hello": // selalu disusul keadaan room
+		return p.read()
 	case "duel":
 		p.duel = duel.Message{}
 		json.Unmarshal(b, &p.duel)

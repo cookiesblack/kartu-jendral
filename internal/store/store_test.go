@@ -244,7 +244,10 @@ func TestPlayersAndMatches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := rooms.Rematch(p); err != nil { // dibatalkan oleh Shutdown
+	if err := rooms.Rematch(p); err != nil { // batal karena ditinggal
+		t.Fatal(err)
+	}
+	if err := rooms.Leave(p); err != nil {
 		t.Fatal(err)
 	}
 	rooms.Shutdown()

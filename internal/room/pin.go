@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// PIN room hanya hidup di memori: tidak dicatat ke database atau log, dan
-// hanya dikirim kembali ke pembuat room.
+// PIN room tidak dicatat ke log, dan hanya dikirim kembali ke pembuat room. Di
+// database hanya ada bentuk yang disandikan, lihat sealPIN.
 
 const (
 	pinMin, pinMax = 3, 10

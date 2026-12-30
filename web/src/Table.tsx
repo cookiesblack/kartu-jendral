@@ -475,7 +475,7 @@ export function Hand({
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
   const others = room.seats.some((s, i) => i !== room.you && !s.bot && s.connected);
-  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.places[room.you]
+  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.paused ? "Menunggu pemain lain tersambung lagi…" : match.places[room.you]
       ? `Kamu peringkat ${match.places[room.you]}. Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`
       : match.passed[room.you]
         ? "Kamu pass di putaran ini"

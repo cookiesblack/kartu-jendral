@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -68,11 +70,15 @@ type Server struct {
 	signups limiter
 	logins  limiter
 	tickets tickets
+	build   string // penanda versi frontend
+	stop    stopper
 	zipped  map[string][]byte // berkas teks di Static yang sudah dimampatkan
 }
 
 // Handler merangkai semua rute.
 func (s *Server) Handler() http.Handler {
+	index, _ := fs.ReadFile(s.Static, "index.html") // memuat nama berkas yang ikut berubah setiap build
+	s.build = fmt.Sprintf("%x", sha256.Sum256(index))[:12]
 	s.signups = limiter{max: 20, window: time.Minute}
 	s.logins = limiter{max: 30, window: time.Minute}
 	if s.MessageRate == 0 {

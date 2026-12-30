@@ -69,6 +69,16 @@ func (r *Recorder) RoomClosed(id string, at time.Time) {
 	r.put("room ditutup", func(ctx context.Context) error { return r.store.roomClosed(ctx, id, at) })
 }
 
+// RoomSaved menolak kalau antreannya hampir penuh, karena keadaan berikutnya
+// tetap akan memuat semuanya, sedangkan kejadian lain tidak bisa diulang.
+func (r *Recorder) RoomSaved(s room.SavedRoom) bool {
+	if len(r.queue) > cap(r.queue)*3/4 {
+		return false
+	}
+	r.put("room disimpan", func(ctx context.Context) error { return r.store.roomSaved(ctx, s) })
+	return true
+}
+
 func (r *Recorder) MatchStarted(rec room.MatchRecord) {
 	r.put("pertandingan mulai", func(ctx context.Context) error { return r.store.matchStarted(ctx, rec) })
 }

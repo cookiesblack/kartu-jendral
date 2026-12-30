@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -143,18 +144,62 @@ func (s *Store) Bots(ctx context.Context) ([]room.Player, error) {
 	return out, rows.Err()
 }
 
-// AbortUnfinished menutup room dan pertandingan yang tertinggal karena server
-// berhenti di tengah permainan. Keadaan meja hanya ada di memori.
-func (s *Store) AbortUnfinished(ctx context.Context) error {
-	for _, q := range []string{
-		`UPDATE matches SET status = 'aborted', ended_at = CURRENT_TIMESTAMP(3) WHERE status = 'playing'`,
-		`UPDATE rooms SET status = 'closed', closed_at = CURRENT_TIMESTAMP(3) WHERE status = 'open'`,
-	} {
-		if _, err := s.db.ExecContext(ctx, q); err != nil {
-			return err
-		}
+// SavedRooms membaca room yang masih terbuka saat server terakhir berhenti.
+func (s *Store) SavedRooms(ctx context.Context) (out []room.SavedRoom, err error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT s.room_id, s.state FROM room_states s JOIN rooms r ON r.id = s.room_id WHERE r.status = 'open' ORDER BY s.saved_at DESC`)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	defer rows.Close()
+	for rows.Next() {
+		var r room.SavedRoom
+		if err := rows.Scan(&r.ID, &r.State); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// CloseOthers menutup room dan pertandingan yang tertinggal waktu server
+// berhenti dan tidak bisa diteruskan, yaitu yang tidak ada di kept.
+func (s *Store) CloseOthers(ctx context.Context, kept room.Kept) error {
+	except := func(column string, ids []string) (string, []any) {
+		if len(ids) == 0 {
+			return "", nil
+		}
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+		}
+		return " AND " + column + " NOT IN (?" + strings.Repeat(", ?", len(ids)-1) + ")", args
+	}
+	matches, matchArgs := except("id", kept.Matches)
+	rooms, roomArgs := except("id", kept.Rooms)
+	states, stateArgs := except("room_id", kept.Rooms)
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`UPDATE matches SET status = 'aborted', ended_at = CURRENT_TIMESTAMP(3) WHERE status = 'playing'` + matches, matchArgs},
+			{`UPDATE rooms SET status = 'closed', closed_at = CURRENT_TIMESTAMP(3) WHERE status = 'open'` + rooms, roomArgs},
+			{`DELETE FROM room_states WHERE TRUE` + states, stateArgs},
+		} {
+			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Store) roomSaved(ctx context.Context, r room.SavedRoom) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO room_states (room_id, state) VALUES (?, ?) ON DUPLICATE KEY UPDATE state = VALUES(state), saved_at = CURRENT_TIMESTAMP(3)`,
+		r.ID, r.State)
+	return err
 }
 
 func (s *Store) roomOpened(ctx context.Context, r room.RoomRecord) error {
@@ -165,9 +210,13 @@ func (s *Store) roomOpened(ctx context.Context, r room.RoomRecord) error {
 }
 
 func (s *Store) roomClosed(ctx context.Context, id string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE rooms SET status = 'closed', closed_at = ? WHERE id = ?`, at.UTC(), id)
-	return err
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE rooms SET status = 'closed', closed_at = ? WHERE id = ?`, at.UTC(), id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM room_states WHERE room_id = ?`, id)
+		return err
+	})
 }
 
 func (s *Store) matchStarted(ctx context.Context, m room.MatchRecord) error {
@@ -195,7 +244,7 @@ func (s *Store) matchStarted(ctx context.Context, m room.MatchRecord) error {
 func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 	if m.Ranks == nil {
 		_, err := s.db.ExecContext(ctx,
-			`UPDATE matches SET status = 'aborted', ended_at = ? WHERE id = ?`, m.EndedAt.UTC(), m.ID)
+			`UPDATE matches SET status = 'aborted', ended_at = ? WHERE id = ? AND status = 'playing'`, m.EndedAt.UTC(), m.ID)
 		return err
 	}
 	history, err := json.Marshal(m.History)
@@ -214,6 +263,19 @@ func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 			if m.Ranks[seat] == 1 {
 				winner = nullID(p.ID)
 			}
+		}
+		// Server yang mati mendadak bisa meneruskan permainan yang hasilnya sudah
+		// tercatat. Hasil keduanya tidak dihitung lagi.
+		res, err := tx.ExecContext(ctx,
+			`UPDATE matches SET status = 'finished', winner_id = ?, win_reason = ?, history = ?, ended_at = ? WHERE id = ? AND status = 'playing'`,
+			winner, m.Reason, history, m.EndedAt.UTC(), m.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		for seat, p := range m.Players {
 			if _, err := tx.ExecContext(ctx,
 				`UPDATE match_players SET final_rank = ?, cards_left = ? WHERE match_id = ? AND seat = ?`,
 				m.Ranks[seat], m.CardsLeft[seat], m.ID, seat); err != nil {
@@ -229,10 +291,7 @@ func (s *Store) matchEnded(ctx context.Context, m room.MatchRecord) error {
 				}
 			}
 		}
-		_, err := tx.ExecContext(ctx,
-			`UPDATE matches SET status = 'finished', winner_id = ?, win_reason = ?, history = ?, ended_at = ? WHERE id = ?`,
-			winner, m.Reason, history, m.EndedAt.UTC(), m.ID)
-		return err
+		return nil
 	})
 }
 

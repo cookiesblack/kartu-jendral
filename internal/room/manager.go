@@ -40,7 +40,13 @@ type Options struct {
 	// IdleTTL menutup room yang tidak punya pemain tersambung.
 	IdleTTL time.Duration
 	// PINLock adalah lama percobaan PIN dikunci setelah terlalu banyak salah.
-	PINLock  time.Duration
+	PINLock time.Duration
+	// SaveEvery adalah jeda menyimpan room yang berubah.
+	SaveEvery time.Duration
+	// ReturnGrace adalah waktu tunggu pemain kembali sesudah server menyala.
+	ReturnGrace time.Duration
+	// Secret menyandikan PIN room yang disimpan.
+	Secret   []byte
 	MaxRooms int
 	Log      func(msg string, args ...any)
 
@@ -114,6 +120,12 @@ func NewManager(o Options) *Manager {
 	if o.PINLock == 0 {
 		o.PINLock = 5 * time.Minute
 	}
+	if o.SaveEvery == 0 {
+		o.SaveEvery = 2 * time.Second
+	}
+	if o.ReturnGrace == 0 {
+		o.ReturnGrace = time.Minute
+	}
 	if o.MaxRooms == 0 {
 		o.MaxRooms = 2000
 	}
@@ -123,6 +135,7 @@ func NewManager(o Options) *Manager {
 	}
 	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, stop: make(chan struct{})}
 	go m.janitor()
+	go m.saver()
 	return m
 }
 
@@ -184,7 +197,8 @@ func (m *Manager) sweepRoom(r *Room) {
 	}
 }
 
-// Shutdown menutup semua room. Pertandingan yang berjalan dicatat batal.
+// Shutdown menghentikan semua room dan menyimpannya, supaya Restore bisa
+// meneruskannya. Sesudah ini semua permintaan ditolak.
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -195,9 +209,21 @@ func (m *Manager) Shutdown() {
 	close(m.stop)
 	for _, r := range m.rooms {
 		r.mu.Lock()
-		m.closeRoom(r)
+		r.closed = true
+		r.stopTimer()
+		r.stopDealing()
+		r.stopVote()
+		r.stopReturning()
+		for range 500 { // antrean penyimpanan yang penuh ditunggu paling lama 5 detik
+			if r.save() {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 		r.mu.Unlock()
 	}
+	clear(m.rooms)
+	clear(m.byPlayer)
 }
 
 // closeRoom dipanggil dengan kedua kunci dipegang.
@@ -209,6 +235,7 @@ func (m *Manager) closeRoom(r *Room) {
 	r.stopTimer()
 	r.stopDealing()
 	r.stopVote()
+	r.stopReturning()
 	if r.status == StatusPlaying && r.game.Settle() {
 		r.recordResult() // sudah ada pemenangnya, jadi kemenangan itu tetap dihitung
 	} else if r.status == StatusPlaying {
@@ -249,6 +276,10 @@ func newCode() string {
 // langsung kembali ke sana dan menerima keadaan meja terbaru.
 func (m *Manager) Connect(p Player, c Client) {
 	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		return // sambungannya sebentar lagi ditutup
+	}
 	r := m.byPlayer[p.ID]
 	if r == nil {
 		m.mu.Unlock()
@@ -290,6 +321,9 @@ func (r *Room) connectionChanged(s *seat) {
 	r.emptySince = time.Time{}
 	if r.online() == 0 {
 		r.emptySince = time.Now()
+	}
+	if r.returning && r.allBack() {
+		r.resume()
 	}
 	r.dealSeen(s) // yang baru menyambung langsung melihat kartunya
 	if r.status == StatusPlaying && r.seats[r.game.Turn()] == s {
@@ -360,7 +394,10 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 // newRoom menyiapkan room kosong tanpa mendaftarkannya. Dipanggil dengan
 // Manager.mu dipegang.
 func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, error) {
-	if m.stopped || len(m.rooms) >= m.opts.MaxRooms {
+	if m.stopped {
+		return nil, ErrUpdating
+	}
+	if len(m.rooms) >= m.opts.MaxRooms {
 		return nil, ErrBusy
 	}
 	code := newCode()
@@ -424,6 +461,9 @@ func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Confi
 func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.stopped {
+		return ErrUpdating
+	}
 	r := m.rooms[strings.ToUpper(strings.TrimSpace(code))]
 	if r == nil || r.mode == ModePractice {
 		return ErrRoomNotFound
@@ -544,7 +584,7 @@ func (m *Manager) Leave(p Player) error {
 	defer m.mu.Unlock()
 	r := m.byPlayer[p.ID]
 	if r == nil {
-		return ErrNotInRoom
+		return m.notInRoom()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -584,7 +624,7 @@ func (m *Manager) Kick(p Player, seatID int) error {
 	defer m.mu.Unlock()
 	r := m.byPlayer[p.ID]
 	if r == nil {
-		return ErrNotInRoom
+		return m.notInRoom()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -633,10 +673,20 @@ func (m *Manager) asHost(p Player, f func(*Room) error) error {
 	})
 }
 
+// notInRoom dipanggil dengan Manager.mu dipegang.
+func (m *Manager) notInRoom() error {
+	if m.stopped {
+		return ErrUpdating
+	}
+	return ErrNotInRoom
+}
+
 func (m *Manager) inRoom(p Player, f func(r *Room, seat int) error) error {
 	r := m.roomOf(p.ID)
 	if r == nil {
-		return ErrNotInRoom
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.notInRoom()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

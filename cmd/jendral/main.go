@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -145,17 +146,30 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 	if len(presets) == 0 || len(bots) == 0 {
 		return errors.New("aturan atau lawan komputer masih kosong, jalankan dulu: jendral seed")
 	}
-	if err := db.AbortUnfinished(ctx); err != nil {
+	// Alamatnya dipakai dulu, supaya server kedua yang tidak sengaja dijalankan
+	// berhenti di sini dan tidak mengambil room dari server yang sedang jalan.
+	listener, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	saved, err := db.SavedRooms(ctx)
+	if err != nil {
 		return err
 	}
 
 	recorder := store.NewRecorder(db)
-	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots})
+	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots, Secret: []byte(cfg.DBPassword)})
+	kept := rooms.Restore(saved)
+	if err := db.CloseOthers(ctx, kept); err != nil {
+		return err
+	}
+	slog.Info("room diteruskan", "room", len(kept.Rooms), "sedang main", len(kept.Matches), "dilewati", len(saved)-len(kept.Rooms))
 	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy, Google: login}
-	srv := &http.Server{Addr: cfg.Addr, Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServe() }()
+	go func() { failed <- srv.Serve(listener) }()
 	slog.Info("server jalan", "alamat", cfg.Addr)
 	if login != nil {
 		slog.Info("login Google menyala", "buka game di", login.AppURL)
@@ -168,7 +182,8 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 	case <-ctx.Done():
 		slog.Info("server berhenti")
 	}
-	rooms.Shutdown()
+	rooms.Shutdown() // disimpan dulu, baru pemain diberi tahu
+	app.Stop(2 * time.Second)
 	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	srv.Shutdown(stopCtx) // WebSocket tidak ikut ditunggu

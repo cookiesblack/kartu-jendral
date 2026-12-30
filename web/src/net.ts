@@ -12,6 +12,7 @@ export type Guide = "" | "intro" | "tutorial";
 interface State {
   profile: Profile | null; // null berarti belum mendaftar
   status: Status;
+  updating: boolean; // server menutup sambungan karena sedang diperbarui
   loaded: boolean; // sudah tahu sedang di room atau tidak
   room: Room | null;
   roomAt: number; // performance.now() saat room diterima
@@ -56,6 +57,7 @@ function readProfile(): Profile | null {
 let state: State = {
   profile: readProfile(),
   status: "connecting",
+  updating: false,
   loaded: false,
   room: null,
   roomAt: 0,
@@ -103,6 +105,7 @@ let socket: WebSocket | null = null;
 let attempts = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
 let nextID = 0;
+let build = ""; // versi server yang pertama kali ditemui halaman ini
 const waiting = new Map<number, (r: Reply) => void>();
 
 const lost = (id: number): Reply => ({
@@ -124,10 +127,13 @@ export function connect() {
   ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-    if (msg.type === "room") {
+    if (msg.type === "hello") {
+      if (build && build !== msg.build) return location.reload(); // kursi dan kartunya tetap di server
+      build = msg.build;
+    } else if (msg.type === "room") {
       attempts = 0;
       const first = state.status !== "online";
-      set({ status: "online", loaded: true, room: msg.room, roomAt: performance.now(), ...(msg.room && { door: null }) });
+      set({ status: "online", updating: false, loaded: true, room: msg.room, roomAt: performance.now(), ...(msg.room && { door: null }) });
       if (msg.reason) notify(msg.reason);
       if (first) loadPeople();
     } else if (msg.type === "duel") {
@@ -152,8 +158,11 @@ export function connect() {
       set({ mustAccept: true });
       loadTerms().catch(() => {});
     } else {
-      set({ status: "connecting" });
-      retry = setTimeout(connect, Math.min(8000, 400 * 2 ** attempts++));
+      const updating = e.code === 1012 || state.updating;
+      set({ status: "connecting", updating });
+      // Selama server diperbarui dicoba terus, dengan jeda yang tidak seragam
+      // supaya semua pemain tidak menyambung bersamaan.
+      retry = setTimeout(connect, updating ? 700 + Math.random() * 1300 : Math.min(8000, 400 * 2 ** attempts++));
     }
   };
 }

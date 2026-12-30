@@ -64,6 +64,14 @@ make build
 ./bin/jendral serve
 ```
 
+Room tetap ada selama pembaruan: kode, tautan, nama, PIN, aturan, pemain, dan permainan yang sedang berjalan disimpan di tabel `room_states`, lalu diteruskan begitu server menyala lagi. Di layar pemain muncul "Server sedang diperbarui", kemudian tersambung sendiri, dan halamannya dimuat ulang kalau tampilannya berubah.
+
+- Waktu giliran dan komputer menunggu sampai semua pemain kembali, paling lama 1 menit. Sesudah itu berlaku aturan biasa untuk pemain yang terputus.
+- Kalau permainan lama tidak cocok lagi dengan versi baru, room kembali ke lobi dengan pemain yang sama. Naikkan `rules.SavedVersion` kalau perubahan mesin aturan membuat permainan lama tidak bisa diteruskan.
+- Usulan kocok ulang dan tantangan duel yang belum dijawab tidak ikut disimpan.
+- PIN disandikan dengan kunci dari `DB_PASSWORD`. Kalau sandi itu diganti, room yang ber-PIN mendapat PIN baru yang terlihat pembuatnya di lobi.
+- Tabel `room_states` memuat kartu semua pemain di room yang masih terbuka, jadi jangan dibagikan. Isinya dihapus begitu room ditutup.
+
 `migrate` juga membawa aturan bawaan terbaru. Aturan yang sudah kamu ubah sendiri di database tidak ditimpa; untuk kembali ke bawaan, jalankan `./bin/jendral seed --force`.
 
 ## Perintah
@@ -112,10 +120,10 @@ Tombol Saran, komputer yang ditambahkan di room, dan komputer yang menggantikan 
 Berlaku untuk keduanya:
 
 - Lobi menampilkan tautan room, dengan tombol untuk menyalin, mengirim ke WhatsApp, dan membagikan ke aplikasi lain. Yang membukanya langsung dibawa ke room setelah menyetujui ketentuan dan mengisi nama. Alamat di tautan mengikuti alamat yang sedang dibuka, jadi buat room dari domainnya, bukan dari `localhost`.
-- Room bisa diberi nama, paling panjang 30 huruf, saat dibuat atau nanti di lobi oleh pembuatnya. Namanya tampil di lobi, daftar publik, dan pesan undangan, tapi tidak masuk ke tautan dan tidak dicatat ke database. Kalau dikosongkan, namanya "Room" ditambah nama pembuatnya.
+- Room bisa diberi nama, paling panjang 30 huruf, saat dibuat atau nanti di lobi oleh pembuatnya. Namanya tampil di lobi, daftar publik, dan pesan undangan, tapi tidak masuk ke tautan. Kalau dikosongkan, namanya "Room" ditambah nama pembuatnya.
 - Di tengah permainan, siapa pun bisa mengusulkan **Kocok ulang**. Semua orang di meja harus setuju dalam 20 detik (`VoteTime`), termasuk yang kartunya sudah habis; yang terputus dan tidak menjawab berarti menolak, sedangkan komputer dan kursi yang ditinggal selalu setuju. Selama menunggu, giliran berhenti. Kalau disetujui, permainannya dicatat batal, jadi tidak ada yang menang, lalu kartu dibagi lagi. Kalau tidak, pengusulnya baru bisa mengusulkan lagi setelah 2 menit (`VoteCooldown`).
 - PIN berisi 3 sampai 10 angka, dipasang saat membuat room atau di lobi, dan bisa diganti atau dihapus di lobi. PIN diminta saat masuk lewat tautan, kode, maupun daftar. Yang masih punya kursi tidak ditanya lagi.
-- PIN diperiksa server dan hanya terlihat oleh pembuat room. Tautan tidak memuatnya, dan PIN tidak dicatat ke database atau log. Setelah 5 kali salah, pemain itu harus menunggu 5 menit; satu alamat IP dibatasi 20 kali salah untuk satu room.
+- PIN diperiksa server dan hanya terlihat oleh pembuat room. Tautan tidak memuatnya, PIN tidak dicatat ke log, dan di database hanya tersimpan dalam bentuk disandikan. Setelah 5 kali salah, pemain itu harus menunggu 5 menit; satu alamat IP dibatasi 20 kali salah untuk satu room.
 - Jumlah pack kartu, 1 sampai 4, dipilih saat membuat room dan bisa diubah di lobi.
 - Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
@@ -273,7 +281,7 @@ Animasi kocok dan bagi di awal pertandingan (`web/src/Deal.tsx`) hanya pertunjuk
 
 ## Yang perlu diketahui
 
-- Meja yang sedang berjalan disimpan di memori. Kalau server dimatikan, pertandingan itu tercatat batal.
+- Kehilangan listrik atau server yang mati mendadak bisa memundurkan permainan paling banyak beberapa detik.
 - Karena itu jalankan satu proses server saja untuk satu database.
 - Pemain yang belum login adalah tamu. Identitasnya hanya tersimpan di browser, jadi menghapus data situs berarti mulai sebagai pemain baru.
 - Untuk dipasang di internet, taruh di belakang reverse proxy dengan HTTPS yang meneruskan WebSocket serta header `Host` dan `X-Forwarded-For`, lalu isi `TRUST_PROXY=true` dan `APP_URL=https://DOMAIN`.

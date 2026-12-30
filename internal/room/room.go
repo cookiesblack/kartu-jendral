@@ -113,6 +113,8 @@ type MatchRecord struct {
 type Recorder interface {
 	RoomOpened(RoomRecord)
 	RoomClosed(id string, at time.Time)
+	// RoomSaved menyimpan keadaan terbaru room. false kalau sedang tidak sempat.
+	RoomSaved(SavedRoom) bool
 	MatchStarted(MatchRecord)
 	MatchEnded(MatchRecord)
 }
@@ -138,6 +140,7 @@ var (
 	ErrBadSeat      = &Error{"bad_seat", "Kursi itu tidak bisa dikosongkan."}
 	ErrKicked       = &Error{"kicked", "Kamu sudah dikeluarkan dari room ini."}
 	ErrBusy         = &Error{"server_full", "Server sedang penuh. Coba lagi nanti."}
+	ErrUpdating     = &Error{"updating", "Server sedang diperbarui. Tunggu sebentar."}
 )
 
 type seat struct {
@@ -189,6 +192,11 @@ type Room struct {
 	voteID      int
 
 	emptySince time.Time // kapan pemain terakhir terputus
+	dirty      bool      // berubah sejak terakhir disimpan
+
+	// returning berarti server baru menyala dan pemainnya masih ditunggu.
+	returning   bool
+	returnTimer *time.Timer
 }
 
 func (r *Room) seatOf(playerID int64) (int, *seat) {
@@ -332,9 +340,11 @@ func (r *Room) startMatch() error {
 	for _, s := range r.seats {
 		s.wantsNext = false
 	}
+	r.stopReturning()
 	r.opts.Recorder.MatchStarted(r.record())
 	r.startDealing()
 	r.afterMove()
+	r.save()
 	return nil
 }
 
@@ -422,6 +432,7 @@ func (r *Room) afterMove() {
 	r.prevSeats = slices.Clone(r.seats)
 	r.recordResult()
 	r.passHost()
+	r.save() // tepat sesudah hasilnya, supaya tidak dimainkan dua kali
 }
 
 func (r *Room) recordResult() {
@@ -442,8 +453,8 @@ func (r *Room) stopTimer() {
 // awal giliran, jadi putus-sambung tidak menambah waktu.
 func (r *Room) schedule() {
 	r.stopTimer()
-	if r.dealing || r.vote != nil {
-		return // dijadwalkan endDealing atau cancelVote
+	if r.dealing || r.vote != nil || r.returning {
+		return // dijadwalkan endDealing, cancelVote, atau resume
 	}
 	s := r.seats[r.game.Turn()]
 	match, seq := r.matchNo, r.game.Seq()
@@ -538,7 +549,7 @@ func (r *Room) apply(turn int, d bot.Decision) error {
 // tryNextMatch memulai pertandingan ulang kalau semua pemain yang masih
 // tersambung sudah setuju.
 func (r *Room) tryNextMatch() error {
-	if r.status != StatusFinished {
+	if r.status != StatusFinished || r.returning {
 		return nil
 	}
 	voted := 0
@@ -569,6 +580,7 @@ func (r *Room) tryNextMatch() error {
 }
 
 func (r *Room) broadcast() {
+	r.dirty = true
 	for i, s := range r.seats {
 		if s.client != nil {
 			s.client.Send(RoomMessage{Type: "room", Room: r.view(i)})

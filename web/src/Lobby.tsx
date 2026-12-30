@@ -18,9 +18,9 @@ export function Lobby({ room }: { room: Room }) {
     loadPresets().then(setPresets, () => {});
   }, []);
 
-  // Batas pemain, jumlah pack, dan tampilan skor dipilih sendiri per room, jadi tidak dihitung
+  // Batas pemain, jumlah pack, tampilan skor, dan penonton dipilih sendiri per room, jadi tidak dihitung
   // sebagai beda aturan.
-  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1, show_score: true });
+  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1, show_score: true, watchable: false });
   const preset = presets.find((p) => essence(p.config) === essence(rules));
 
   return (
@@ -93,6 +93,7 @@ export function Lobby({ room }: { room: Room }) {
           )}
         </p>
         <p>Memakai {rules.packs} pack kartu.</p>
+        {room.mode === "public" && rules.watchable && <p>Room ini boleh ditonton{room.watchers ? `, dan ada ${room.watchers} penonton` : ""}.</p>}
         {host && <JendralWarning rules={rules} />}
         <button onClick={() => setOpen(host ? "rules" : "help")}>{host ? "Ubah aturan" : "Lihat aturan"}</button>
       </section>
@@ -120,12 +121,12 @@ export function Lobby({ room }: { room: Room }) {
         >
           <div className="choices wide" role="radiogroup" aria-label="Paket aturan">
             {presets.map((p) => (
-              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players, packs: rules.packs, show_score: rules.show_score } })}>
+              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players, packs: rules.packs, show_score: rules.show_score, watchable: rules.watchable } })}>
                 {p.name}
               </button>
             ))}
           </div>
-          <RulesForm value={rules} onChange={(r) => ask("rules", { rules: r })} />
+          <RulesForm open={room.mode === "public"} value={rules} onChange={(r) => ask("rules", { rules: r })} />
         </Dialog>
       )}
     </main>

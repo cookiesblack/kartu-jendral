@@ -76,9 +76,9 @@ export function Home() {
     setBusy(true);
     ask(type, extra).finally(() => setBusy(false));
   };
-  const enter = (code: string) => {
+  const enter = (code: string, watch = false) => {
     setBusy(true);
-    enterRoom(code).finally(() => setBusy(false));
+    enterRoom(code, { watch }).finally(() => setBusy(false));
   };
   const off = busy || status !== "online";
 
@@ -188,7 +188,7 @@ export function Home() {
 }
 
 /** Daftar room publik, disegarkan selama beranda terbuka. */
-function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: string) => void }) {
+function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: string, watch: boolean) => void }) {
   const { status } = useNet();
   const [rooms, setRooms] = useState<Listing[] | null>(null);
 
@@ -228,14 +228,20 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
                 <small>
                   {r.name && `${r.host.name}, `}
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
+                  {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
                 </small>
               </span>
+              {r.can_watch && (
+                <button disabled={disabled} onClick={() => onJoin(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>
+                  Tonton
+                </button>
+              )}
               {r.can_join ? (
-                <button disabled={disabled} onClick={() => onJoin(r.code)} aria-label={`Masuk ${roomName(r.name, r.host.name)}`}>
+                <button disabled={disabled} onClick={() => onJoin(r.code, false)} aria-label={`Masuk ${roomName(r.name, r.host.name)}`}>
                   {r.state === "open" ? "Masuk" : "Kembali"}
                 </button>
               ) : (
-                <small>{r.state === "full" ? "Penuh" : "Sedang main"}</small>
+                !r.can_watch && <small>{r.state === "full" ? "Penuh" : "Sedang main"}</small>
               )}
             </li>
           ))}
@@ -261,6 +267,7 @@ function CreateRoom({
   const [open, setOpen] = useState(false);
   const [max, setMax] = useState(rules?.max_players ?? 4);
   const [packs, setPacks] = useState(rules?.packs ?? 1);
+  const [watch, setWatch] = useState(false);
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const min = rules?.min_players ?? 2;
@@ -269,7 +276,7 @@ function CreateRoom({
       title="Buat room"
       onClose={onClose}
       footer={
-        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs }, name, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
+        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs, watchable: open && watch }, name, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
           {open ? "Buat room publik" : "Buat room privat"}
         </button>
       }
@@ -295,6 +302,18 @@ function CreateRoom({
             {Array.from({ length: 6 - min + 1 }, (_, i) => i + min).map((n) => (
               <button key={n} role="radio" aria-checked={max === n} onClick={() => setMax(n)}>
                 {n}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {open && (
+        <div className="field" role="radiogroup" aria-label="Boleh ditonton orang lain">
+          <span>Boleh ditonton orang lain</span>
+          <div className="choices wide">
+            {[true, false].map((yes) => (
+              <button key={String(yes)} role="radio" aria-checked={watch === yes} onClick={() => setWatch(yes)}>
+                {yes ? "Boleh" : "Tidak"}
               </button>
             ))}
           </div>

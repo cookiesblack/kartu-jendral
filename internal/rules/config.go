@@ -128,6 +128,9 @@ type Config struct {
 	// Skornya tetap dihitung walaupun tidak ditampilkan.
 	ShowScore bool `json:"show_score"`
 
+	// Watchable membolehkan orang lain menonton. Hanya berarti di room publik.
+	Watchable bool `json:"watchable"`
+
 	// TurnSeconds adalah batas waktu per giliran. 0 berarti tanpa batas.
 	TurnSeconds int `json:"turn_seconds"`
 }

@@ -8,8 +8,8 @@ import (
 )
 
 // Berkas ini memuat semua yang dikirim ke pemain tentang meja. View disusun
-// khusus untuk satu kursi, dan satu-satunya kartu tertutup di dalamnya adalah
-// kartu milik kursi itu sendiri.
+// khusus untuk satu kursi atau untuk penonton, dan satu-satunya kartu tertutup di dalamnya adalah
+// kartu milik kursi itu sendiri. Untuk penonton tidak ada satu pun.
 
 // RoomMessage dikirim setiap kali keadaan room berubah. Room kosong berarti
 // pemain sedang tidak di room mana pun.
@@ -27,12 +27,15 @@ type View struct {
 	Level  bot.Level    `json:"level,omitempty"` // tingkat lawan komputer
 	Status string       `json:"status"`
 	Rules  rules.Config `json:"rules"`
-	You    int          `json:"you"`
+	You    int          `json:"you"` // -1 untuk penonton
 	Host   int          `json:"host"`
 	Seats  []SeatView   `json:"seats"`
-	Match  *MatchView   `json:"match,omitempty"`
-	Locked bool         `json:"locked"`        // memakai PIN
-	PIN    string       `json:"pin,omitempty"` // hanya untuk pembuat room
+	// Watching berarti pesan ini untuk penonton. Watchers adalah jumlah mereka.
+	Watching bool       `json:"watching,omitempty"`
+	Watchers int        `json:"watchers,omitempty"`
+	Match    *MatchView `json:"match,omitempty"`
+	Locked   bool       `json:"locked"`        // memakai PIN
+	PIN      string     `json:"pin,omitempty"` // hanya untuk pembuat room
 }
 
 type SeatView struct {
@@ -97,14 +100,14 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != ""}
+	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != "", Watching: me == watcherSeat, Watchers: len(r.watchers)}
 	for i, s := range r.seats {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
 			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
 			WantsNext: s.wantsNext, Score: r.score(s),
 		}
-		if s.player.Member {
+		if s.player.Member && me != watcherSeat {
 			seat.Code = s.player.Code()
 		}
 		v.Seats = append(v.Seats, seat)
@@ -127,13 +130,16 @@ func (r *Room) matchView(me int) *MatchView {
 		No: r.matchNo, Seq: g.Seq(), Turn: g.Turn(),
 		Counts: g.Counts(), Passed: g.Passed(), Places: g.Places(),
 		Table: []Event{}, Recent: []Event{}, Vote: r.voteView(), Paused: r.returning, Answering: g.Answering(), Pile: g.Pile(),
-		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
+		Mine: MineView{Hand: []rules.Card{}, Playable: []rules.Card{}},
+	}
+	if me != watcherSeat {
+		m.Mine.Hand = g.Hand(me)
 	}
 	if g.Seq() == 0 {
 		m.StartedBy = g.StartedBy()
 	}
 	if r.dealing {
-		m.Deal = &Deal{First: r.dealFirst, Watch: r.seats[me].watching}
+		m.Deal = &Deal{First: r.dealFirst, Watch: me != watcherSeat && r.seats[me].watching}
 	}
 	if !r.deadline.IsZero() {
 		m.TimeLeftMS = max(1, time.Until(r.deadline).Milliseconds())

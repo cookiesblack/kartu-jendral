@@ -9,6 +9,7 @@ import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
 import { Dialog, PIN_MIN, PinInput } from "./ui";
+import { Watch } from "./Watch";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
@@ -33,13 +34,15 @@ export function App() {
     });
   }, [invite, status, room]);
 
-  const path = room && room.mode !== "practice" ? `/r/${room.code}` : invite || net.door ? `/r/${invite ?? net.door!.code}` : "/";
+  // Alamat room dipakai untuk masuk, jadi penonton tetap di alamat beranda.
+  const door = net.door && !net.door.watch ? net.door.code : null;
+  const path = room && room.mode !== "practice" && !room.watching ? `/r/${room.code}` : invite || door ? `/r/${invite ?? door}` : "/";
   useEffect(() => {
     if (location.pathname !== path) history.replaceState(null, "", path);
   }, [path]);
 
   // Permainan yang mulai menutup panduan yang masih terbuka di lobi.
-  const playing = room?.status === "playing";
+  const playing = room?.status === "playing" && !room.watching;
   useEffect(() => {
     if (playing && net.guide) setGuide("");
   }, [playing, net.guide]);
@@ -103,6 +106,8 @@ export function App() {
     );
   } else if (!room) {
     screen = <Home />;
+  } else if (room.watching) {
+    screen = <Watch room={room} receivedAt={net.roomAt} />;
   } else if (room.status === "lobby" || !room.match) {
     screen = <Lobby room={room} />;
   } else {
@@ -125,20 +130,20 @@ export function App() {
           </button>
         </div>
       )}
-      {!room && !net.mustAccept && status === "online" && <DuelDialogs />}
-      {!room && !invite && net.door && <Door key={net.door.code} {...net.door} />}
+      {(!room || room.watching) && !net.mustAccept && status === "online" && <DuelDialogs />}
+      {(!room || room.watching) && !invite && net.door && <Door key={net.door.code} {...net.door} />}
       {net.notice && <Toast key={net.notice.id} text={net.notice.text} />}
     </>
   );
 }
 
 /** Room yang meminta PIN, atau tautan undangan yang belum bisa dimasuki. */
-function Door({ code, message, pin: locked }: { code: string; message: string; pin: boolean }) {
+function Door({ code, message, pin: locked, watch }: { code: string; message: string; pin: boolean; watch?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState("");
   const enter = (how: Parameters<typeof enterRoom>[1]) => {
     setBusy(true);
-    enterRoom(code, how).finally(() => setBusy(false));
+    enterRoom(code, { ...how, watch }).finally(() => setBusy(false));
   };
   if (locked) {
     return (
@@ -158,7 +163,7 @@ function Door({ code, message, pin: locked }: { code: string; message: string; p
             {message || "Room ini memakai PIN. Minta PIN-nya ke pembuat room."}
           </p>
           <button className="primary" disabled={busy || pin.length < PIN_MIN}>
-            Masuk
+            {watch ? "Tonton" : "Masuk"}
           </button>
         </form>
       </Dialog>

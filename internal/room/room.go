@@ -171,6 +171,7 @@ type Room struct {
 	seats          []*seat
 	nextSeatID     int
 	closed         bool
+	watchers       map[int64]Client  // penonton menurut nomor pemain
 	kicked         map[int64]bool    // tidak boleh masuk lagi, hanya untuk room publik
 	name           string            // kosong berarti memakai nama pembuat room
 	pin            string            // kosong berarti tanpa PIN
@@ -589,6 +590,12 @@ func (r *Room) broadcast() {
 	for i, s := range r.seats {
 		if s.client != nil {
 			s.client.Send(RoomMessage{Type: "room", Room: r.view(i)})
+		}
+	}
+	if len(r.watchers) > 0 {
+		msg := RoomMessage{Type: "room", Room: r.view(watcherSeat)}
+		for _, c := range r.watchers {
+			c.Send(msg)
 		}
 	}
 }

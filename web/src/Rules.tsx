@@ -281,6 +281,7 @@ const groups: { title: string; fields: Field[] }[] = [
       },
       { key: "draw_leftover", label: "Tarik kartu sisa saat giliran", options: yesNo("Boleh", "Tidak") },
       { key: "show_score", label: "Skor pemain (jumlah menang)", options: yesNo("Tampilkan", "Sembunyikan") },
+      { key: "watchable", label: "Boleh ditonton orang lain", options: yesNo("Boleh", "Tidak") }, // hanya room publik
     ],
   },
   {
@@ -419,7 +420,7 @@ const groups: { title: string; fields: Field[] }[] = [
   },
 ];
 
-export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (r: RulesConfig) => void }) {
+export function RulesForm({ value, open, onChange }: { value: RulesConfig; open: boolean; onChange: (r: RulesConfig) => void }) {
   return (
     <div className="rules-form">
       <JendralWarning rules={value} />
@@ -444,7 +445,7 @@ export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (
         <fieldset key={g.title}>
           <legend>{g.title}</legend>
           {g.fields
-            .filter((f) => !f.show || f.show(value))
+            .filter((f) => (!f.show || f.show(value)) && (open || f.key !== "watchable"))
             .map((f) => (
               <div className="field" key={f.key} role="radiogroup" aria-label={f.label}>
                 <span>{f.label}</span>

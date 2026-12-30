@@ -37,6 +37,7 @@ export interface RulesConfig {
   joker_answers: boolean;
   draw_leftover: boolean;
   show_score: boolean;
+  watchable: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;
 }
@@ -113,7 +114,9 @@ export interface Room {
   rules: RulesConfig;
   locked: boolean; // memakai PIN
   pin?: string; // hanya dikirim ke pembuat room
-  you: number;
+  you: number; // -1 untuk penonton
+  watching?: boolean; // ini kiriman untuk penonton
+  watchers?: number; // jumlah penonton
   host: number;
   seats: Seat[];
   match?: Match;
@@ -128,6 +131,7 @@ export interface Listing {
   packs: number;
   state: "open" | "full" | "playing";
   can_join: boolean;
+  can_watch: boolean;
   locked: boolean; // PIN akan diminta
 }
 

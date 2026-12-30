@@ -28,7 +28,7 @@ interface State {
   account: string; // email akun Google yang sedang dipakai, hanya untuk ditampilkan
   claiming: boolean; // baru kembali dari Google, akunnya sedang dibuka
   newAccount: string | null; // email akun yang belum punya pemain, menunggu nama
-  door: { code: string; message: string; pin: boolean } | null; // room yang meminta PIN, atau tautan yang belum bisa dimasuki
+  door: { code: string; message: string; pin: boolean; watch?: boolean } | null; // room yang meminta PIN, atau tautan yang belum bisa dimasuki
 }
 
 const noDuels: Duels = { incoming: [], outgoing: null };
@@ -40,6 +40,16 @@ const SEEN = "jendral.pengenalan"; // pengenalan sudah pernah dilihat
 const ACCOUNT = "jendral.akun"; // email akun Google, tidak pernah disimpan server
 const GUEST = "jendral.tamu"; // tamu yang disisihkan selama akun Google dipakai
 const BACK = "jendral.kembali"; // alamat sebelum pergi ke Google
+const WATCH = "jendral.nonton"; // room yang sedang ditonton di tab ini
+
+// Server melupakan penonton yang terputus, jadi tab ini yang memintanya lagi.
+// PIN-nya hanya diingat selama halaman ini terbuka.
+let watched = { code: sessionStorage.getItem(WATCH) ?? "", pin: "" };
+function remember(code: string, pin = "") {
+  watched = { code, pin };
+  if (code) sessionStorage.setItem(WATCH, code);
+  else sessionStorage.removeItem(WATCH);
+}
 
 // Kembali dari Google membawa hasilnya di #google. Alamat semula dipulihkan
 // supaya undangan room tidak hilang.
@@ -133,6 +143,14 @@ export function connect() {
     } else if (msg.type === "room") {
       attempts = 0;
       const first = state.status !== "online";
+      if (first && !msg.room && watched.code && !location.pathname.startsWith("/r/")) {
+        set({ status: "online", updating: false });
+        const { code, pin } = watched;
+        enterRoom(code, { pin, watch: true }).finally(() => state.loaded || set({ loaded: true }));
+        loadPeople();
+        return;
+      }
+      if (!msg.room?.watching) remember("");
       set({ status: "online", updating: false, loaded: true, room: msg.room, roomAt: performance.now(), ...(msg.room && { door: null }) });
       if (msg.reason) notify(msg.reason);
       if (first) loadPeople();
@@ -205,13 +223,22 @@ export async function ask(type: string, extra: object = {}): Promise<boolean> {
  * Masuk room. Kalau ber-PIN, layar PIN dibuka. Penolakan untuk tautan undangan
  * tetap terlihat, sedangkan dari beranda cukup pesan singkat.
  */
-export async function enterRoom(code: string, how: { pin?: string; link?: boolean } = {}) {
-  const r = await request("join", { code, ...(how.pin && { pin: how.pin }) });
+export async function enterRoom(code: string, how: { pin?: string; link?: boolean; watch?: boolean } = {}) {
+  const { watch } = how;
+  const r = await request(watch ? "watch" : "join", { code, ...(how.pin && { pin: how.pin }) });
   const message = r.message ?? "Coba lagi sebentar lagi.";
-  if (r.ok) set({ door: null });
-  else if (r.code === "pin_required") set({ door: { code, message: "", pin: true } });
-  else if (r.code?.startsWith("pin_") || (how.pin && r.code === "offline")) set({ door: { code, message, pin: true } });
-  else if (how.link || state.door) set({ door: { code, message, pin: false } });
+  if (r.ok) {
+    set({ door: null });
+    if (state.room?.watching) remember(code, how.pin); // yang masih punya kursi langsung duduk lagi
+    return;
+  }
+  if (watch && r.code !== "offline") {
+    remember("");
+    if (state.room?.watching) set({ room: null }); // tersambung lagi, tapi sudah tidak bisa ditonton
+  }
+  if (r.code === "pin_required") set({ door: { code, message: "", pin: true, watch } });
+  else if (r.code?.startsWith("pin_") || (how.pin && r.code === "offline")) set({ door: { code, message, pin: true, watch } });
+  else if (how.link || state.door) set({ door: { code, message, pin: false, watch } });
   else notify(message);
 }
 

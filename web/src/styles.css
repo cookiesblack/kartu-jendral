@@ -323,6 +323,11 @@ body:has(.tutorial) .toast { top: 42%; }
 .slot[aria-pressed="true"] { transform: translateY(-15px); }
 .slot[aria-pressed="true"] .card { box-shadow: 0 0 0 3px var(--kuningan), 0 4px 10px #0007; }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 8px; padding-top: 6px; }
+.watching { padding-block: 14px 18px; text-align: center; }
+.watching p { font-size: 18px; font-weight: 600; }
+.watching small { color: var(--redup); }
+nav .spacer small { display: block; font-size: 12px; font-weight: 400; color: var(--redup); }
+.opponents.n6 .ring { width: 48px; }
 .actions.four { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
 .actions small { display: block; font-size: 12px; font-weight: 400; line-height: 1.1; opacity: .8; }
 .actions p { grid-column: 1 / -1; display: grid; place-items: center; min-height: 52px; text-align: center; color: var(--redup); }

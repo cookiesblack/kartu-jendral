@@ -39,7 +39,10 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
         <button className="link" onClick={() => setOpen("leave")}>
           Keluar
         </button>
-        <span className="spacer">{room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}</span>
+        <span className="spacer">
+          {room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}
+          {!!room.watchers && <small>{room.watchers} menonton</small>}
+        </span>
         <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
           Kocok ulang
         </button>
@@ -176,7 +179,7 @@ function useStage(match: Match) {
 }
 
 /** Suara dan getar untuk kejadian baru sejak kiriman terakhir. */
-function useEffects(room: Room, match: Match) {
+export function useEffects(room: Room, match: Match) {
   const last = useRef({ no: 0, seq: 0, turn: -1, low: "", place: 0 });
   useEffect(() => {
     const seen = last.current;
@@ -207,7 +210,7 @@ function useEffects(room: Room, match: Match) {
  * setiap ada yang kartunya habis. Pembaca layar sudah mendapatnya dari baris
  * status.
  */
-function useCue(room: Room, match: Match) {
+export function useCue(room: Room, match: Match) {
   const { you, seats } = room;
   const last = useRef({ no: 0, turn: "", places: match.places, voting: false, answering: false });
   const [cue, setCue] = useState<{ key: string; text: string; turn: boolean } | null>(null);
@@ -258,12 +261,12 @@ function useTitle(call: string) {
 }
 
 /** Usulan kocok ulang. Letaknya di atas meja, jauh dari tombol kartu. */
-function Vote({ room, vote, receivedAt }: { room: Room; vote: NonNullable<Match["vote"]>; receivedAt: number }) {
+export function Vote({ room, vote, receivedAt }: { room: Room; vote: NonNullable<Match["vote"]>; receivedAt: number }) {
   const { you, seats } = room;
   const [busy, setBusy] = useState(false);
   const left = useTimeLeft(vote, receivedAt);
   const mine = vote.by === you;
-  const asked = !vote.agreed[you];
+  const asked = vote.agreed[you] === false; // penonton tidak punya suara
   const waiting = seats.filter((_, i) => i !== you && !vote.agreed[i]).map((s) => s.name);
   useEffect(() => {
     if (!asked) return;
@@ -314,7 +317,7 @@ function useTimeLeft(match: { time_left_ms: number }, receivedAt: number): numbe
   return limited ? Math.max(0, match.time_left_ms - Math.max(0, now - receivedAt)) : null;
 }
 
-function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null }) {
+export function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null }) {
   const s = room.seats[seat];
   const count = match.counts[seat];
   const turn = match.turn === seat;
@@ -599,7 +602,6 @@ function Result({ room, match }: { room: Room; match: Match }) {
   const { won, by } = standing(match, room.rules, room.you);
   const me = room.seats[room.you];
   const waiting = room.seats.filter((s) => !s.bot && !s.left && s.connected && !s.wants_next && s !== me);
-  const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
   return (
     <Dialog
       title={won ? "Kamu menang!" : `${room.seats[winner].name} menang`}
@@ -614,6 +616,19 @@ function Result({ room, match }: { room: Room; match: Match }) {
       }
     >
       <p>{by >= 0 ? `${by === room.you ? "Kamu" : room.seats[by].name} mengeluarkan KARTU JENDRAL. Semua yang masih memegang kartu kalah.` : won ? "Kartumu habis lebih dulu." : "Kartunya habis lebih dulu."}</p>
+      <Standings room={room} match={match} />
+      {me.wants_next && waiting.length > 0 && <p className="quiet">Menunggu {waiting.map((s) => s.name).join(", ")}</p>}
+    </Dialog>
+  );
+}
+
+/** Peringkat semua pemain di akhir permainan. */
+export function Standings({ room, match }: { room: Room; match: Match }) {
+  const { ranks } = match.result!;
+  const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
+  const { by } = standing(match, room.rules, 0);
+  return (
+    <>
       <ol className="standings">
         {order.map((i) => {
           const end = standing(match, room.rules, i);
@@ -629,8 +644,7 @@ function Result({ room, match }: { room: Room; match: Match }) {
           );
         })}
       </ol>
-      {me.score !== undefined && <p className="quiet">★ skor: jumlah menang di room ini</p>}
-      {me.wants_next && waiting.length > 0 && <p className="quiet">Menunggu {waiting.map((s) => s.name).join(", ")}</p>}
-    </Dialog>
+      {room.rules.show_score && <p className="quiet">★ skor: jumlah menang di room ini</p>}
+    </>
   );
 }

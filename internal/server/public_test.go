@@ -112,7 +112,7 @@ func TestPublicListShowsOnlyIntendedFields(t *testing.T) {
 		keys = append(keys, "host."+k)
 	}
 	slices.Sort(keys)
-	if got := strings.Join(keys, " "); got != "can_join code host host.avatar host.name locked max packs players state" {
+	if got := strings.Join(keys, " "); got != "can_join can_watch code host host.avatar host.name locked max packs players state" {
 		t.Fatalf("isi daftar berubah: %s", got)
 	}
 }

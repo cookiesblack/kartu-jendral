@@ -82,6 +82,7 @@ type Manager struct {
 	mu       sync.Mutex
 	rooms    map[string]*Room // menurut kode
 	byPlayer map[int64]*Room
+	watching map[int64]*Room // room yang ditonton, lihat Room.watchers
 	stopped  bool
 	stop     chan struct{}
 }
@@ -133,7 +134,7 @@ func NewManager(o Options) *Manager {
 	if o.Log == nil {
 		o.Log = slog.Warn
 	}
-	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, stop: make(chan struct{})}
+	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, watching: map[int64]*Room{}, stop: make(chan struct{})}
 	go m.janitor()
 	go m.saver()
 	return m
@@ -224,6 +225,7 @@ func (m *Manager) Shutdown() {
 	}
 	clear(m.rooms)
 	clear(m.byPlayer)
+	clear(m.watching)
 }
 
 // closeRoom dipanggil dengan kedua kunci dipegang.
@@ -251,6 +253,10 @@ func (m *Manager) closeRoom(r *Room) {
 			s.client.Send(RoomMessage{Type: "room", Reason: "Room ditutup."})
 		}
 	}
+	for id := range r.watchers {
+		delete(m.watching, id)
+	}
+	r.dropWatchers("Room ditutup.")
 	delete(m.rooms, r.code)
 	m.opts.Recorder.RoomClosed(r.id, time.Now())
 }
@@ -303,6 +309,7 @@ func (m *Manager) Connect(p Player, c Client) {
 // Disconnect melepas sambungan. Kursinya tetap disimpan supaya pemain bisa
 // kembali.
 func (m *Manager) Disconnect(p Player, c Client) {
+	m.watcherGone(p.ID, c)
 	r := m.roomOf(p.ID)
 	if r == nil {
 		return
@@ -387,8 +394,7 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 	} else {
 		r.name, r.pin = name, pin
 	}
-
-	return m.open(r)
+	return m.openFor(r)
 }
 
 // newRoom menyiapkan room kosong tanpa mendaftarkannya. Dipanggil dengan
@@ -408,6 +414,24 @@ func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, er
 		opts: &m.opts, id: crand.Text(), code: code, mode: mode,
 		hostID: host.ID, rules: cfg, status: StatusLobby,
 	}, nil
+}
+
+// openFor membuka room untuk pemain yang mungkin sedang menonton room lain.
+func (m *Manager) openFor(r *Room) error {
+	stopped := []Client{}
+	for _, s := range r.seats {
+		if !s.bot && m.watching[s.player.ID] != nil {
+			m.unwatch(s.player.ID, nil, s.client)
+			stopped = append(stopped, s.client)
+		}
+	}
+	err := m.open(r)
+	if err != nil {
+		for _, c := range stopped {
+			c.Send(RoomMessage{Type: "room"})
+		}
+	}
+	return err
 }
 
 // open mendaftarkan room beserta pemain yang sudah duduk. Latihan dan duel
@@ -453,7 +477,7 @@ func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Confi
 	}
 	r.addSeat(a, false, ca)
 	r.addSeat(b, false, cb)
-	return m.open(r)
+	return m.openFor(r)
 }
 
 // Join memasukkan pemain ke room lewat kode. ip dipakai untuk membatasi tebakan
@@ -475,6 +499,7 @@ func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 	defer r.mu.Unlock()
 	if _, s := r.seatOf(p.ID); s != nil {
 		// Kembali ke kursi sendiri, termasuk setelah sempat menekan keluar.
+		m.unwatch(p.ID, r, c)
 		s.left, s.client = false, c
 		m.byPlayer[p.ID] = r
 		r.connectionChanged(s)
@@ -492,6 +517,7 @@ func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 	if err := r.admit(p, pin, ip); err != nil {
 		return err
 	}
+	m.unwatch(p.ID, r, c)
 	r.addSeat(p, false, c)
 	r.emptySince = time.Time{}
 	m.byPlayer[p.ID] = r
@@ -517,7 +543,9 @@ type Listing struct {
 	Packs   int    `json:"packs"`
 	State   string `json:"state"`
 	CanJoin bool   `json:"can_join"`
-	Locked  bool   `json:"locked"` // PIN akan diminta
+	// CanWatch berarti room ini boleh ditonton.
+	CanWatch bool `json:"can_watch"`
+	Locked   bool `json:"locked"` // PIN akan diminta
 }
 
 const maxListings = 50
@@ -573,16 +601,21 @@ func (r *Room) listing(p Player) (Listing, bool) {
 	}
 	_, mine := r.seatOf(p.ID) // yang sempat keluar boleh kembali ke kursinya
 	l.CanJoin = l.State == ListingOpen || mine != nil
+	l.CanWatch = r.watchable() && mine == nil
 	l.Locked = r.pin != "" && mine == nil
 	return l, true
 }
 
-// Leave mengeluarkan pemain. Di tengah pertandingan kursinya diteruskan bot
+// Leave mengeluarkan pemain atau penonton. Di tengah pertandingan kursinya diteruskan bot
 // supaya yang lain bisa menyelesaikan permainan.
 func (m *Manager) Leave(p Player) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.byPlayer[p.ID]
+	if r == nil && m.watching[p.ID] != nil {
+		m.unwatch(p.ID, nil, nil)
+		return nil
+	}
 	if r == nil {
 		return m.notInRoom()
 	}
@@ -712,6 +745,9 @@ func (m *Manager) SetRules(p Player, cfg rules.Config) error {
 			return &Error{"too_many_players", "Pemain di room sudah melebihi batas aturan itu."}
 		}
 		r.rules = cfg
+		if !r.watchable() {
+			r.dropWatchers("Pembuat room mematikan fitur menonton.")
+		}
 		return nil
 	})
 }

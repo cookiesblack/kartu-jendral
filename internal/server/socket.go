@@ -328,6 +328,8 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 	case "join":
 		p = s.refresh(p)
 		return s.entered(p, s.Rooms.Join(p, c, req.Code, req.PIN, c.ip))
+	case "watch": // menonton room publik
+		return s.Rooms.Watch(p, c, req.Code, req.PIN, c.ip)
 	case "pin": // kosong berarti dihapus
 		return s.Rooms.SetPIN(p, req.PIN)
 	case "name": // kosong kembali ke nama pembuat room

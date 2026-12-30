@@ -146,7 +146,7 @@ var scripts = []script{
 			}
 			return s + " Pilih 888 dan 55."
 		},
-		done:  say("888+55 mengalahkan 666+33. Dengan JJ tidak boleh, karena J lebih tinggi dari 8."),
+		done:  say("888+55 mengalahkan 666+33. Dengan JJ tidak boleh, karena J lebih tinggi dari 8. Hanya 333 yang boleh membawa pasangan lebih tinggi."),
 		retry: "Itu sah, tapi coba dengan tiga kartu sama dan pasangannya.",
 	},
 	{

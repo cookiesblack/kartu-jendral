@@ -17,7 +17,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
       show: rules.allow_full,
       name: "Tiga sama + pasangan",
       cards: ["8H", "8S", "8C", "5D", "5C"],
-      note: "Pasangannya harus lebih rendah. Dikalahkan bentuk yang sama dengan tiga sama yang lebih tinggi.",
+      note: "Pasangannya harus lebih rendah. Hanya 333 yang boleh membawa pasangan lebih tinggi, misalnya 333+KK. Dikalahkan bentuk yang sama dengan tiga sama yang lebih tinggi.",
     },
     {
       show: rules.allow_runs,
@@ -327,7 +327,7 @@ const groups: { title: string; fields: Field[] }[] = [
     fields: [
       { key: "allow_pairs", label: "Pasangan saja", options: yesNo("Boleh", "Tidak") },
       { key: "allow_triples", label: "Tiga sama", options: yesNo("Boleh", "Tidak") },
-      { key: "allow_full", label: "Tiga sama + pasangan lebih rendah", options: yesNo("Boleh", "Tidak") },
+      { key: "allow_full", label: "Tiga sama + pasangan", options: yesNo("Boleh", "Tidak") },
       { key: "allow_runs", label: "Seri", options: yesNo("Boleh", "Tidak") },
       {
         key: "run_min",

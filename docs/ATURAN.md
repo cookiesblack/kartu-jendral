@@ -14,7 +14,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 4. Kalau tidak ada yang bisa melawan, pemain terakhir bebas membuka lagi, dengan satuan atau kombinasi. Kombinasi hanya dilawan menurut aturannya sendiri di bawah ini.
 5. Urutannya 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2. Kartu 2 adalah yang tertinggi di antara kartu biasa, dan Joker mengalahkannya.
    **Joker hanya mengalahkan kartu satuan sewarna:** Joker hitam untuk ♣ dan ♠, Joker merah untuk ♦ dan ♥ (`joker_color`, bisa dilonggarkan per room).
-6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
+6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. **Khusus 3 3 3** boleh membawa pasangan yang lebih tinggi, misalnya 3 3 3 + K K, karena tidak ada yang lebih rendah dari 3. Kekuatannya tetap dilihat dari tiga kartunya. Pasangan saja tidak boleh, dan Joker tidak bisa jadi pasangan.
 7. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
 8. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
 9. Empat kartu sama adalah **KARTU JENDRAL**. Keempatnya **hanya bisa dikeluarkan untuk membunuh Joker** yang baru dikeluarkan lawan, bukan saat membuka putaran atau melawan kartu lain (`four_when`, bisa dilonggarkan per room). Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang masih memegang kartu kalah tanpa peringkat.

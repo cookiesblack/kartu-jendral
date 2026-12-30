@@ -304,8 +304,15 @@ func TestIdentify(t *testing.T) {
 		{"8H 8C 8D 5S 5C", config(), Full},
 		{"5S 8C 5C 8D 8H", config(), Full},
 		{"2H 2C 2D AS AC", config(), Full},
+		{"3H 3C 3D KS KC", config(), Full}, // hanya 333 boleh membawa pasangan lebih tinggi
+		{"4S 4C 3H 3C 3D", config(), Full},
+		{"3H 3C 3D 2S 2C", config(), Full},
+		{"3H 3C 3D KS KC", config(noFull), ""},
+		{"4H 4C 4D KS KC", config(), ""},
+		{"3H 3C 3D JR JB", config(), ""},
+		{"3H 3C 3D KS QC", config(), ""},
+		{"3H 3C 3D 3H 3C", config(func(c *Config) { c.Packs = 2 }), ""},
 		{"8H 8C 8D 9S 9C", config(), ""}, // pasangan lebih tinggi
-		{"3H 3C 3D 2S 2C", config(), ""},
 		{"8H 8C 8D 5S 5C", config(noFull), ""},
 		{"8H 8C 8D 5S 6C", config(), ""},
 		{"8H 8C 8D 5S", config(), ""},
@@ -1328,5 +1335,26 @@ func TestDrawLeftover(t *testing.T) {
 	s.Pile[0] = s.Pile[1]
 	if _, err := Restore(cfg, s); err == nil {
 		t.Fatal("kartu berlipat harus ditolak")
+	}
+}
+
+// 333 membawa pasangan lebih tinggi, dan kekuatannya tetap dari tiga samanya.
+func TestThreesCarryHigherPair(t *testing.T) {
+	g := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "3C 3D 3H KC KD 5S", "4C 4D 4H 3S 6D 6H", "9C 9D 9H 5C 5D TS")
+	combo, err := g.Check(0, cards(t, "3C 3D 3H KC KD"))
+	if err != nil || combo.Kind != Full || combo.Top().Rank != Rank3 {
+		t.Fatalf("%+v %v", combo, err)
+	}
+	if !slices.ContainsFunc(g.LegalMoves(0), func(c Combo) bool { return c.Kind == Full && c.Cards[3].Rank == RankKing }) {
+		t.Fatal("333+KK harus ditawarkan")
+	}
+	play(t, g, 0, "3C 3D 3H KC KD")
+	wantErr(t, g.Play(1, cards(t, "4C 4D 4H 6D 6H")), "invalid_combo")
+	pass(t, g, 1)
+	play(t, g, 2, "9C 9D 9H 5C 5D")
+
+	full := func(s string) Combo { c, _ := config().Identify(cards(t, s)); return c }
+	if config().Beats(full("3C 3D 3H 2C 2D"), full("4C 4D 4H 3S 3C")) || config().Beats(full("3C 3D 3H 2C 2D"), full("3C 3D 3H 4C 4D")) {
+		t.Fatal("pasangannya tidak menentukan")
 	}
 }

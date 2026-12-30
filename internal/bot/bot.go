@@ -126,7 +126,8 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 	}
 	groups := func(count ranks) int {
 		n, pairs := 0, 0 // pairs: pasangan lebih rendah yang belum menumpang
-		for _, k := range count {
+		threes := 0      // tiga sama bernilai 3, yang boleh membawa pasangan lebih tinggi
+		for r, k := range count {
 			for cfg.AllowTriples && k >= 3 { // bisa berulang dengan beberapa pack
 				n++
 				k -= 3
@@ -138,7 +139,12 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 					}
 				}
 			}
+			if rules.Rank(r) == rules.Rank3 && cfg.AllowFull {
+				threes = n
+			}
 			switch {
+			case k == 2 && threes > 0 && rules.Rank(r) > rules.Rank3 && rules.Rank(r) <= rules.Rank2:
+				threes-- // keluar bersama 333
 			case k == 2 && cfg.AllowPairs:
 				n++
 				pairs++

@@ -22,7 +22,7 @@ var (
 	ErrNotInHand   = &Error{"card_not_in_hand", "Kartu itu tidak ada di tanganmu."}
 	ErrBadCombo    = &Error{"invalid_combo", "Kartu itu bukan kombinasi yang sah."}
 	ErrLonePair    = &Error{"invalid_combo", "Pasangan harus menyertai tiga kartu sama yang lebih tinggi."}
-	ErrPairTooHigh = &Error{"invalid_combo", "Pasangannya harus lebih rendah dari tiga kartu samanya."}
+	ErrPairTooHigh = &Error{"invalid_combo", "Pasangannya harus lebih rendah. Hanya 333 yang boleh membawa pasangan lebih tinggi."}
 	ErrMixedRun    = &Error{"invalid_combo", "Seri harus satu simbol, misalnya 5♠ 6♠ 7♠."}
 	ErrTooManySame = &Error{"invalid_combo", "Cukup empat kartu bernilai sama, tidak boleh lebih."}
 	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}

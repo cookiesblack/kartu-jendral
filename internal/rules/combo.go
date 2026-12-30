@@ -9,7 +9,7 @@ const (
 	Single Kind = "single"
 	Pair   Kind = "pair"
 	Triple Kind = "triple"
-	Full   Kind = "full" // tiga sama ditambah pasangan yang lebih rendah
+	Full   Kind = "full" // tiga sama ditambah pasangan, lihat pairFits
 	Run    Kind = "run"
 	Four   Kind = "four"
 )
@@ -64,13 +64,18 @@ func (c Config) Identify(cards []Card) (Combo, bool) {
 		return combo, true
 	}
 
-	// Pasangan lebih rendah selalu berada di depan setelah diurutkan. Tiga sama
-	// dengan pasangan yang lebih tinggi sengaja tidak dikenali.
-	if len(sorted) == 5 && sameRank(sorted[:2]) && sameRank(sorted[2:]) {
-		if !c.AllowFull {
-			return Combo{}, false
+	// Pasangan yang lebih rendah berada di depan setelah diurutkan.
+	if len(sorted) == 5 {
+		triple, pair := sorted[2:], sorted[:2]
+		if sameRank(sorted[:3]) {
+			triple, pair = sorted[:3], sorted[3:]
 		}
-		return Combo{Kind: Full, Cards: slices.Concat(sorted[2:], sorted[:2])}, true
+		if sameRank(triple) && sameRank(pair) {
+			if !c.AllowFull || !pairFits(triple[0].Rank, pair[0].Rank) {
+				return Combo{}, false
+			}
+			return Combo{Kind: Full, Cards: slices.Concat(triple, pair)}, true
+		}
 	}
 
 	if !c.AllowRuns || len(sorted) < c.RunMin {
@@ -93,6 +98,13 @@ func (c Config) Identify(cards []Card) (Combo, bool) {
 	}
 	combo.Kind = Run
 	return combo, true
+}
+
+// pairFits melaporkan apakah tiga sama bernilai triple boleh membawa pasangan
+// bernilai pair. Pasangannya harus lebih rendah, kecuali untuk 333, karena tidak
+// ada yang lebih rendah dari 3.
+func pairFits(triple, pair Rank) bool {
+	return pair < triple || triple == Rank3 && pair > Rank3
 }
 
 func sameRank(cards []Card) bool {
@@ -207,7 +219,10 @@ func (c Config) combosIn(hand []Card, must *Card, fits func(size int) bool) []Co
 			continue
 		}
 		for _, triple := range subsets(byRank[r], 3) {
-			for q := Rank3; q < r; q++ {
+			for q := Rank3; q <= Rank2; q++ {
+				if !pairFits(r, q) {
+					continue
+				}
 				for _, pair := range subsets(byRank[q], 2) {
 					add(slices.Concat(triple, pair))
 				}

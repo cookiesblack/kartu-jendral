@@ -2,6 +2,7 @@ package bot
 
 import (
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"github.com/cookiesblack/kartu-jendral/internal/rules"
@@ -81,5 +82,28 @@ func TestBotBeatsRandomPlayer(t *testing.T) {
 	t.Logf("bot menang %d dari %d", wins, games)
 	if wins*100 < games*65 {
 		t.Errorf("bot hanya menang %d dari %d lawan pemain acak", wins, games)
+	}
+}
+
+func TestTurnsLeftWithThrees(t *testing.T) {
+	hand := func(s string) (out []rules.Card) {
+		for _, f := range strings.Fields(s) {
+			var c rules.Card
+			if err := c.UnmarshalJSON([]byte(`"` + f + `"`)); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, c)
+		}
+		return out
+	}
+	for s, want := range map[string]int{
+		"3C 3D 3H KC KD":          1, // pasangan lebih tinggi menumpang
+		"3C 3D 3H KC KD QC QD":    3,
+		"4C 4D 4H KC KD":          3,
+		"3C 3D 3H 5C 5D 9C 9D 9H": 2,
+	} {
+		if got := turnsLeft(rules.DefaultConfig(), hand(s)); got != want {
+			t.Errorf("%s: %d langkah, mau %d", s, got, want)
+		}
 	}
 }

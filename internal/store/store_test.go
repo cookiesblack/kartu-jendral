@@ -209,7 +209,7 @@ func TestPlayersAndMatches(t *testing.T) {
 
 	// Satu pertandingan sungguhan lewat Manager dan Recorder.
 	rec := NewRecorder(s)
-	rooms := room.NewManager(room.Options{Recorder: rec, BotDelay: func() time.Duration { return time.Millisecond }})
+	rooms := room.NewManager(room.Options{Recorder: rec, BotDelay: func() time.Duration { return time.Millisecond }, DealLimit: -1})
 	done := make(chan room.View, 1000)
 	c := clientFunc(func(msg any) {
 		if m, ok := msg.(room.RoomMessage); ok && m.Room != nil {

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
 import { Card, SIGNS, almostFour, cardName, comboName, copies, isJoker, sortHand } from "./Card";
+import { Arriving, Deal, planDeal, type DealPlan } from "./Deal";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
@@ -11,8 +12,9 @@ import { Dialog, HelpButton, SoundToggle } from "./ui";
 /** Nama tingkat lawan komputer. */
 export const LEVELS: Record<Level, string> = { easy: "Mudah", medium: "Sedang", hard: "Sulit" };
 
-export function Table({ room, match, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
+export function Table({ room, match: live, receivedAt }: { room: Room; match: Match; receivedAt: number }) {
   const { you, seats } = room;
+  const { match, plan, flip, finish } = useDeal(live);
   const myTurn = match.turn === you;
   const [open, setOpen] = useState<"" | "help" | "leave">("");
   const [stage, setStage] = useStage(match);
@@ -27,7 +29,7 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
   };
 
   return (
-    <main className="table" data-turn={myTurn || undefined}>
+    <main className={`table ${plan ? "dealing" : flip ? "dealt" : ""}`} data-turn={myTurn || undefined}>
       <nav>
         <button className="link" onClick={() => setOpen("leave")}>
           Keluar
@@ -39,12 +41,13 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
 
       <ul className={`opponents n${others.length}`}>
         {others.map((i) => (
-          <Opponent key={seats[i].id} room={room} match={match} seat={i} receivedAt={receivedAt} />
+          <Opponent key={seats[i].id} room={room} match={match} seat={i} receivedAt={receivedAt} plan={plan} />
         ))}
       </ul>
 
       <Pile room={room} match={match} from={from} />
       <Hand key={match.no} room={room} match={match} receivedAt={receivedAt} />
+      {plan && <Deal key={match.no} plan={plan} you={you} onDone={finish} />}
 
       {open === "help" && <HowToPlay rules={room.rules} onClose={() => setOpen("")} />}
       {open === "leave" && (
@@ -75,6 +78,33 @@ export function Table({ room, match, receivedAt }: { room: Room; match: Match; r
   );
 }
 
+/**
+ * Selama kartu dibagikan, meja tampil tanpa giliran dan tanpa hasil, supaya
+ * tidak ada yang terbaca sebelum kartunya sampai. plan ada selama animasinya
+ * tampil di layar ini, dan server menunggu sampai semua layar selesai.
+ */
+function useDeal(live: Match) {
+  const [seen, setSeen] = useState(0);
+  const [flip, setFlip] = useState(false);
+  const watch = !!live.deal?.watch && seen !== live.no;
+  const plan = useMemo(() => (watch ? planDeal(live) : null), [watch, live.no]);
+  const was = useRef(false);
+  useLayoutEffect(() => {
+    const landed = was.current && !watch;
+    was.current = watch;
+    if (!landed) return;
+    setFlip(true); // kartu sendiri dibuka
+    const t = setTimeout(() => setFlip(false), 500);
+    return () => clearTimeout(t);
+  }, [watch]);
+  const finish = () => {
+    setSeen(live.no);
+    request("dealt", { turn: { match: live.no, seq: 0 } });
+  };
+  const match: Match = live.deal ? { ...live, turn: -1, result: undefined, mine: { hand: live.mine.hand, playable: [], can_pass: false, can_declare: false } } : live;
+  return { match, plan, flip, finish };
+}
+
 /** Setelah kartu terakhir mendarat: pesta dulu, baru papan hasil. */
 function useStage(match: Match) {
   const over = !!match.result;
@@ -92,7 +122,7 @@ function useStage(match: Match) {
 
 /** Suara dan getar untuk kejadian baru sejak kiriman terakhir. */
 function useEffects(room: Room, match: Match) {
-  const last = useRef({ no: 0, seq: 0, low: "" });
+  const last = useRef({ no: 0, seq: 0, turn: -1, low: "" });
   useEffect(() => {
     const seen = last.current;
     const fresh = seen.no === match.no;
@@ -103,13 +133,13 @@ function useEffects(room: Room, match: Match) {
     const low = match.counts.map((n, i) => (i !== room.you && n === 1 ? i : "")).join();
     if (match.result) {
       // Suara akhir permainan ikut dengan tampilannya, lihat Finale.
-    } else if (match.turn === room.you && (!fresh || events.length)) {
+    } else if (match.turn === room.you && (!fresh || events.length || seen.turn !== match.turn)) {
       sounds.turn();
       navigator.vibrate?.(30);
     } else if (fresh && low !== seen.low && events.some((e) => match.counts[e.seat] === 1)) {
       sounds.warn();
     }
-    last.current = { no: match.no, seq: match.seq, low };
+    last.current = { no: match.no, seq: match.seq, turn: match.turn, low };
   }, [room, match]);
 }
 
@@ -124,7 +154,7 @@ function useTimeLeft(match: Match, receivedAt: number): number | null {
   return limited ? Math.max(0, match.time_left_ms - Math.max(0, now - receivedAt)) : null;
 }
 
-function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match; seat: number; receivedAt: number }) {
+function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null }) {
   const s = room.seats[seat];
   const count = match.counts[seat];
   const turn = match.turn === seat;
@@ -151,7 +181,7 @@ function Opponent({ room, match, seat, receivedAt }: { room: Room; match: Match;
       <span className="ring" style={{ "--part": part } as CSSProperties}>
         <Avatar id={s.avatar} />
         <span className={`count ${count > 0 && count <= 3 ? "low" : ""}`} aria-label={`sisa ${count} kartu`}>
-          {count}
+          {plan ? <Arriving plan={plan} seat={seat} /> : count}
         </span>
       </span>
       <b>{s.name}</b>
@@ -176,7 +206,7 @@ export function Pile({ room, match, from }: { room: Room; match: Match; from: (s
           <>
             <b>{name(top.seat)}</b> mengeluarkan {comboName(top.combo!.kind, top.combo!.cards.length).replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase())}
           </>
-        ) : match.turn === room.you ? (
+        ) : match.deal ? null : match.turn === room.you ? (
           <>{cleared ? "Semua pass. " : ""}Kamu membuka putaran</>
         ) : (
           <>
@@ -294,7 +324,8 @@ export function Hand({
   const rows = wide ? (hand.length > 20 ? 2 : 1) : hand.length > 20 ? 3 : hand.length > 9 ? 2 : 1;
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
-  const me = match.passed[room.you] ? "Kamu pass di putaran ini" : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
+  const others = room.seats.some((s, i) => i !== room.you && !s.bot && s.connected);
+  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.passed[room.you] ? "Kamu pass di putaran ini" : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
 
   return (
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">

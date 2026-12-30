@@ -52,6 +52,11 @@ function noise(at: number, length: number, volume: number, freq: number, type: B
   src.start(ctx.currentTime + at);
 }
 
+// Kocokan: deretan bunyi kartu pendek yang jaraknya acak.
+function riffle() {
+  for (let t = 0; t < 0.4; t += 0.014 + Math.random() * 0.022) noise(t, 0.03, 0.1 + Math.random() * 0.14, 2200 + Math.random() * 1800, "bandpass");
+}
+
 const slap = () => noise(0, 0.09, 0.5, 1500, "bandpass");
 
 // Dentuman: nada rendah yang turun, ditambah desis pendek.
@@ -75,6 +80,8 @@ const chord = (freqs: number[], at: number, length: number, volume = 0.07) =>
 
 export const sounds = {
   play: slap,
+  shuffle: riffle,
+  deal: () => noise(0, 0.05, 0.22, 2600, "bandpass"),
   pass: () => tone(150, 0, 0.14, 0.12, "sine"),
   turn: () => (tone(660, 0, 0.16), tone(880, 0.1, 0.22)),
   warn: () => (tone(520, 0, 0.1, 0.08, "square"), tone(520, 0.14, 0.1, 0.08, "square")),

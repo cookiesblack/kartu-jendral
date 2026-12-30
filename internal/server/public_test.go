@@ -33,7 +33,8 @@ func (p *player) listUntil(what string, ok func([]room.Listing) bool) {
 func empty(l []room.Listing) bool { return len(l) == 0 }
 
 func TestPublicRoomListedAndJoined(t *testing.T) {
-	e := newEnv(t)
+	// Pengganti pemain yang keluar tidak sempat melangkah sebelum ia kembali.
+	e := newEnv(t, func(o *room.Options) { o.BotDelay = func() time.Duration { return time.Minute } })
 	a, b, c, d := e.join("Edwin"), e.join("Meiske"), e.join("Jantje"), e.join("Rama")
 	a.must("create", "public", true, "max_players", 3)
 	if a.room.Mode != room.ModePublic || a.room.Rules.MaxPlayers != 3 {

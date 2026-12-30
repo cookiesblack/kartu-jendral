@@ -23,6 +23,9 @@ type Options struct {
 	Shuffle func([]rules.Card)
 	// BotDelay adalah jeda sebelum bot melangkah.
 	BotDelay func() time.Duration
+	// DealLimit adalah waktu paling lama menunggu animasi pembagian kartu di
+	// layar pemain. Negatif berarti tidak menunggu.
+	DealLimit time.Duration
 	// DisconnectGrace adalah waktu tunggu pemain terputus pada gilirannya.
 	DisconnectGrace time.Duration
 	// HostGrace adalah waktu tunggu sebelum hak pembuat room yang terputus
@@ -83,6 +86,9 @@ func NewManager(o Options) *Manager {
 	}
 	if o.BotDelay == nil {
 		o.BotDelay = func() time.Duration { return time.Duration(900+rand.IntN(900)) * time.Millisecond }
+	}
+	if o.DealLimit == 0 {
+		o.DealLimit = 7 * time.Second // animasinya sendiri paling lama 5 detik
 	}
 	if o.DisconnectGrace == 0 {
 		o.DisconnectGrace = 20 * time.Second
@@ -192,6 +198,7 @@ func (m *Manager) closeRoom(r *Room) {
 	}
 	r.closed = true
 	r.stopTimer()
+	r.stopDealing()
 	if r.status == StatusPlaying {
 		rec := r.record()
 		rec.EndedAt = time.Now()
@@ -272,6 +279,7 @@ func (r *Room) connectionChanged(s *seat) {
 	if r.online() == 0 {
 		r.emptySince = time.Now()
 	}
+	r.dealSeen(s) // yang baru menyambung langsung melihat kartunya
 	if r.status == StatusPlaying && r.seats[r.game.Turn()] == s {
 		r.schedule()
 	}
@@ -655,6 +663,7 @@ func (m *Manager) BackToLobby(p Player) error {
 			return ErrNotFinished
 		}
 		r.dropLeftSeats()
+		r.stopDealing()
 		r.status, r.game = StatusLobby, nil
 		for _, s := range r.seats {
 			s.wantsNext = false
@@ -691,6 +700,9 @@ func (m *Manager) move(p Player, t Turn, f func(g *rules.Game, seat int) error) 
 		if r.status != StatusPlaying {
 			return ErrNotPlaying
 		}
+		if r.dealing {
+			return ErrDealing
+		}
 		if t.Match != r.matchNo || t.Seq != r.game.Seq() {
 			return ErrStale
 		}
@@ -710,6 +722,18 @@ func (m *Manager) Play(p Player, t Turn, cards []rules.Card) error {
 func (m *Manager) Pass(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Pass) }
 
 func (m *Manager) Declare(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Declare) }
+
+// Dealt menandai animasi pembagian kartu pertandingan match sudah selesai atau
+// dilewati di layar p. Permainan mulai begitu semua layar siap.
+func (m *Manager) Dealt(p Player, match int) error {
+	return m.inRoom(p, func(r *Room, i int) error {
+		if r.dealing && match == r.matchNo && r.seats[i].watching {
+			r.dealSeen(r.seats[i])
+			r.broadcast()
+		}
+		return nil
+	})
+}
 
 // Check memeriksa pilihan kartu tanpa memainkannya.
 func (m *Manager) Check(p Player, cards []rules.Card) (combo rules.Combo, err error) {

@@ -131,6 +131,7 @@ var (
 	ErrNotHost      = &Error{"not_host", "Hanya pembuat room yang bisa melakukan itu."}
 	ErrNotLobby     = &Error{"not_in_lobby", "Itu hanya bisa dilakukan sebelum pertandingan mulai."}
 	ErrNotPlaying   = &Error{"not_playing", "Pertandingan belum berjalan."}
+	ErrDealing      = &Error{"dealing", "Kartunya masih dibagikan."}
 	ErrNotFinished  = &Error{"not_finished", "Pertandingan belum selesai."}
 	ErrStale        = &Error{"stale_action", "Meja sudah berubah, langkah itu tidak dipakai."}
 	ErrBadSeat      = &Error{"bad_seat", "Kursi itu tidak bisa dikosongkan."}
@@ -145,6 +146,7 @@ type seat struct {
 	client    Client // nil kalau bot atau terputus
 	left      bool   // keluar di tengah pertandingan, dimainkan bot
 	wantsNext bool
+	watching  bool      // animasi pembagian kartu sedang tampil di layarnya
 	goneSince time.Time // kapan terputus, kalau client nil
 }
 
@@ -171,7 +173,10 @@ type Room struct {
 	matchID     string
 	matchNo     int
 	startedAt   time.Time
-	dealer      int
+	dealer      int // penerima kartu pertama di pertandingan berikutnya
+	dealing     bool
+	dealFirst   int // penerima kartu pertama di pertandingan ini
+	dealTimer   *time.Timer
 	prevRanks   []int
 	prevSeatIDs []int
 	turnStarted time.Time
@@ -303,11 +308,13 @@ func (r *Room) startMatch() error {
 			prev = nil
 		}
 	}
-	game, err := rules.NewGame(r.rules, len(r.seats), deck, r.dealer%len(r.seats), prev)
+	first := r.dealer % len(r.seats)
+	game, err := rules.NewGame(r.rules, len(r.seats), deck, first, prev)
 	if err != nil {
 		return &Error{"cannot_start", err.Error()}
 	}
 	r.dealer++
+	r.dealFirst = first
 	r.game = game
 	r.matchNo++
 	r.matchID = rand.Text()
@@ -317,8 +324,69 @@ func (r *Room) startMatch() error {
 		s.wantsNext = false
 	}
 	r.opts.Recorder.MatchStarted(r.record())
+	r.startDealing()
 	r.afterMove()
 	return nil
+}
+
+// startDealing menahan giliran pertama selama kartu dikocok dan dibagikan di
+// layar pemain. Kartunya sendiri sudah terbagi. Layar yang lambat atau diam
+// paling lama menahan meja sampai DealLimit.
+func (r *Room) startDealing() {
+	r.stopDealing()
+	if r.opts.DealLimit < 0 {
+		return
+	}
+	for _, s := range r.seats {
+		s.watching = s.client != nil
+		r.dealing = r.dealing || s.watching
+	}
+	if !r.dealing {
+		return
+	}
+	match := r.matchNo
+	r.dealTimer = time.AfterFunc(r.opts.DealLimit, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.closed || !r.dealing || r.matchNo != match {
+			return
+		}
+		r.endDealing()
+		r.broadcast()
+	})
+}
+
+func (r *Room) stopDealing() {
+	if r.dealTimer != nil {
+		r.dealTimer.Stop()
+	}
+	r.dealing = false
+	for _, s := range r.seats {
+		s.watching = false
+	}
+}
+
+// dealSeen mencatat layar s tidak lagi menampilkan pembagian kartu, dan memulai
+// giliran pertama kalau tidak ada lagi yang ditunggu.
+func (r *Room) dealSeen(s *seat) {
+	s.watching = false
+	if !r.dealing {
+		return
+	}
+	for _, s := range r.seats {
+		if s.watching {
+			return
+		}
+	}
+	r.endDealing()
+}
+
+func (r *Room) endDealing() {
+	r.stopDealing()
+	if r.status == StatusPlaying {
+		r.turnStarted = time.Now()
+		r.schedule()
+	}
 }
 
 func (r *Room) record() MatchRecord {
@@ -364,6 +432,9 @@ func (r *Room) stopTimer() {
 // awal giliran, jadi putus-sambung tidak menambah waktu.
 func (r *Room) schedule() {
 	r.stopTimer()
+	if r.dealing {
+		return // dijadwalkan endDealing
+	}
 	s := r.seats[r.game.Turn()]
 	match, seq := r.matchNo, r.game.Seq()
 

@@ -37,6 +37,11 @@ type Options struct {
 	// SeatGrace adalah waktu tunggu sebelum pemain yang terputus kehilangan
 	// kursinya di room publik yang sedang tidak bermain.
 	SeatGrace time.Duration
+	// Permanent adalah room yang selalu ada. Countdown adalah hitungan mundurnya
+	// sesudah semua siap, ReadyTime waktu tunggu untuk yang belum menekan Siap,
+	// dan ResultTime lamanya hasil permainan tampil sebelum kembali ke lobi.
+	Permanent                        []Permanent
+	Countdown, ReadyTime, ResultTime time.Duration
 	// IdleTTL menutup room yang tidak punya pemain tersambung.
 	IdleTTL time.Duration
 	// PINLock adalah lama percobaan PIN dikunci setelah terlalu banyak salah.
@@ -115,6 +120,15 @@ func NewManager(o Options) *Manager {
 	if o.SeatGrace == 0 {
 		o.SeatGrace = time.Minute
 	}
+	if o.Countdown == 0 {
+		o.Countdown = 5 * time.Second
+	}
+	if o.ReadyTime == 0 {
+		o.ReadyTime = time.Minute
+	}
+	if o.ResultTime == 0 {
+		o.ResultTime = 25 * time.Second // pesta kemenangannya sendiri beberapa detik
+	}
 	if o.IdleTTL == 0 {
 		o.IdleTTL = 10 * time.Minute
 	}
@@ -135,6 +149,9 @@ func NewManager(o Options) *Manager {
 		o.Log = slog.Warn
 	}
 	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, watching: map[int64]*Room{}, stop: make(chan struct{})}
+	for i := range o.Permanent {
+		m.rooms[o.Permanent[i].Code] = m.emptyPermanent(&m.opts.Permanent[i])
+	}
 	go m.janitor()
 	go m.saver()
 	return m
@@ -142,7 +159,11 @@ func NewManager(o Options) *Manager {
 
 func (m *Manager) janitor() {
 	shortest := min(m.opts.IdleTTL, m.opts.HostGrace, m.opts.SeatGrace)
-	tick := time.NewTicker(max(shortest/6, 10*time.Millisecond))
+	every := shortest / 6
+	if len(m.opts.Permanent) > 0 {
+		every = min(every, time.Second, m.opts.ReadyTime/6, m.opts.ResultTime/6)
+	}
+	tick := time.NewTicker(max(every, 10*time.Millisecond))
 	defer tick.Stop()
 	for {
 		select {
@@ -187,6 +208,10 @@ func (m *Manager) sweepRoom(r *Room) {
 			return
 		}
 	}
+	if r.permanent != nil {
+		m.sweepPermanent(r)
+		return
+	}
 	if r.hostGone(m.opts.HostGrace) {
 		for _, s := range r.seats {
 			if s.client != nil {
@@ -215,6 +240,7 @@ func (m *Manager) Shutdown() {
 		r.stopDealing()
 		r.stopVote()
 		r.stopReturning()
+		r.stopCountdown()
 		for range 500 { // antrean penyimpanan yang penuh ditunggu paling lama 5 detik
 			if r.save() {
 				break
@@ -238,6 +264,7 @@ func (m *Manager) closeRoom(r *Room) {
 	r.stopDealing()
 	r.stopVote()
 	r.stopReturning()
+	r.stopCountdown()
 	if r.status == StatusPlaying && r.game.Settle() {
 		r.recordResult() // sudah ada pemenangnya, jadi kemenangan itu tetap dihitung
 	} else if r.status == StatusPlaying {
@@ -253,13 +280,18 @@ func (m *Manager) closeRoom(r *Room) {
 			s.client.Send(RoomMessage{Type: "room", Reason: "Room ditutup."})
 		}
 	}
+	delete(m.rooms, r.code)
+	if r.permanent != nil {
+		m.reopen(r)
+	}
 	for id := range r.watchers {
 		delete(m.watching, id)
 	}
 	r.dropWatchers("Room ditutup.")
-	delete(m.rooms, r.code)
 	m.opts.Recorder.RoomClosed(r.id, time.Now())
 }
+
+func newID() string { return crand.Text() }
 
 const codeChars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789" // tanpa huruf yang mirip angka
 
@@ -342,6 +374,7 @@ func (r *Room) connectionChanged(s *seat) {
 			r.opts.Log("pertandingan ulang gagal", "room", r.code, "error", err)
 		}
 	}
+	r.readyChanged()
 	r.tally() // yang keluar tidak ditunggu lagi
 	r.broadcast()
 }
@@ -403,7 +436,7 @@ func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, er
 	if m.stopped {
 		return nil, ErrUpdating
 	}
-	if len(m.rooms) >= m.opts.MaxRooms {
+	if len(m.rooms)-len(m.opts.Permanent) >= m.opts.MaxRooms {
 		return nil, ErrBusy
 	}
 	code := newCode()
@@ -411,7 +444,7 @@ func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, er
 		code = newCode()
 	}
 	return &Room{
-		opts: &m.opts, id: crand.Text(), code: code, mode: mode,
+		opts: &m.opts, id: newID(), code: code, mode: mode,
 		hostID: host.ID, rules: cfg, status: StatusLobby,
 	}, nil
 }
@@ -508,6 +541,9 @@ func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 	if r.kicked[p.ID] {
 		return ErrKicked
 	}
+	if r.permanent != nil && r.status == StatusFinished {
+		return ErrRoomResult
+	}
 	if r.status != StatusLobby {
 		return ErrRoomPlaying
 	}
@@ -518,9 +554,14 @@ func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 		return err
 	}
 	m.unwatch(p.ID, r, c)
+	if r.permanent != nil && len(r.seats) == 0 {
+		// Baru sekarang room permanen dicatat, atas nama orang pertama yang duduk.
+		m.opts.Recorder.RoomOpened(RoomRecord{ID: r.id, Code: r.code, Mode: r.mode, HostID: p.ID, At: time.Now()})
+	}
 	r.addSeat(p, false, c)
 	r.emptySince = time.Time{}
 	m.byPlayer[p.ID] = r
+	r.readyChanged()
 	r.broadcast()
 	return nil
 }
@@ -546,19 +587,32 @@ type Listing struct {
 	// CanWatch berarti room ini boleh ditonton.
 	CanWatch bool `json:"can_watch"`
 	Locked   bool `json:"locked"` // PIN akan diminta
+	// Permanent berarti room ini selalu ada dan tidak punya pemilik.
+	Permanent bool `json:"permanent,omitempty"`
 }
 
 const maxListings = 50
 
 // PublicRooms mendaftar room publik untuk p, yang bisa dimasuki lebih dulu.
-// Room tanpa pemain tersambung dan room yang pernah mengeluarkan p tidak
+// Room permanen selalu di atas, juga saat kosong. Room lain yang tanpa pemain
+// tersambung dan room yang pernah mengeluarkan p tidak
 // ditampilkan.
 func (m *Manager) PublicRooms(p Player) []Listing {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := []Listing{}
+	out, top := []Listing{}, []Listing{}
+	for _, x := range m.opts.Permanent {
+		r := m.rooms[x.Code]
+		if r == nil {
+			continue // server sedang berhenti
+		}
+		r.mu.Lock()
+		l, _ := r.listing(p)
+		r.mu.Unlock()
+		top = append(top, l)
+	}
 	for _, r := range m.rooms {
-		if r.mode != ModePublic { // mode tidak pernah berubah
+		if r.mode != ModePublic || r.permanent != nil { // mode tidak pernah berubah
 			continue
 		}
 		r.mu.Lock()
@@ -577,14 +631,14 @@ func (m *Manager) PublicRooms(p Player) []Listing {
 		// Yang hampir penuh lebih dulu, supaya cepat bisa mulai.
 		return cmp.Or(cmp.Compare(a.Max-a.Players, b.Max-b.Players), cmp.Compare(a.Code, b.Code))
 	})
-	return out[:min(len(out), maxListings)]
+	return append(top, out[:min(len(out), maxListings)]...)
 }
 
 func (r *Room) listing(p Player) (Listing, bool) {
-	if r.kicked[p.ID] || r.online() == 0 {
+	if r.kicked[p.ID] || r.online() == 0 && r.permanent == nil {
 		return Listing{}, false
 	}
-	l := Listing{Code: r.code, Name: r.name, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen}
+	l := Listing{Code: r.code, Name: r.name, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen, Permanent: r.permanent != nil}
 	for _, s := range r.seats {
 		if !s.left || r.status == StatusPlaying { // kursi yang ditinggal dimainkan bot
 			l.Players++
@@ -661,6 +715,9 @@ func (m *Manager) Kick(p Player, seatID int) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.permanent != nil {
+		return ErrNoOwner
+	}
 	if r.hostID != p.ID {
 		return ErrNotHost
 	}
@@ -695,6 +752,9 @@ func (m *Manager) Kick(p Player, seatID int) error {
 // asHost menjalankan f untuk pembuat room, lalu mengirim keadaan baru.
 func (m *Manager) asHost(p Player, f func(*Room) error) error {
 	return m.inRoom(p, func(r *Room, _ int) error {
+		if r.permanent != nil {
+			return ErrNoOwner
+		}
 		if r.hostID != p.ID {
 			return ErrNotHost
 		}
@@ -768,18 +828,16 @@ func (m *Manager) BackToLobby(p Player) error {
 		if r.status != StatusFinished {
 			return ErrNotFinished
 		}
-		r.dropLeftSeats()
-		r.stopDealing()
-		r.status, r.game = StatusLobby, nil
-		for _, s := range r.seats {
-			s.wantsNext = false
-		}
+		r.toLobby()
 		return nil
 	})
 }
 
 // Rematch mencatat persetujuan main lagi, dan memulai begitu semua setuju.
 func (m *Manager) Rematch(p Player) error {
+	if r := m.roomOf(p.ID); r != nil && r.permanent != nil {
+		return m.Ready(p, true)
+	}
 	return m.inRoom(p, func(r *Room, i int) error {
 		if r.status != StatusFinished {
 			return ErrNotFinished

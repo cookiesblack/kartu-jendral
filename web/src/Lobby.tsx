@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import { ask, copyFrom, loadPresets, notify } from "./net";
 import { FriendButton } from "./People";
+import { sounds } from "./sound";
+import { useTimeLeft } from "./Table";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import { roomName, type Preset, type Room, type RulesConfig } from "./types";
 import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, Score, SoundToggle } from "./ui";
 
-export function Lobby({ room }: { room: Room }) {
+export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [open, setOpen] = useState<"" | "rules" | "help">("");
   const host = room.you === room.host;
@@ -59,7 +61,7 @@ export function Lobby({ room }: { room: Room }) {
               <span>
                 <b>{s.name}</b>
                 <small>
-                  {[i === room.you && "Kamu", i === room.host && "Pembuat room", s.bot && "Komputer", !s.connected && "Terputus"]
+                  {[i === room.you && "Kamu", i === room.host && "Pembuat room", s.bot && "Komputer", !s.connected && "Terputus", room.permanent && s.connected && (s.wants_next ? "Siap" : "Belum siap")]
                     .filter(Boolean)
                     .join(", ") || "Siap"}
                 </small>
@@ -99,7 +101,9 @@ export function Lobby({ room }: { room: Room }) {
       </section>
 
       <div className="dock">
-        {host ? (
+        {room.permanent ? (
+          <Ready room={room} receivedAt={receivedAt} />
+        ) : host ? (
           <button className="primary" disabled={missing > 0} onClick={() => ask("start")}>
             {missing > 0 ? `Butuh ${missing} pemain lagi` : "Mulai main"}
           </button>
@@ -130,6 +134,60 @@ export function Lobby({ room }: { room: Room }) {
         </Dialog>
       )}
     </main>
+  );
+}
+
+/** Tombol Siap di room permanen, yang mulai sendiri begitu semua siap. */
+function Ready({ room, receivedAt }: { room: Room; receivedAt: number }) {
+  const me = room.seats[room.you];
+  const [busy, setBusy] = useState(false);
+  const late = !!me.late_in_ms;
+  useEffect(() => {
+    if (!late) return;
+    sounds.turn();
+    navigator.vibrate?.([60, 40, 60]);
+  }, [late]);
+  return (
+    <>
+      <ReadyNote room={room} receivedAt={receivedAt} />
+      <button
+        className={me.wants_next ? "" : "primary"}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          ask("ready", { accept: !me.wants_next }).finally(() => setBusy(false));
+        }}
+      >
+        {me.wants_next ? "Batal siap" : "Siap"}
+      </button>
+    </>
+  );
+}
+
+/** Apa yang ditunggu room permanen, untuk pemain dan penonton. */
+export function ReadyNote({ room, receivedAt }: { room: Room; receivedAt: number }) {
+  const { seats, rules } = room;
+  const me = seats[room.you];
+  const start = useTimeLeft({ time_left_ms: room.start_in_ms ?? 0 }, receivedAt);
+  const late = useTimeLeft({ time_left_ms: me?.late_in_ms ?? 0 }, receivedAt);
+  const missing = rules.min_players - seats.length;
+  const waiting = seats.filter((s) => !s.wants_next && s !== me).map((s) => s.name);
+  if (start !== null) {
+    return (
+      <p role="status">
+        Semua siap. Mulai dalam <b>{Math.max(1, Math.ceil(start / 1000))}</b>
+      </p>
+    );
+  }
+  if (late !== null) return <p>Yang lain sudah siap. Tekan Siap dalam {Math.ceil(late / 1000)} detik, atau kamu jadi penonton.</p>;
+  return (
+    <p role="status">
+      {missing > 0
+        ? `Butuh ${missing} pemain lagi. Permainan mulai setelah semua siap.`
+        : me && !me.wants_next
+          ? "Tekan Siap. Permainan mulai setelah semua siap."
+          : `Menunggu ${waiting.join(", ")} menekan Siap.`}
+    </p>
   );
 }
 

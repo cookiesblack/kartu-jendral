@@ -156,6 +156,8 @@ type seat struct {
 	goneSince time.Time // kapan terputus, kalau client nil
 	emotes    float64   // sisa jatah emotikon waktu emotedAt
 	emotedAt  time.Time
+	idleSince time.Time // terakhir duduk atau mengubah kesiapan, lihat Permanent
+	lateSince time.Time // sejak kapan yang lain menunggu ia menekan Siap
 }
 
 func (s *seat) human() bool { return !s.bot && !s.left }
@@ -196,6 +198,11 @@ type Room struct {
 	vote        *vote // usulan kocok ulang yang sedang berjalan
 	voteID      int
 
+	permanent  *Permanent  // nil untuk room buatan pemain
+	finishedAt time.Time   // kapan pertandingan terakhir selesai
+	startAt    time.Time   // akhir hitungan mundur, kosong kalau tidak berjalan
+	countdown  *time.Timer // hitungan mundur sesudah semua siap
+
 	emptySince time.Time // kapan pemain terakhir terputus
 	dirty      bool      // berubah sejak terakhir disimpan
 
@@ -215,7 +222,7 @@ func (r *Room) seatOf(playerID int64) (int, *seat) {
 
 func (r *Room) addSeat(p Player, isBot bool, c Client) {
 	r.nextSeatID++
-	r.seats = append(r.seats, &seat{id: r.nextSeatID, player: p, bot: isBot, client: c})
+	r.seats = append(r.seats, &seat{id: r.nextSeatID, player: p, bot: isBot, client: c, idleSince: time.Now()})
 }
 
 func (r *Room) addBot() error {
@@ -275,6 +282,9 @@ func (r *Room) humans() int {
 // passHost memberikan hak pembuat room ke pemain lain kalau yang lama pergi.
 // Pemain yang sedang tersambung didahulukan.
 func (r *Room) passHost() {
+	if r.permanent != nil {
+		return // tidak punya pemilik
+	}
 	if _, s := r.seatOf(r.hostID); s != nil && s.human() {
 		return
 	}
@@ -321,6 +331,9 @@ func (r *Room) nextStarter() int {
 }
 
 func (r *Room) startMatch() error {
+	if r.permanent != nil {
+		r.rules = r.permanent.Rules // aturan bawaan bisa berubah sejak permainan sebelumnya
+	}
 	if len(r.seats) < r.rules.MinPlayers {
 		return &Error{"not_enough_players", fmt.Sprintf("Butuh minimal %d pemain. Ajak teman atau tambah komputer.", r.rules.MinPlayers)}
 	}
@@ -343,7 +356,7 @@ func (r *Room) startMatch() error {
 	r.startedAt = time.Now()
 	r.status = StatusPlaying
 	for _, s := range r.seats {
-		s.wantsNext, s.placed = false, false
+		s.wantsNext, s.placed, s.lateSince = false, false, time.Time{}
 	}
 	r.stopReturning()
 	r.opts.Recorder.MatchStarted(r.record())
@@ -432,7 +445,7 @@ func (r *Room) afterMove() {
 		return
 	}
 	r.stopTimer()
-	r.status = StatusFinished
+	r.status, r.finishedAt = StatusFinished, time.Now()
 	r.prevRanks = r.game.Ranks()
 	r.prevSeats = slices.Clone(r.seats)
 	r.addScores(r.prevRanks)
@@ -557,7 +570,7 @@ func (r *Room) apply(turn int, d bot.Decision) error {
 // tryNextMatch memulai pertandingan ulang kalau semua pemain yang masih
 // tersambung sudah setuju.
 func (r *Room) tryNextMatch() error {
-	if r.status != StatusFinished || r.returning {
+	if r.status != StatusFinished || r.returning || r.permanent != nil {
 		return nil
 	}
 	voted := 0

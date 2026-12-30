@@ -134,7 +134,9 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .rooms { display: grid; gap: 8px; max-height: 292px; overflow-y: auto; }
 .rooms li { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .rooms .avatar { width: 44px; }
-.rooms li > span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.rooms li > .always { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #0003; color: var(--kuningan); font-size: 22px; }
+.rooms .closed .always { opacity: .55; }
+.rooms li > span:not(.always) { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .rooms b { display: flex; align-items: center; min-width: 0; }
 .rooms b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
 .rooms b > .lock { flex: none; }

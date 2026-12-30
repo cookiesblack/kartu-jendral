@@ -161,6 +161,7 @@ export function connect() {
         return;
       }
       if (!msg.room?.watching) remember("");
+      else if (watched.code !== msg.room.code) remember(msg.room.code); // kursinya dilepas server
       set({ status: "online", updating: false, loaded: true, room: msg.room, roomAt: performance.now(), ...(msg.room && { door: null }) });
       if (msg.reason) notify(msg.reason);
       if (first) loadPeople();

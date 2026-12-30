@@ -128,3 +128,72 @@ func TestMatchCountsOnce(t *testing.T) {
 		t.Fatal("hasil pertama yang berlaku")
 	}
 }
+
+// Room permanen baru punya baris di database selama ada orangnya.
+func TestPermanentRoomRows(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	a, _, _ := s.CreatePlayer(ctx, "Edwin", "yaki", "v1", "")
+	b, _, _ := s.CreatePlayer(ctx, "Meiske", "yaki", "v1", "")
+	start := func() (*room.Manager, *Recorder, room.Kept) {
+		saved, err := s.SavedRooms(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := NewRecorder(s)
+		m := room.NewManager(room.Options{
+			Recorder: rec, DealLimit: -1, SaveEvery: 10 * time.Millisecond, Countdown: time.Millisecond,
+			Permanent: room.DefaultPermanent(rules.DefaultConfig()),
+		})
+		kept := m.Restore(saved)
+		if err := s.CloseOthers(ctx, kept); err != nil {
+			t.Fatal(err)
+		}
+		return m, rec, kept
+	}
+	open := func() int { return count(t, s, `SELECT COUNT(*) FROM rooms WHERE status = 'open'`) }
+	m, rec, _ := start()
+	time.Sleep(50 * time.Millisecond)
+	m.Shutdown()
+	rec.Close()
+	if n := count(t, s, `SELECT COUNT(*) FROM rooms`); n != 0 {
+		t.Fatalf("room kosong tercatat: %d", n)
+	}
+
+	m, rec, _ = start()
+	ca, cb := lastView{make(chan room.View, 1000)}, lastView{make(chan room.View, 1000)}
+	for i, p := range []room.Player{a, b} {
+		if err := m.Join(p, []lastView{ca, cb}[i], "BREBO", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []room.Player{a, b} {
+		if err := m.Ready(p, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for v := range ca.views {
+		if v.Status == room.StatusPlaying {
+			break
+		}
+	}
+	m.Shutdown()
+	rec.Close()
+	if n := open(); n != 1 {
+		t.Fatalf("%d room terbuka", n)
+	}
+
+	m, rec, kept := start()
+	if len(kept.Rooms) != 1 || len(kept.Matches) != 1 {
+		t.Fatalf("%+v", kept)
+	}
+	m.Leave(a)
+	m.Leave(b)
+	if l := m.PublicRooms(a); len(l) != 2 || l[0].Players != 0 || !l[0].CanJoin {
+		t.Fatalf("%+v", l)
+	}
+	m.Shutdown()
+	rec.Close()
+	if n := open() + count(t, s, `SELECT COUNT(*) FROM room_states`); n != 0 {
+		t.Fatal("room yang ditinggal harus ditutup")
+	}
+}

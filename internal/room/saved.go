@@ -111,6 +111,10 @@ func (r *Room) snapshot() ([]byte, error) {
 
 // save menyerahkan keadaan room ke Recorder. false berarti harus dicoba lagi.
 func (r *Room) save() bool {
+	if r.permanent != nil && len(r.seats) == 0 {
+		r.dirty = false
+		return true // room permanen yang kosong dibuat lagi dari pengaturan
+	}
 	b, err := r.snapshot()
 	if err != nil {
 		r.opts.Log("room tidak bisa disimpan", "room", r.code, "error", err)
@@ -188,17 +192,25 @@ func (m *Manager) restore(row SavedRoom) (r *Room, err error) {
 	if s.Version != savedVersion {
 		return nil, fmt.Errorf("versi %d tidak dikenal", s.Version)
 	}
-	if len(s.Code) != 5 || m.rooms[s.Code] != nil || !slices.Contains([]string{ModePrivate, ModePublic, ModePractice}, s.Mode) ||
+	old, permanent := m.rooms[s.Code], m.permanentOf(s.Code)
+	if permanent != nil && old != nil && len(old.seats) == 0 && s.Mode == ModePublic {
+		old = nil // yang kosong digantikan
+	}
+	if len(s.Code) != 5 || old != nil || !slices.Contains([]string{ModePrivate, ModePublic, ModePractice}, s.Mode) ||
 		!slices.Contains([]string{StatusLobby, StatusPlaying, StatusFinished}, s.Status) || len(s.Seats) > rules.HardMaxPlayers {
 		return nil, errors.New("isinya tidak cocok")
 	}
 	now := time.Now()
 	r = &Room{
 		opts: &m.opts, id: row.ID, code: s.Code, mode: s.Mode, name: s.Name, hostID: s.HostID, level: s.Level,
-		status: s.Status, nextSeatID: s.NextSeatID, matchNo: s.MatchNo, dealer: s.Dealer, scores: s.Scores, turnStarted: now, emptySince: now, dirty: true,
+		status: s.Status, nextSeatID: s.NextSeatID, matchNo: s.MatchNo, dealer: s.Dealer, scores: s.Scores, turnStarted: now, finishedAt: now, emptySince: now, dirty: true, permanent: permanent,
 	}
 	for _, x := range s.Seats {
 		x := x.seat()
+		x.idleSince, x.lateSince = now, time.Time{}
+		if permanent != nil {
+			x.wantsNext = false // semua menekan Siap lagi sesudah tersambung
+		}
 		x.goneSince = now.Add(m.opts.ReturnGrace) // waktu tunggu biasa baru dihitung sesudahnya
 		if x.human() && (x.player.ID == 0 || m.byPlayer[x.player.ID] != nil) {
 			return nil, errors.New("pemainnya sudah di room lain")
@@ -224,6 +236,12 @@ func (m *Manager) restore(row SavedRoom) (r *Room, err error) {
 	if badRules != nil {
 		r.rules = rules.DefaultConfig()
 		r.rules.MaxPlayers = max(r.rules.MaxPlayers, len(r.seats))
+	}
+	if permanent != nil {
+		r.name = permanent.Name
+		if r.status == StatusLobby {
+			r.rules = permanent.Rules
+		}
 	}
 	if len(s.PrevRanks) == len(s.PrevSeats) {
 		r.prevRanks = s.PrevRanks

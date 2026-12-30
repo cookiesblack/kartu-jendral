@@ -242,14 +242,15 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
         <ul className="rooms">
           {rooms.map((r) => (
             <li key={r.code} className={r.can_join ? "" : "closed"}>
-              <Avatar id={r.host.avatar} />
+              {r.permanent ? <span className="always" aria-hidden="true">★</span> : <Avatar id={r.host.avatar} />}
               <span>
                 <b>
                   <span>{roomName(r.name, r.host.name)}</span>
                   {r.locked && <LockIcon />}
                 </b>
                 <small>
-                  {r.name && `${r.host.name}, `}
+                  {r.name && !r.permanent && `${r.host.name}, `}
+                  {r.permanent && r.players === 0 && "Selalu buka, "}
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                   {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
                 </small>

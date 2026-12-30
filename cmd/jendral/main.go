@@ -159,7 +159,7 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 	}
 
 	recorder := store.NewRecorder(db)
-	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots, Secret: []byte(cfg.DBPassword)})
+	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots, Secret: []byte(cfg.DBPassword), Permanent: room.DefaultPermanent(presets[0].Config)})
 	kept := rooms.Restore(saved)
 	if err := db.CloseOthers(ctx, kept); err != nil {
 		return err

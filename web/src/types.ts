@@ -67,6 +67,7 @@ export interface Seat {
   connected: boolean;
   left: boolean;
   wants_next: boolean;
+  late_in_ms?: number; // sisa waktu menekan Siap di room permanen, kalau yang lain sudah menunggu
   score?: number; // jumlah menang di room ini, tidak ada kalau disembunyikan atau kursinya diganti komputer
 }
 
@@ -117,6 +118,8 @@ export interface Room {
   you: number; // -1 untuk penonton
   watching?: boolean; // ini kiriman untuk penonton
   watchers?: number; // jumlah penonton
+  permanent?: boolean; // tanpa pemilik, mulai setelah semua menekan Siap
+  start_in_ms?: number; // hitungan mundur sebelum mulai
   host: number;
   seats: Seat[];
   match?: Match;
@@ -133,6 +136,7 @@ export interface Listing {
   can_join: boolean;
   can_watch: boolean;
   locked: boolean; // PIN akan diminta
+  permanent?: boolean; // selalu ada, tanpa pemilik
 }
 
 export interface Reply {

@@ -36,6 +36,10 @@ type View struct {
 	Match    *MatchView `json:"match,omitempty"`
 	Locked   bool       `json:"locked"`        // memakai PIN
 	PIN      string     `json:"pin,omitempty"` // hanya untuk pembuat room
+	// Permanent berarti room ini tidak punya pemilik dan mulai setelah semua siap.
+	Permanent bool `json:"permanent,omitempty"`
+	// StartInMS adalah sisa hitungan mundur sebelum permainan mulai.
+	StartInMS int64 `json:"start_in_ms,omitempty"`
 }
 
 type SeatView struct {
@@ -47,7 +51,8 @@ type SeatView struct {
 	Connected bool   `json:"connected"`
 	Left      bool   `json:"left"`
 	WantsNext bool   `json:"wants_next"`
-	Score     *int   `json:"score,omitempty"` // skor di room ini, tidak ada kalau disembunyikan, lihat score
+	LateInMS  int64  `json:"late_in_ms,omitempty"` // sisa waktu menekan Siap, kalau yang lain sudah menunggu
+	Score     *int   `json:"score,omitempty"`      // skor di room ini, tidak ada kalau disembunyikan, lihat score
 }
 
 type MatchView struct {
@@ -100,12 +105,15 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != "", Watching: me == watcherSeat, Watchers: len(r.watchers)}
+	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != "", Watching: me == watcherSeat, Watchers: len(r.watchers), Permanent: r.permanent != nil, StartInMS: left(r.startAt), Seats: []SeatView{}}
 	for i, s := range r.seats {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
 			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
 			WantsNext: s.wantsNext, Score: r.score(s),
+		}
+		if !s.lateSince.IsZero() {
+			seat.LateInMS = left(s.lateSince.Add(r.opts.ReadyTime))
 		}
 		if s.player.Member && me != watcherSeat {
 			seat.Code = s.player.Code()

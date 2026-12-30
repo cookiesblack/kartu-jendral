@@ -3,6 +3,7 @@ import { Avatar } from "./Avatar";
 import { Floats } from "./Emotes";
 import { ask, enterRoom, useNet } from "./net";
 import { HowToPlay } from "./Rules";
+import { ReadyNote } from "./Lobby";
 import { Opponent, Pile, Standings, Vote, useCue, useEffects, useStage } from "./Table";
 import { roomName, type Match, type Room } from "./types";
 import { Dialog, HelpButton, Score, SoundToggle } from "./ui";
@@ -25,7 +26,7 @@ export function Watch({ room, receivedAt }: { room: Room; receivedAt: number }) 
         <SoundToggle />
         <HelpButton onClick={() => setHelp(true)} />
       </nav>
-      {table ? <WatchTable room={room} match={match} receivedAt={receivedAt} /> : <Waiting room={room} />}
+      {table ? <WatchTable room={room} match={match} receivedAt={receivedAt} /> : <Waiting room={room} receivedAt={receivedAt} />}
       {help && <HowToPlay rules={room.rules} onClose={() => setHelp(false)} />}
     </main>
   );
@@ -132,7 +133,7 @@ function useLaid(match: Match, list: RefObject<HTMLUListElement | null>) {
 }
 
 /** Lobi dari mata penonton. */
-function Waiting({ room }: { room: Room }) {
+function Waiting({ room, receivedAt }: { room: Room; receivedAt: number }) {
   const { seats, rules } = room;
   const host = seats[room.host]?.name;
   const full = seats.length >= rules.max_players;
@@ -151,17 +152,18 @@ function Waiting({ room }: { room: Room }) {
               <Avatar id={s.avatar} />
               <span>
                 <b>{s.name}</b>
-                <small>{[i === room.host && "Pembuat room", s.bot && "Komputer", !s.connected && "Terputus"].filter(Boolean).join(", ") || "Siap"}</small>
+                <small>{[i === room.host && "Pembuat room", s.bot && "Komputer", !s.connected && "Terputus"].filter(Boolean).join(", ") || (room.permanent && !s.wants_next ? "Belum siap" : "Siap")}</small>
               </span>
               {seats.some((x) => x.score) && <Score seats={seats} seat={s} />}
             </li>
           ))}
         </ul>
-        <p>{full ? "Room ini penuh." : "Masih ada kursi kosong."} Kamu bisa terus menonton sampai permainannya mulai.</p>
+        <p>{full ? "Room ini penuh." : seats.length ? "Masih ada kursi kosong." : "Belum ada pemain."} Kamu bisa terus menonton sampai permainannya mulai.</p>
       </section>
       <div className="dock">
+        {room.permanent && <ReadyNote room={room} receivedAt={receivedAt} />}
         {full ? (
-          <p>Menunggu {host} memulai</p>
+          !room.permanent && <p>Menunggu {host} memulai</p>
         ) : (
           <button className="primary" onClick={() => enterRoom(room.code)}>
             Ikut main

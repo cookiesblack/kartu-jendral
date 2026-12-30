@@ -320,7 +320,7 @@ export function Vote({ room, vote, receivedAt }: { room: Room; vote: NonNullable
   );
 }
 
-function useTimeLeft(match: { time_left_ms: number }, receivedAt: number): number | null {
+export function useTimeLeft(match: { time_left_ms: number }, receivedAt: number): number | null {
   const [now, setNow] = useState(() => performance.now());
   const limited = match.time_left_ms > 0;
   useEffect(() => {
@@ -644,7 +644,7 @@ function Result({ room, match }: { room: Room; match: Match }) {
           <button onClick={() => ask("leave")}>Keluar</button>
           {room.mode !== "practice" && room.you === room.host && <button onClick={() => ask("lobby")}>Ke room</button>}
           <button className="primary" disabled={me.wants_next} onClick={() => ask("rematch")}>
-            {me.wants_next ? "Menunggu…" : "Main lagi"}
+            {me.wants_next ? "Menunggu…" : room.permanent ? "Siap main lagi" : "Main lagi"}
           </button>
         </>
       }

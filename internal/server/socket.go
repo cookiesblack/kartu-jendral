@@ -368,6 +368,8 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.Rooms.Reshuffle(p, req.Turn.Match)
 	case "vote":
 		return s.Rooms.Vote(p, req.Vote, req.Accept)
+	case "ready": // siap main di room permanen, atau batal
+		return s.Rooms.Ready(p, req.Accept)
 	case "rematch":
 		return s.Rooms.Rematch(p)
 	case "lobby":

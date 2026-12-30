@@ -109,7 +109,7 @@ export function App() {
   } else if (room.watching) {
     screen = <Watch room={room} receivedAt={net.roomAt} />;
   } else if (room.status === "lobby" || !room.match) {
-    screen = <Lobby room={room} />;
+    screen = <Lobby room={room} receivedAt={net.roomAt} />;
   } else {
     screen = <Table room={room} match={room.match} receivedAt={net.roomAt} />;
   }

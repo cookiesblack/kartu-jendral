@@ -24,12 +24,15 @@ type View struct {
 	Opponents  []int          // sisa kartu lawan yang masih bermain
 	CanPass    bool
 	CanDeclare bool
+	CanDraw    bool
 	Answering  bool // bisa membalas KARTU JENDRAL dengan Joker, atau kalah
 }
 
-// Decision adalah langkah pilihan. Cards kosong tanpa Declare berarti pass.
+// Decision adalah langkah pilihan. Cards kosong tanpa Declare atau Draw berarti
+// pass.
 type Decision struct {
 	Declare bool
+	Draw    bool // menarik kartu sisa
 	Cards   []rules.Card
 }
 
@@ -49,6 +52,7 @@ func ViewOf(g *rules.Game) View {
 		Leading:    g.Trick() == nil,
 		CanPass:    g.CheckPass(seat) == nil,
 		CanDeclare: g.CheckDeclare(seat) == nil,
+		CanDraw:    g.CheckDraw(seat) == nil,
 		Answering:  g.Answering(),
 	}
 	for s, n := range g.Counts() {
@@ -61,7 +65,8 @@ func ViewOf(g *rules.Game) View {
 
 // Choose menilai setiap langkah dari sisa kartu yang ditinggalkannya: makin
 // sedikit langkah lagi untuk habis makin baik, dan kartu terkuat disimpan
-// selama belum ada lawan yang hampir habis.
+// selama belum ada lawan yang hampir habis. Kartu sisa tidak pernah ditarik: di
+// ribuan permainan percobaan, menariknya tidak pernah menambah kemenangan.
 func Choose(v View) Decision {
 	if v.CanDeclare {
 		return Decision{Declare: true}

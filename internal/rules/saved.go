@@ -15,6 +15,7 @@ const SavedVersion = 1
 // log.
 type Saved struct {
 	Hands     [][]Card  `json:"hands"`
+	Pile      []Card    `json:"pile,omitempty"`
 	Turn      int       `json:"turn"`
 	Trick     *Trick    `json:"trick,omitempty"`
 	Passed    []bool    `json:"passed"`
@@ -32,7 +33,7 @@ type Saved struct {
 // Save menyalin keadaan pertandingan. Hasilnya dipakai sebelum permainan
 // bergerak lagi, karena sebagian isinya masih dipakai bersama.
 func (g *Game) Save() Saved {
-	return Saved{g.hands, g.turn, g.trick, g.passed, g.out, g.opening, g.startedBy, g.answering, g.seq, g.over, g.reason, g.ranks, g.history}
+	return Saved{g.hands, g.pile, g.turn, g.trick, g.passed, g.out, g.opening, g.startedBy, g.answering, g.seq, g.over, g.reason, g.ranks, g.history}
 }
 
 // Restore melanjutkan pertandingan yang disimpan. Keadaan yang tidak masuk akal
@@ -69,6 +70,9 @@ func Restore(cfg Config, s Saved) (*Game, error) {
 			return nil, fmt.Errorf("kursi %d tidak cocok dengan daftar yang sudah habis", i)
 		}
 	}
+	if err := take(s.Pile); err != nil {
+		return nil, err
+	}
 	for _, a := range s.History {
 		played := a.Kind == ActPlay || a.Kind == ActDeclare
 		if !seat(a.Seat) || played != (a.Combo != nil) || played && len(a.Combo.Cards) == 0 {
@@ -98,7 +102,7 @@ func Restore(cfg Config, s Saved) (*Game, error) {
 		return nil, errors.New("giliran tidak cocok")
 	}
 	return &Game{
-		cfg: cfg, hands: hands, turn: s.Turn, trick: s.Trick, passed: s.Passed, out: s.Out, opening: s.Opening,
+		cfg: cfg, hands: hands, pile: s.Pile, turn: s.Turn, trick: s.Trick, passed: s.Passed, out: s.Out, opening: s.Opening,
 		startedBy: s.StartedBy, answering: s.Answering, seq: s.Seq, over: s.Over, reason: s.Reason, ranks: s.Ranks, history: s.History,
 	}, nil
 }

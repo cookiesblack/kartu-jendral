@@ -136,6 +136,30 @@ function useDeal(live: Match) {
   return { match, plan, flip, finish };
 }
 
+/** Apakah langkah terakhir seseorang di putaran ini menarik kartu sisa. */
+function drew(match: Match, seat: number): boolean {
+  const round = match.recent.slice(match.recent.findLastIndex((e) => e.kind === "clear") + 1);
+  return round.findLast((e) => e.seat === seat)?.kind === "draw";
+}
+
+/** Kartu yang baru ditarik, sampai pemiliknya bermain lagi. */
+function useDrawn(match: Match, you: number): CardCode | null {
+  const { no, seq, recent } = match;
+  const { hand } = match.mine;
+  const last = useRef({ no, seq, hand });
+  const [drawn, setDrawn] = useState<CardCode | null>(null);
+  useLayoutEffect(() => {
+    const seen = last.current;
+    last.current = { no, seq, hand };
+    if (seen.no !== no) return setDrawn(null);
+    const mine = recent.findLast((e) => e.seq > seen.seq && e.seat === you && e.kind !== "clear");
+    if (!mine) return; // orang lain yang bermain
+    const rest = [...seen.hand];
+    setDrawn(mine.kind === "draw" ? (hand.find((c) => !rest.includes(c) || !rest.splice(rest.indexOf(c), 1)) ?? null) : null);
+  }, [match]);
+  return drawn;
+}
+
 /** Setelah kartu terakhir mendarat: pesta dulu, baru papan hasil. */
 function useStage(match: Match) {
   const over = !!match.result;
@@ -159,7 +183,7 @@ function useEffects(room: Room, match: Match) {
     const fresh = seen.no === match.no;
     const events = match.recent.filter((e) => fresh && e.seq > seen.seq);
     if (events.some((e) => e.kind === "play" || e.kind === "declare")) sounds.play();
-    else if (events.some((e) => e.kind === "pass")) sounds.pass();
+    else if (events.some((e) => e.kind === "pass" || e.kind === "draw")) sounds.pass();
 
     const place = match.places[room.you];
     const low = match.counts.map((n, i) => (i !== room.you && n === 1 ? i : "")).join();
@@ -308,11 +332,13 @@ function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: 
       ? `Peringkat ${match.places[seat]}`
       : match.passed[seat]
         ? "Pass"
-        : s.left
-          ? "Diganti komputer"
-          : !s.connected
-            ? "Terputus"
-            : "";
+        : !turn && drew(match, seat)
+          ? "Menarik kartu"
+          : s.left
+            ? "Diganti komputer"
+            : !s.connected
+              ? "Terputus"
+              : "";
   return (
     <li className={[turn && "turn", match.passed[seat] && "passed", !s.connected && "offline"].filter(Boolean).join(" ")}>
       <span className="ring" style={{ "--part": part } as CSSProperties}>
@@ -393,10 +419,12 @@ function useWide() {
   return wide;
 }
 
+type Act = "play" | "pass" | "declare" | "draw";
+
 /** Tempat langkah pemain dikirim: server room, atau pemeriksa tutorial. */
 export interface Dealer {
   check: (cards: CardCode[]) => Promise<Reply>;
-  act: (type: "play" | "pass" | "declare", cards?: CardCode[]) => Promise<boolean>;
+  act: (type: Act, cards?: CardCode[]) => Promise<boolean>;
   hint: () => Promise<Reply>;
 }
 
@@ -436,7 +464,9 @@ export function Hand({
   const wide = useWide();
   const left = useTimeLeft(match, receivedAt);
 
+  const drawn = useDrawn(match, room.you);
   const hand = copies(sortHand(mine.hand, bySuit));
+  const fresh = hand.findLast((c) => c.code === drawn)?.id;
   const chosen = hand.filter((c) => picked.includes(c.id));
   const key = chosen.map((c) => c.code).join();
 
@@ -454,7 +484,7 @@ export function Hand({
     };
   }, [key, myTurn, match.seq]);
 
-  async function act(type: "play" | "pass" | "declare", cards?: CardCode[]) {
+  async function act(type: Act, cards?: CardCode[]) {
     setBusy(true);
     const ok = await dealer.act(type, cards);
     setBusy(false);
@@ -485,7 +515,7 @@ export function Hand({
       ? `Kamu peringkat ${match.places[room.you]}. Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`
       : match.passed[room.you]
         ? "Kamu pass di putaran ini"
-        : `Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
+        : `${drew(match, room.you) ? `Kamu menarik ${drawn ? cardName(drawn) : "satu kartu"}. ` : ""}Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`;
 
   return (
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
@@ -508,9 +538,9 @@ export function Hand({
               return (
                 <button
                   key={id}
-                  className="slot"
+                  className={`slot ${id === fresh ? "fresh" : ""}`}
                   aria-pressed={on}
-                  aria-label={cardName(code)}
+                  aria-label={id === fresh ? `${cardName(code)}, baru ditarik` : cardName(code)}
                   disabled={!!match.result}
                   onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])}
                 >
@@ -522,7 +552,7 @@ export function Hand({
         ))}
       </div>
 
-      <div className="actions">
+      <div className={`actions ${match.pile && !answer ? "four" : ""}`}>
         {children ?? (match.places[room.you] && !match.result ? (
           <p>Kartumu sudah habis. Permainan lanjut sampai tersisa satu yang kalah.</p>
         ) : answer ? (
@@ -547,6 +577,12 @@ export function Hand({
             <button disabled={!myTurn || busy} onClick={hint}>
               Saran
             </button>
+            {!!match.pile && (
+              <button disabled={!mine.can_draw || busy} onClick={() => act("draw")} aria-label={`Tarik satu kartu sisa, tinggal ${match.pile}`}>
+                Tarik
+                <small>sisa {match.pile}</small>
+              </button>
+            )}
             <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", chosen.map((c) => c.code))}>
               Keluarkan
             </button>

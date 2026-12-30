@@ -58,6 +58,7 @@ type MatchView struct {
 	Table      []Event   `json:"table"`  // kartu di putaran ini, terakhir paling atas
 	Recent     []Event   `json:"recent"` // kejadian terakhir untuk animasi dan suara
 	Mine       MineView  `json:"mine"`
+	Pile       int       `json:"pile,omitempty"`       // banyaknya kartu sisa yang masih bisa ditarik
 	Answering  bool      `json:"answering,omitempty"`  // pemilik giliran bisa membalas KARTU JENDRAL dengan Joker
 	Paused     bool      `json:"paused,omitempty"`     // server baru menyala, menunggu pemain kembali
 	StartedBy  string    `json:"started_by,omitempty"` // alasan pemain pertama mulai, sampai langkah pertama
@@ -80,6 +81,7 @@ type MineView struct {
 	Opening    *rules.Card  `json:"opening,omitempty"`
 	CanPass    bool         `json:"can_pass"`
 	CanDeclare bool         `json:"can_declare"`
+	CanDraw    bool         `json:"can_draw,omitempty"`
 }
 
 type Event struct {
@@ -124,7 +126,7 @@ func (r *Room) matchView(me int) *MatchView {
 	m := &MatchView{
 		No: r.matchNo, Seq: g.Seq(), Turn: g.Turn(),
 		Counts: g.Counts(), Passed: g.Passed(), Places: g.Places(),
-		Table: []Event{}, Recent: []Event{}, Vote: r.voteView(), Paused: r.returning, Answering: g.Answering(),
+		Table: []Event{}, Recent: []Event{}, Vote: r.voteView(), Paused: r.returning, Answering: g.Answering(), Pile: g.Pile(),
 		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
 	}
 	if g.Seq() == 0 {
@@ -157,6 +159,7 @@ func (r *Room) matchView(me int) *MatchView {
 		seen := map[rules.Card]bool{}
 		m.Mine.CanPass = g.CheckPass(me) == nil
 		m.Mine.CanDeclare = g.CheckDeclare(me) == nil
+		m.Mine.CanDraw = g.CheckDraw(me) == nil
 		m.Mine.Opening = g.Opening()
 		playable := g.LegalMoves(me)
 		if m.Mine.CanDeclare {

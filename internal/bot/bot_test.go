@@ -26,6 +26,8 @@ func apply(g *rules.Game, d Decision) error {
 	switch {
 	case d.Declare:
 		return g.Declare(g.Turn())
+	case d.Draw:
+		return g.Draw(g.Turn())
 	case len(d.Cards) > 0:
 		return g.Play(g.Turn(), d.Cards)
 	}
@@ -41,6 +43,7 @@ func TestBotsAlwaysPlayLegalMoves(t *testing.T) {
 			c.EndMode = []string{rules.EndFirstOut, rules.EndRankAll}[seed/2%2]
 			c.FourKind = []string{rules.FourDeclare, rules.FourBomb, rules.FourOff}[seed%3]
 			c.JokerAnswers = seed%4 < 3
+			c.DrawLeftover, c.MaxHand = seed%7 < 5, []int{0, 7, 13}[seed/3%3]
 		})
 		for step := 0; !g.Over(); step++ {
 			if step > 1000 {

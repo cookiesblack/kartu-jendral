@@ -35,6 +35,7 @@ export interface RulesConfig {
   four_when: "anytime" | "lead" | "vs_single" | "vs_joker";
   four_suits: boolean;
   joker_answers: boolean;
+  draw_leftover: boolean;
   show_score: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;
@@ -51,7 +52,7 @@ export type Kind = "single" | "pair" | "triple" | "full" | "run" | "four";
 
 export interface GameEvent {
   seq: number;
-  kind: "play" | "pass" | "declare" | "clear";
+  kind: "play" | "pass" | "declare" | "draw" | "clear";
   seat: number;
   combo?: { kind: Kind; cards: CardCode[] };
 }
@@ -87,7 +88,9 @@ export interface Match {
     opening?: CardCode;
     can_pass: boolean;
     can_declare: boolean;
+    can_draw?: boolean;
   };
+  pile?: number; // kartu sisa yang masih bisa ditarik
   answering?: boolean; // pemilik giliran bisa membalas KARTU JENDRAL dengan Joker
   paused?: boolean; // server baru menyala, menunggu pemain lain tersambung
   started_by?: "opening_card" | "lowest_card" | "winner" | "loser"; // hanya sebelum langkah pertama

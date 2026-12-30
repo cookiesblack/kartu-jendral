@@ -72,6 +72,9 @@ type Config struct {
 	// MaxHand membatasi kartu per pemain. 0 berarti dibagi habis, tetap paling
 	// banyak HardMaxHand.
 	MaxHand int `json:"max_hand"`
+	// DrawLeftover mengizinkan pemain menarik satu kartu yang tidak ikut
+	// dibagikan sebagai ganti mengeluarkan kartu. Hanya berarti kalau ada sisanya.
+	DrawLeftover bool `json:"draw_leftover"`
 
 	OpeningCard     Card `json:"opening_card"`
 	OpeningMustPlay bool `json:"opening_must_play"`

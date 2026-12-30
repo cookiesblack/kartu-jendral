@@ -319,9 +319,12 @@ body:has(.tutorial) .toast { top: 42%; }
 .cards[data-rows="3"] .row + .row { margin-top: calc(var(--card) * -.66); }
 .slot { flex: 0 1 var(--card); min-width: 0; min-height: 0; height: calc(var(--card) * 1.42); padding: 0; border: 0; border-radius: 6px; transition: transform .12s; opacity: 1 !important; }
 .slot:last-child { flex-shrink: 0; }
+.slot.fresh .card { outline: 3px dashed var(--kuningan); outline-offset: -3px; }
 .slot[aria-pressed="true"] { transform: translateY(-15px); }
 .slot[aria-pressed="true"] .card { box-shadow: 0 0 0 3px var(--kuningan), 0 4px 10px #0007; }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 8px; padding-top: 6px; }
+.actions.four { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
+.actions small { display: block; font-size: 12px; font-weight: 400; line-height: 1.1; opacity: .8; }
 .actions p { grid-column: 1 / -1; display: grid; place-items: center; min-height: 52px; text-align: center; color: var(--redup); }
 .actions button { min-height: 52px; padding: 0 6px; background-color: #0003; }
 .actions .primary { background: var(--kuningan); font-size: 17px; }

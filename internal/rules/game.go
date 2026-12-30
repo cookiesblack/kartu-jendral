@@ -30,6 +30,8 @@ var (
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
 	ErrNoFour      = &Error{"no_four", "Kamu tidak punya Kartu Jendral, yaitu empat kartu bernilai sama."}
+	ErrNoLeftover  = &Error{"no_leftover", "Tidak ada kartu sisa yang bisa ditarik."}
+	ErrHandFull    = &Error{"hand_full", fmt.Sprintf("Kartumu sudah %d, jadi belum bisa menarik lagi.", HardMaxHand)}
 	errOpeningCode = "opening_card_required"
 )
 
@@ -54,6 +56,7 @@ const (
 	ActPlay    ActionKind = "play"
 	ActPass    ActionKind = "pass"
 	ActDeclare ActionKind = "declare"
+	ActDraw    ActionKind = "draw"  // menarik satu kartu sisa, kartunya tidak disebut
 	ActClear   ActionKind = "clear" // meja dibersihkan, Seat membuka putaran baru
 )
 
@@ -70,6 +73,7 @@ type Action struct {
 type Game struct {
 	cfg     Config
 	hands   [][]Card
+	pile    []Card // kartu sisa yang masih bisa ditarik, tertutup untuk semua
 	turn    int
 	trick   *Trick
 	passed  []bool
@@ -105,13 +109,18 @@ func NewGame(cfg Config, players int, deck []Card, firstDealt, starter int) (*Ga
 	if cfg.MaxHand > 0 {
 		limit = cfg.MaxHand
 	}
-	deck = deck[:min(len(deck), limit*players)]
+	var pile []Card
+	if n := min(len(deck), limit*players); cfg.DrawLeftover {
+		deck, pile = deck[:n], slices.Clone(deck[n:])
+	} else {
+		deck = deck[:n]
+	}
 	hands := make([][]Card, players)
 	for i, card := range deck {
 		seat := (firstDealt + i) % players
 		hands[seat] = append(hands[seat], card)
 	}
-	return start(cfg, hands, starter, func(want Card) (seats []int) {
+	g, err := start(cfg, hands, starter, func(want Card) (seats []int) {
 		for i, card := range deck {
 			if card == want {
 				seats = append(seats, (firstDealt+i)%players)
@@ -119,6 +128,11 @@ func NewGame(cfg Config, players int, deck []Card, firstDealt, starter int) (*Ga
 		}
 		return seats
 	})
+	if err != nil {
+		return nil, err
+	}
+	g.pile = pile
+	return g, nil
 }
 
 // Position adalah keadaan meja di tengah permainan.
@@ -422,6 +436,40 @@ func (g *Game) CheckPass(seat int) error {
 	return nil
 }
 
+// Draw menarik satu kartu sisa sebagai ganti mengeluarkan kartu. Gilirannya
+// selesai, tapi ia tetap ikut di putaran ini. Kalau tidak ada lagi pemain lain
+// yang bisa melawan kartu di meja, putarannya selesai seperti sesudah pass. Yang
+// menarik saat membuka putaran menyerahkan pembukaannya ke pemain berikutnya.
+func (g *Game) Draw(seat int) error {
+	if err := g.CheckDraw(seat); err != nil {
+		return err
+	}
+	hand := append(slices.Clone(g.hands[seat]), g.pile[0])
+	g.cfg.SortCards(hand)
+	g.hands[seat], g.pile = hand, g.pile[1:]
+	g.record(Action{Kind: ActDraw, Seat: seat})
+	g.advance()
+	return nil
+}
+
+// CheckDraw memvalidasi Draw tanpa mengubah keadaan.
+func (g *Game) CheckDraw(seat int) error {
+	if err := g.checkTurn(seat); err != nil {
+		return err
+	}
+	switch {
+	case g.answering:
+		return ErrAnswer
+	case !g.cfg.DrawLeftover || len(g.pile) == 0:
+		return ErrNoLeftover
+	case g.opening != nil:
+		return &Error{errOpeningCode, "Langkah pertama harus memakai " + g.opening.Label() + "."}
+	case len(g.hands[seat]) >= HardMaxHand:
+		return ErrHandFull
+	}
+	return nil
+}
+
 // Declare mengeluarkan KARTU JENDRAL, yaitu empat kartu bernilai sama. Sama
 // dengan memainkan keempat kartunya lewat Play.
 func (g *Game) Declare(seat int) error {
@@ -510,7 +558,7 @@ func (g *Game) advance() {
 	n := len(g.hands)
 	for i := 1; i < n; i++ {
 		seat := (g.turn + i) % n
-		if g.active(seat) && !g.passed[seat] && seat != g.trick.By {
+		if g.active(seat) && !g.passed[seat] && (g.trick == nil || seat != g.trick.By) {
 			g.turn = seat
 			return
 		}
@@ -626,6 +674,9 @@ func (g *Game) Counts() []int {
 	}
 	return out
 }
+
+// Pile adalah banyaknya kartu sisa yang masih bisa ditarik.
+func (g *Game) Pile() int { return len(g.pile) }
 
 func (g *Game) Config() Config    { return g.cfg }
 func (g *Game) Players() int      { return len(g.hands) }

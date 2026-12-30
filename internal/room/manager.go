@@ -796,6 +796,9 @@ func (m *Manager) Pass(p Player, t Turn) error { return m.move(p, t, (*rules.Gam
 
 func (m *Manager) Declare(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Declare) }
 
+// Draw menarik kartu sisa. Yang memilih kartunya server.
+func (m *Manager) Draw(p Player, t Turn) error { return m.move(p, t, (*rules.Game).Draw) }
+
 // Dealt menandai animasi pembagian kartu pertandingan match sudah selesai atau
 // dilewati di layar p. Permainan mulai begitu semua layar siap.
 func (m *Manager) Dealt(p Player, match int) error {

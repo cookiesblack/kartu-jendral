@@ -35,10 +35,14 @@ func ChooseLevel(v View, l Level, r *rand.Rand) Decision {
 }
 
 // chooseEasy bermain seperti pemula: sering mengeluarkan kartu sekenanya,
-// kadang pass padahal bisa melawan, dan bisa lupa punya KARTU JENDRAL.
+// kadang pass padahal bisa melawan, menarik kartu sisa, dan bisa lupa punya
+// KARTU JENDRAL.
 func chooseEasy(v View, r *rand.Rand) Decision {
 	if v.CanDeclare && r.IntN(3) == 0 {
 		return Decision{Declare: true}
+	}
+	if len(v.Moves) == 0 && v.CanDraw && r.IntN(3) == 0 {
+		return Decision{Draw: true}
 	}
 	if len(v.Moves) == 0 || v.CanPass && r.IntN(4) == 0 {
 		if v.CanPass || !v.CanDeclare {

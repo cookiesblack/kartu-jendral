@@ -543,6 +543,8 @@ func (r *Room) apply(turn int, d bot.Decision) error {
 	switch {
 	case d.Declare:
 		return r.game.Declare(turn)
+	case d.Draw:
+		return r.game.Draw(turn)
 	case len(d.Cards) > 0:
 		return r.game.Play(turn, d.Cards)
 	}

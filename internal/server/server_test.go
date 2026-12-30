@@ -436,9 +436,14 @@ func finished(v *room.View) bool {
 	return v.Status == room.StatusFinished
 }
 
-// playOne memainkan saran server pada giliran sendiri.
+// playOne memainkan saran server pada giliran sendiri, dan sesekali menarik
+// kartu sisa kalau boleh.
 func (p *player) playOne() {
 	p.t.Helper()
+	if m := p.room.Match; m.Mine.CanDraw && m.Seq%3 == 0 {
+		p.must("draw", "turn", p.turn())
+		return
+	}
 	h := p.must("hint")
 	switch {
 	case h.Declare:
@@ -499,12 +504,17 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 		{"semua peringkat, bom", func(c *rules.Config) { c.EndMode = rules.EndRankAll; c.FourKind = rules.FourBomb }},
 		{"empat sama saat dibagi", func(c *rules.Config) { c.FourKind = rules.FourInstant }},
 		{"dua pack", func(c *rules.Config) { c.Packs = 2 }},
+		{"tarik kartu sisa", func(c *rules.Config) { c.MaxHand, c.DrawLeftover = 7, true }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			e := newEnv(t, dealLimit(20*time.Millisecond)) // pesan selama pembagian ikut diperiksa
 			const n, rounds = 3, 3
 			ps := table(e, n, tc.mut)
+			limit := rules.HardMaxHand
+			if rule := ps[0].room.Rules; rule.MaxHand > 0 {
+				limit = rule.MaxHand
+			}
 			ps[0].must("start")
 			for round := 1; ; round++ {
 				finishMatch(ps...)
@@ -540,11 +550,18 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 					allowed := map[string]bool{}
 					deck, first := e.decks[no-1], (no-1)%n
 					for i, c := range deck {
-						if (first+i)%n == me && i < rules.HardMaxHand*n { // sisanya tidak dibagikan
+						if (first+i)%n == me && i < limit*n { // sisanya tidak dibagikan
 							allowed[c.String()] = true
 						}
 					}
+					drawn := limit * n // kartu sisa ditarik urut dari sini
 					for _, a := range e.rec.ended[no-1].History[:seq] {
+						if a.Kind == rules.ActDraw {
+							if a.Seat == me {
+								allowed[deck[drawn].String()] = true
+							}
+							drawn++
+						}
 						if a.Combo != nil {
 							for _, c := range a.Combo.Cards {
 								allowed[c.String()] = true

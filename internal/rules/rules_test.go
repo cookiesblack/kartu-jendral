@@ -991,7 +991,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.PassLocks = flip()
 		c.FourKind = pick(FourDeclare, FourInstant, FourBomb, FourOff)
 		c.FourWhen = pick(FourAnytime, FourOnLead, FourVsSingle, FourVsJoker)
-		c.JokerAnswers = flip()
+		c.JokerAnswers, c.DrawLeftover = flip(), flip()
 		c.EndMode = pick(EndFirstOut, EndRankAll)
 	})
 }
@@ -1016,6 +1016,10 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 		if g.Over() { // empat kartu sama sejak pembagian sudah ditunjukkan
 			dealt += 4
 		}
+		pile, draws := g.Pile(), 0
+		if want := max(0, len(deck)-dealt); cfg.DrawLeftover && pile != want || !cfg.DrawLeftover && pile != 0 {
+			t.Fatalf("seed %d: %d kartu sisa, mau %d", seed, pile, want)
+		}
 		for step := 0; !g.Over(); step++ {
 			if step > 2000 {
 				t.Fatalf("seed %d: tidak selesai, %+v", seed, cfg)
@@ -1024,6 +1028,9 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 			moves := g.LegalMoves(seat)
 			if g.CheckDeclare(seat) == nil && r.IntN(3) == 0 {
 				err = g.Declare(seat)
+			} else if g.CheckDraw(seat) == nil && r.IntN(3) == 0 {
+				err = g.Draw(seat)
+				draws++
 			} else if len(moves) > 0 && (g.CheckPass(seat) != nil || r.IntN(4) > 0) {
 				err = g.Play(seat, moves[r.IntN(len(moves))].Cards)
 			} else {
@@ -1042,8 +1049,8 @@ func TestRandomMatchesAlwaysFinish(t *testing.T) {
 				total += len(a.Combo.Cards)
 			}
 		}
-		if total != dealt {
-			t.Fatalf("seed %d: %d kartu tercatat, %d dibagikan", seed, total, dealt)
+		if total != dealt+draws || g.Pile() != pile-draws {
+			t.Fatalf("seed %d: %d kartu tercatat, %d dibagikan, %d ditarik", seed, total, dealt, draws)
 		}
 		if g.Winner() < 0 || g.Ranks()[g.Winner()] != 1 {
 			t.Fatalf("seed %d: tidak ada pemenang", seed)
@@ -1229,4 +1236,97 @@ func TestJokerAnswersJendral(t *testing.T) {
 		t.Fatal("hasilnya harus dikunci")
 	}
 	ranks(left, 2, 1)
+}
+
+// Pilihan room: menarik satu kartu sisa sebagai ganti mengeluarkan kartu.
+func TestDrawLeftover(t *testing.T) {
+	if DefaultConfig().DrawLeftover {
+		t.Fatal("bawaannya mati")
+	}
+	table := func(pile string, hands ...string) *Game {
+		t.Helper()
+		g := game(t, config(func(c *Config) { c.OpeningMustPlay, c.DrawLeftover = false, true }), hands...)
+		g.pile = cards(t, pile)
+		return g
+	}
+	draw := func(g *Game, seat, turn int) {
+		t.Helper()
+		pile, hand := g.Pile(), len(g.Hand(seat))
+		if err := g.Draw(seat); err != nil {
+			t.Fatal(err)
+		}
+		if g.Pile() != pile-1 || len(g.Hand(seat)) != hand+1 || g.Turn() != turn {
+			t.Fatalf("sisa %d, tangan %d, giliran %d, mau giliran %d", g.Pile(), len(g.Hand(seat)), g.Turn(), turn)
+		}
+		if last := g.History()[len(g.History())-1]; last.Combo != nil {
+			t.Fatal("kartu yang ditarik tidak boleh ada di riwayat")
+		}
+	}
+
+	// Yang menarik masih ikut di putaran itu, dan kartunya dipakai sesudahnya.
+	g := table("6H KS", "3C 5H", "4C 4D 9S", "4S 8D 8C")
+	play(t, g, 0, "5H")
+	draw(g, 1, 2)
+	wantErr(t, g.Draw(1), "not_your_turn")
+	pass(t, g, 2)
+	play(t, g, 1, "6H")
+	if g.Trick().By != 1 {
+		t.Fatal("kartu yang ditarik harus bisa dipakai di giliran berikutnya")
+	}
+
+	// Kalau tinggal dia yang bisa melawan, putarannya selesai.
+	g = table("6S 7S KS", "3C 5H", "4C 4D", "4S 8D")
+	play(t, g, 0, "5H")
+	draw(g, 1, 2)
+	draw(g, 2, 1)
+	pass(t, g, 1)
+	draw(g, 2, 0)
+	if g.Trick() != nil || slices.Contains(g.Passed(), true) {
+		t.Fatal("putarannya harus selesai")
+	}
+	wantErr(t, g.Draw(0), "no_leftover")
+
+	// Membuka putaran: pembukaannya pindah, melewati yang sudah habis.
+	g = table("6S", "3C", "4C 4D", "4S 8D")
+	play(t, g, 0, "3C")
+	pass(t, g, 1)
+	pass(t, g, 2) // pemenang putaran sudah habis, jadi kursi 1 membuka
+	draw(g, 1, 2)
+	if g.Trick() != nil {
+		t.Fatal("meja harus tetap kosong")
+	}
+	wantErr(t, g.Pass(2), "cannot_pass_lead")
+
+	// Kartu pembuka yang wajib tetap wajib, dan tangan tidak lebih dari 27.
+	g = table("6S", "3C 9H", "4C 4D")
+	g.opening = &cards(t, "3C")[0]
+	wantErr(t, g.Draw(0), "opening_card_required")
+	g.opening = nil
+	for len(g.hands[0]) < HardMaxHand {
+		g.hands[0] = append(g.hands[0], cards(t, "9H")...)
+	}
+	wantErr(t, g.Draw(0), "hand_full")
+	g.cfg.DrawLeftover = false
+	wantErr(t, g.Draw(0), "no_leftover")
+
+	// Kartu sisa ikut tersimpan, dan kartu yang berlipat ditolak.
+	cfg := config(func(c *Config) { c.MaxHand, c.DrawLeftover = 7, true })
+	deck := cfg.Deck()
+	g, err := NewGame(cfg, 3, deck, 0, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	play(t, g, g.Turn(), g.Opening().String())
+	draw(g, g.Turn(), (g.Turn()+1)%3)
+	b, _ := json.Marshal(g.Save())
+	var s Saved
+	json.Unmarshal(b, &s)
+	back, err := Restore(cfg, s)
+	if err != nil || back.Pile() != 54-21-1 || !slices.Equal(back.pile, deck[22:]) {
+		t.Fatalf("%v, sisa %d", err, back.Pile())
+	}
+	s.Pile[0] = s.Pile[1]
+	if _, err := Restore(cfg, s); err == nil {
+		t.Fatal("kartu berlipat harus ditolak")
+	}
 }

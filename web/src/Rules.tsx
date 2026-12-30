@@ -134,6 +134,13 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
             kecuali saat membuka putaran.
             {rules.pass_locks ? " Yang pass menunggu sampai putaran berikutnya." : " Yang pass boleh ikut lagi saat gilirannya datang."}
           </li>
+          {rules.draw_leftover && drawable(rules) > 0 && (
+            <li>
+              Kalau ada kartu sisa yang tidak dibagikan, kamu boleh menekan "Tarik" sebagai ganti mengeluarkan kartu. Kartunya baru bisa dipakai di
+              giliran berikutnya. Kamu masih ikut di putaran itu, kecuali kalau tidak ada lagi pemain lain yang bisa melawan: putarannya selesai. Kalau
+              kamu yang membuka putaran, pemain berikutnya yang membuka. Kartu di tangan paling banyak 27.
+            </li>
+          )}
           <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir bebas membuka putaran baru dengan bentuk apa pun di atas.</li>
         </ul>
 
@@ -182,6 +189,14 @@ function jokerAnswers(r: RulesConfig): string {
   if (r.four_when === "lead") return "KARTU JENDRAL di room ini hanya keluar saat membuka putaran, bukan melawan Joker";
   if (r.jokers * (r.jokers_each ? r.packs : 1) < 2) return "butuh minimal dua Joker";
   return "";
+}
+
+/** Jumlah pemain terbanyak yang masih menyisakan kartu, atau 0 kalau selalu habis dibagi. */
+function drawable(r: RulesConfig): number {
+  const deck = 52 * r.packs + r.jokers * (r.jokers_each ? r.packs : 1);
+  let n = r.max_players;
+  while (n >= r.min_players && n * (r.max_hand || 27) >= deck) n--;
+  return n >= r.min_players ? n : 0;
 }
 
 export const PACKS = [1, 2, 3, 4];
@@ -264,6 +279,7 @@ const groups: { title: string; fields: Field[] }[] = [
           { value: 0, text: "Bebas" },
         ],
       },
+      { key: "draw_leftover", label: "Tarik kartu sisa saat giliran", options: yesNo("Boleh", "Tidak") },
       { key: "show_score", label: "Skor pemain (jumlah menang)", options: yesNo("Tampilkan", "Sembunyikan") },
     ],
   },
@@ -415,6 +431,13 @@ export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (
       {value.joker_answers && value.four_kind === "declare" && jokerAnswers(value) && (
         <p className="warning" role="status">
           Joker tidak akan bisa membalas KARTU JENDRAL: {jokerAnswers(value)}.
+        </p>
+      )}
+      {value.draw_leftover && drawable(value) < value.max_players && (
+        <p className="warning" role="status">
+          {drawable(value)
+            ? `Kartu sisa hanya ada kalau pemainnya paling banyak ${drawable(value)}.`
+            : 'Kartunya selalu habis dibagi, jadi tidak ada yang bisa ditarik. Batasi dulu "Kartu per pemain".'}
         </p>
       )}
       {groups.map((g) => (

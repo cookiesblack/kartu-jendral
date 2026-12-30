@@ -26,6 +26,9 @@ type Options struct {
 	// DealLimit adalah waktu paling lama menunggu animasi pembagian kartu di
 	// layar pemain. Negatif berarti tidak menunggu.
 	DealLimit time.Duration
+	// VoteTime adalah waktu menjawab usulan kocok ulang. Setelah ditolak,
+	// pengusulnya menunggu VoteCooldown sebelum bisa mengusulkan lagi.
+	VoteTime, VoteCooldown time.Duration
 	// DisconnectGrace adalah waktu tunggu pemain terputus pada gilirannya.
 	DisconnectGrace time.Duration
 	// HostGrace adalah waktu tunggu sebelum hak pembuat room yang terputus
@@ -89,6 +92,12 @@ func NewManager(o Options) *Manager {
 	}
 	if o.DealLimit == 0 {
 		o.DealLimit = 7 * time.Second // animasinya sendiri paling lama 5 detik
+	}
+	if o.VoteTime == 0 {
+		o.VoteTime = 20 * time.Second
+	}
+	if o.VoteCooldown == 0 {
+		o.VoteCooldown = 2 * time.Minute
 	}
 	if o.DisconnectGrace == 0 {
 		o.DisconnectGrace = 20 * time.Second
@@ -199,6 +208,7 @@ func (m *Manager) closeRoom(r *Room) {
 	r.closed = true
 	r.stopTimer()
 	r.stopDealing()
+	r.stopVote()
 	if r.status == StatusPlaying && r.game.Settle() {
 		r.recordResult() // sudah ada pemenangnya, jadi kemenangan itu tetap dihitung
 	} else if r.status == StatusPlaying {
@@ -291,6 +301,7 @@ func (r *Room) connectionChanged(s *seat) {
 			r.opts.Log("pertandingan ulang gagal", "room", r.code, "error", err)
 		}
 	}
+	r.tally() // yang keluar tidak ditunggu lagi
 	r.broadcast()
 }
 
@@ -555,6 +566,9 @@ func (m *Manager) detach(r *Room, i int) {
 		r.removeSeat(i)
 	} else {
 		s.left = true
+		if r.vote != nil && r.vote.by == s {
+			r.cancelVote()
+		}
 	}
 	r.passHost()
 	if r.humans() == 0 {
@@ -708,6 +722,9 @@ func (m *Manager) move(p Player, t Turn, f func(g *rules.Game, seat int) error) 
 		}
 		if r.dealing {
 			return ErrDealing
+		}
+		if r.vote != nil {
+			return ErrVoting
 		}
 		if t.Match != r.matchNo || t.Seq != r.game.Seq() {
 			return ErrStale

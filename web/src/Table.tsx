@@ -16,11 +16,14 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
   const { you, seats } = room;
   const { match, plan, flip, finish } = useDeal(live);
   const myTurn = match.turn === you;
-  const [open, setOpen] = useState<"" | "help" | "leave">("");
+  const [open, setOpen] = useState<"" | "help" | "leave" | "reshuffle">("");
   const [stage, setStage] = useStage(match);
   useEffects(room, match);
   const cue = useCue(room, match);
-  useTitle(myTurn);
+  const asked = !!match.vote && !match.vote.agreed[you];
+  useTitle(asked ? "Kocok ulang?" : myTurn ? "Giliranmu!" : "");
+
+  const alone = !seats.some((s, i) => i !== you && !s.bot && !s.left); // komputer selalu setuju
 
   // Lawan diurutkan menurut giliran, mulai dari pemain sesudah kita.
   const others = seats.map((_, i) => (you + 1 + i) % seats.length).slice(0, -1);
@@ -37,6 +40,9 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
           Keluar
         </button>
         <span className="spacer">{room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}</span>
+        <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
+          Kocok ulang
+        </button>
         <SoundToggle />
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
@@ -47,12 +53,13 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
         ))}
       </ul>
 
+      {match.vote && <Vote key={`vote-${match.vote.id}`} room={room} vote={match.vote} receivedAt={receivedAt} />}
       <Pile room={room} match={match} from={from} />
       <div className="cue" aria-hidden="true">
         {cue && <b key={cue.key}>{cue.text}</b>}
       </div>
-      <Hand key={match.no} room={room} match={match} receivedAt={receivedAt} />
-      {plan && <Deal key={match.no} plan={plan} you={you} onDone={finish} />}
+      <Hand key={`tangan-${match.no}`} room={room} match={match} receivedAt={receivedAt} />
+      {plan && <Deal key={`bagi-${match.no}`} plan={plan} you={you} onDone={finish} />}
 
       {open === "help" && <HowToPlay rules={room.rules} onClose={() => setOpen("")} />}
       {open === "leave" && (
@@ -77,6 +84,23 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
                   ? `Kartumu sudah habis, jadi peringkat ${match.places[you]} tetap milikmu.`
                   : "Komputer akan meneruskan kartumu. Kamu bisa kembali dengan kode room selama permainan belum selesai."}
           </p>
+        </Dialog>
+      )}
+      {open === "reshuffle" && !match.vote && !match.result && !match.deal && (
+        <Dialog
+          title="Kocok ulang kartunya?"
+          onClose={() => setOpen("")}
+          footer={
+            <>
+              <button onClick={() => setOpen("")}>Tetap main</button>
+              <button className="primary" onClick={() => (setOpen(""), ask("reshuffle", { turn: { match: match.no, seq: 0 } }))}>
+                {alone ? "Kocok ulang" : "Usulkan"}
+              </button>
+            </>
+          }
+        >
+          <p>Permainan ini batal tanpa pemenang, lalu kartunya dikocok dan dibagi lagi dari awal.</p>
+          {!alone && <p>Semua pemain harus setuju. Permainan berhenti paling lama 20 detik sambil menunggu jawaban.</p>}
         </Dialog>
       )}
       {match.result && stage === "finale" && <Finale room={room} match={match} onDone={() => setStage("result")} />}
@@ -161,7 +185,7 @@ function useEffects(room: Room, match: Match) {
  */
 function useCue(room: Room, match: Match) {
   const { you, seats } = room;
-  const last = useRef({ no: 0, turn: "", places: match.places });
+  const last = useRef({ no: 0, turn: "", places: match.places, voting: false });
   const [cue, setCue] = useState<{ key: string; text: string; turn: boolean } | null>(null);
   useEffect(() => {
     if (match.deal) return; // kartu masih dibagikan
@@ -169,8 +193,9 @@ function useCue(room: Room, match: Match) {
     const key = `${match.no}-${match.seq}`;
     const mine = match.turn === you;
     const out = seen.no === match.no ? match.places.findIndex((p, i) => p > 0 && !seen.places[i]) : -1;
-    last.current = { no: match.no, turn: mine ? key : seen.turn, places: match.places };
+    last.current = { no: match.no, turn: mine ? key : seen.turn, places: match.places, voting: !!match.vote };
     if (match.result) return setCue(null);
+    if (seen.voting && !match.vote && seen.no === match.no) return setCue({ key: `${key}-lanjut`, text: "Tidak jadi kocok ulang", turn: false });
     const turn = mine && seen.turn !== key;
     if (out < 0 && !turn) return mine ? undefined : setCue((c) => (c?.turn ? null : c)); // gilirannya sudah lewat
     const news = out < 0 ? "" : out === you ? `Kartumu habis, peringkat ${match.places[out]}!` : `${seats[out].name} peringkat ${match.places[out]}`;
@@ -185,14 +210,14 @@ function useCue(room: Room, match: Match) {
 }
 
 /** Judul tab memanggil selama giliran sendiri menunggu di tab yang tertutup. */
-function useTitle(myTurn: boolean) {
+function useTitle(call: string) {
   useEffect(() => {
-    if (!myTurn) return;
+    if (!call) return;
     const title = document.title;
     let on = false;
     const show = () => {
       on = !on;
-      document.title = document.hidden ? (on ? "● Giliranmu!" : "Giliranmu!") : title;
+      document.title = document.hidden ? (on ? `● ${call}` : call) : title;
     };
     show();
     const t = setInterval(show, 1000);
@@ -202,10 +227,56 @@ function useTitle(myTurn: boolean) {
       document.removeEventListener("visibilitychange", show);
       document.title = title;
     };
-  }, [myTurn]);
+  }, [call]);
 }
 
-function useTimeLeft(match: Match, receivedAt: number): number | null {
+/** Usulan kocok ulang. Letaknya di atas meja, jauh dari tombol kartu. */
+function Vote({ room, vote, receivedAt }: { room: Room; vote: NonNullable<Match["vote"]>; receivedAt: number }) {
+  const { you, seats } = room;
+  const [busy, setBusy] = useState(false);
+  const left = useTimeLeft(vote, receivedAt);
+  const mine = vote.by === you;
+  const asked = !vote.agreed[you];
+  const waiting = seats.filter((_, i) => i !== you && !vote.agreed[i]).map((s) => s.name);
+  useEffect(() => {
+    if (!asked) return;
+    sounds.turn();
+    navigator.vibrate?.([60, 40, 60]);
+  }, []);
+  const answer = (accept: boolean) => {
+    setBusy(true);
+    ask("vote", { vote: vote.id, accept }).finally(() => setBusy(false));
+  };
+  return (
+    <section className="vote" aria-label="Usulan kocok ulang">
+      <p role="status">
+        <b>{mine ? "Kamu minta kocok ulang" : `${seats[vote.by].name} minta kocok ulang`}</b>
+        <small>{asked ? "Kalau semua setuju, permainan ini batal dan kartu dibagi lagi." : waiting.length ? `Menunggu ${waiting.join(", ")}` : ""}</small>
+      </p>
+      <span className="clock">{Math.ceil((left ?? 0) / 1000)}</span>
+      {asked ? (
+        <div>
+          <button disabled={busy} onClick={() => answer(false)}>
+            Tolak
+          </button>
+          <button className="primary" disabled={busy} onClick={() => answer(true)}>
+            Setuju
+          </button>
+        </div>
+      ) : (
+        mine && (
+          <div>
+            <button disabled={busy} onClick={() => answer(false)}>
+              Batalkan
+            </button>
+          </div>
+        )
+      )}
+    </section>
+  );
+}
+
+function useTimeLeft(match: { time_left_ms: number }, receivedAt: number): number | null {
   const [now, setNow] = useState(() => performance.now());
   const limited = match.time_left_ms > 0;
   useEffect(() => {
@@ -355,7 +426,9 @@ export function Hand({
   const [picked, setPicked] = useState<string[]>([]); // lembar kartu, lihat copies
   const [bySuit, setBySuit] = useState(false);
   const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [acting, setBusy] = useState(false);
+  const held = !!match.vote; // menunggu jawaban kocok ulang
+  const busy = acting || held;
   const wide = useWide();
   const left = useTimeLeft(match, receivedAt);
 
@@ -412,7 +485,7 @@ export function Hand({
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className={`line ${almost ? "long" : ""}`}>
-          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
+          {match.result ? "Permainan selesai" : held ? "Permainan berhenti sebentar" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>

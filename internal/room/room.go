@@ -147,6 +147,7 @@ type seat struct {
 	client    Client // nil kalau bot atau terputus
 	left      bool   // keluar di tengah pertandingan, dimainkan bot
 	wantsNext bool
+	proposeAt time.Time // kapan boleh mengusulkan kocok ulang lagi
 	watching  bool      // animasi pembagian kartu sedang tampil di layarnya
 	goneSince time.Time // kapan terputus, kalau client nil
 }
@@ -184,6 +185,8 @@ type Room struct {
 	turnStarted time.Time
 	deadline    time.Time // kosong kalau tanpa batas waktu
 	timer       *time.Timer
+	vote        *vote // usulan kocok ulang yang sedang berjalan
+	voteID      int
 
 	emptySince time.Time // kapan pemain terakhir terputus
 }
@@ -439,8 +442,8 @@ func (r *Room) stopTimer() {
 // awal giliran, jadi putus-sambung tidak menambah waktu.
 func (r *Room) schedule() {
 	r.stopTimer()
-	if r.dealing {
-		return // dijadwalkan endDealing
+	if r.dealing || r.vote != nil {
+		return // dijadwalkan endDealing atau cancelVote
 	}
 	s := r.seats[r.game.Turn()]
 	match, seq := r.matchNo, r.game.Seq()
@@ -482,7 +485,7 @@ func (r *Room) playersLeft() bool {
 func (r *Room) autoMove(match, seq int, asBot bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed || r.status != StatusPlaying || r.matchNo != match || r.game.Seq() != seq {
+	if r.closed || r.status != StatusPlaying || r.vote != nil || r.matchNo != match || r.game.Seq() != seq {
 		return // sudah didahului langkah lain
 	}
 	turn := r.game.Turn()

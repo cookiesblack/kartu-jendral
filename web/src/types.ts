@@ -84,6 +84,7 @@ export interface Match {
   };
   started_by?: "opening_card" | "lowest_card" | "winner" | "loser"; // hanya sebelum langkah pertama
   deal?: { first: number; watch: boolean }; // kartu masih dibagikan, giliran belum mulai
+  vote?: { id: number; by: number; agreed: boolean[]; time_left_ms: number }; // usulan kocok ulang, permainan berhenti
   result?: { reason: "empty_hand" | "four_kind"; ranks: number[] };
 }
 

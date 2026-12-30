@@ -142,6 +142,12 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
           {rules.packs > 1 && rules.four_kind !== "off" && rules.four_suits && " Kartu kembar tidak dihitung, jadi 7♣ 7♣ 7♦ 7♥ belum cukup."}
         </p>
 
+        <h3>Kocok ulang</h3>
+        <p>
+          Di tengah permainan, siapa pun boleh menekan "Kocok ulang" di atas meja. Kalau semua pemain setuju dalam 20 detik,
+          permainan itu batal tanpa pemenang dan kartunya dibagi lagi. Satu saja menolak, permainan lanjut. Komputer selalu setuju.
+        </p>
+
         <h3>Akhir permainan</h3>
         <p>
           {rules.end_mode === "first_out"

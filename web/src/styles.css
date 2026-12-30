@@ -293,6 +293,14 @@ body:has(.tutorial) .toast { top: 42%; }
 .cue { position: relative; z-index: 2; grid-area: 4 / 1; align-self: start; height: 0; pointer-events: none; }
 .cue + .mine { grid-area: 4 / 1; }
 .cue b { position: absolute; bottom: 6px; left: 50%; max-width: 94vw; padding: 8px 20px; translate: -50% 0; border-radius: 999px; background: var(--kuningan); color: #2b1503; font-size: 19px; font-weight: 800; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 18px #0008; animation: rise .25s ease-out; }
+.vote { position: relative; z-index: 3; grid-area: 3 / 1; place-self: end center; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; width: min(420px, calc(100% - 16px)); margin-bottom: 4px; padding: 12px 14px; border: 2px solid var(--kuningan); border-radius: 14px; background: var(--malam); box-shadow: 0 8px 28px #000a; animation: rise .25s ease-out; }
+.vote + .pile { grid-area: 3 / 1; }
+.vote p { display: grid; line-height: 1.25; }
+.vote b { overflow-wrap: anywhere; }
+.vote small { color: var(--redup); font-size: 14px; }
+.vote div { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.table nav .link { flex: none; padding: 0 6px; }
+.table .spacer { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mine { padding: 0 8px 8px; border-top: 3px solid transparent; }
 .status { display: flex; align-items: center; gap: 8px; min-height: 44px; padding-left: 6px; }
 .status .line { flex: 1; font-weight: 600; line-height: 1.2; }

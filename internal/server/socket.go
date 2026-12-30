@@ -49,6 +49,7 @@ type request struct {
 	Player     string       `json:"player"` // kode pemain, untuk duel dan teman
 	Challenge  int          `json:"challenge"`
 	Accept     bool         `json:"accept"`
+	Vote       int          `json:"vote"`
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
@@ -287,6 +288,10 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.Rooms.Pass(p, req.Turn)
 	case "declare":
 		return s.Rooms.Declare(p, req.Turn)
+	case "reshuffle": // usul kocok ulang
+		return s.Rooms.Reshuffle(p, req.Turn.Match)
+	case "vote":
+		return s.Rooms.Vote(p, req.Vote, req.Accept)
 	case "rematch":
 		return s.Rooms.Rematch(p)
 	case "lobby":

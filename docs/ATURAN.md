@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 14 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 15 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan permainan pertama dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -23,6 +23,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 12. Permainan **tidak berhenti saat ada pemenang**. Yang pertama habis kartunya menang, lalu yang lain lanjut untuk peringkat 2, 3, dan seterusnya, sampai tersisa satu pemain yang kalah (`end_mode`, bisa diubah per room).
 13. **Pemenang mulai duluan di permainan berikutnya** (`next_starter`, bisa diubah per room).
 14. **Kartu dibagi habis** (`max_hand` 0, bisa dibatasi per room). Berdua dengan 1 pack berarti 27 kartu per orang. Batas 27 itu tetap berlaku supaya kartunya masih terbaca di HP, jadi dengan beberapa pack dan sedikit pemain ada kartu yang disisihkan.
+15. **Kocok ulang di tengah permainan** boleh kalau semua pemain setuju. Permainan itu batal tanpa pemenang, dan kartu dibagi lagi dari awal.
 
 Contoh:
 
@@ -95,6 +96,7 @@ Yang berlaku tetap:
 Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
 - **♣3 tidak terbagi.** Bisa terjadi kalau ada sisa kartu, misalnya berdua dengan 2 pack. Pemegang kartu terendah yang mulai, dan kartu itu wajib ikut di langkah pertama.
+- **Yang mulai sesudah kocok ulang.** Ditentukan seperti permainan yang batal: juara 1 permainan sebelumnya, atau pemegang ♣3 kalau itu permainan pertama.
 - **Langkah pertama pemenang.** Bebas dengan kartu apa saja, tidak harus ♣3.
 - **Pemenang sudah keluar dari room.** Permainan berikutnya dimulai pemegang ♣3 lagi. Kalau hanya pemain lain yang keluar atau masuk, pemenang tetap mulai.
 - **Pemenang sesudah KARTU JENDRAL.** Yang mulai adalah peringkat 1. Kalau sudah ada yang habis kartunya sebelum KARTU JENDRAL keluar, dialah peringkat 1.

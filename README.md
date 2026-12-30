@@ -103,13 +103,14 @@ Tombol Saran, komputer yang ditambahkan di room, dan komputer yang menggantikan 
 
 | | Privat | Publik |
 |---|---|---|
-| Cara masuk | Kode atau tautan undangan | Dari daftar di beranda; kode dan tautan juga bisa |
+| Cara masuk | Tautan atau kode | Dari daftar di beranda; kode dan tautan juga bisa |
 | Batas pemain | Mengikuti aturan, bisa diubah di lobi | Dipilih saat membuat, 2 sampai 6 |
 | Pemain terputus di lobi | Kursinya disimpan | Kursinya dibuka lagi setelah 1 menit |
 | Pemain yang dikeluarkan | Bisa masuk lagi lewat kode | Tidak bisa masuk lagi |
 
 Berlaku untuk keduanya:
 
+- Lobi menampilkan tautan room, dengan tombol untuk menyalin, mengirim ke WhatsApp, dan membagikan ke aplikasi lain. Yang membukanya langsung dibawa ke room setelah menyetujui ketentuan dan mengisi nama. Alamat di tautan mengikuti alamat yang sedang dibuka, jadi buat room dari domainnya, bukan dari `localhost`.
 - Jumlah pack kartu, 1 sampai 4, dipilih saat membuat room dan bisa diubah di lobi.
 - Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.

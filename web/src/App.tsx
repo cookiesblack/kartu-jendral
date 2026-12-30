@@ -3,11 +3,12 @@ import { preloadCards } from "./Card";
 import { GoogleButton } from "./Google";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
-import { ask, cancelNewAccount, connect, playEasy, setGuide, useNet } from "./net";
+import { cancelNewAccount, closeDoor, connect, notify, openInvite, playEasy, setGuide, useNet } from "./net";
 import { DuelDialogs } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
+import { Dialog } from "./ui";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
@@ -21,17 +22,18 @@ export function App() {
   useEffect(() => {
     if (!invite || status !== "online" || joining.current) return;
     if (room) {
+      if (room.code !== invite) notify(`Kamu masih di room ${room.code}. Keluar dulu, lalu buka lagi tautannya.`);
       setInvite(null);
       return;
     }
     joining.current = true;
-    ask("join", { code: invite }).finally(() => {
+    openInvite(invite).finally(() => {
       joining.current = false;
       setInvite(null);
     });
   }, [invite, status, room]);
 
-  const path = room && room.mode !== "practice" ? `/r/${room.code}` : invite ? `/r/${invite}` : "/";
+  const path = room && room.mode !== "practice" ? `/r/${room.code}` : invite || net.door ? `/r/${invite ?? net.door!.code}` : "/";
   useEffect(() => {
     if (location.pathname !== path) history.replaceState(null, "", path);
   }, [path]);
@@ -124,8 +126,30 @@ export function App() {
         </div>
       )}
       {!room && !net.mustAccept && status === "online" && <DuelDialogs />}
+      {!room && !invite && net.door && <Door {...net.door} />}
       {net.notice && <Toast key={net.notice.id} text={net.notice.text} />}
     </>
+  );
+}
+
+/** Tautan undangan yang belum bisa dimasuki, beserta alasannya. */
+function Door({ code, message }: { code: string; message: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      title={`Room ${code}`}
+      onClose={closeDoor}
+      footer={
+        <>
+          <button onClick={closeDoor}>Ke beranda</button>
+          <button className="primary" disabled={busy} onClick={() => (setBusy(true), openInvite(code).finally(() => setBusy(false)))}>
+            Coba lagi
+          </button>
+        </>
+      }
+    >
+      <p role="alert">{message}</p>
+    </Dialog>
   );
 }
 

@@ -122,9 +122,9 @@ type Error struct{ Code, Message string }
 func (e *Error) Error() string { return e.Message }
 
 var (
-	ErrRoomNotFound = &Error{"room_not_found", "Room tidak ditemukan. Periksa lagi kodenya."}
+	ErrRoomNotFound = &Error{"room_not_found", "Room tidak ditemukan. Mungkin sudah ditutup, atau kodenya salah."}
 	ErrRoomFull     = &Error{"room_full", "Room sudah penuh."}
-	ErrRoomPlaying  = &Error{"room_playing", "Pertandingan di room ini sedang berjalan."}
+	ErrRoomPlaying  = &Error{"room_playing", "Permainan di room ini sudah mulai, jadi belum bisa dimasuki."}
 	ErrNotInRoom    = &Error{"not_in_room", "Kamu sedang tidak di dalam room."}
 	ErrInRoom       = &Error{"already_in_room", "Kamu masih di room lain. Keluar dulu dari sana."}
 	ErrDuelBusy     = &Error{"duel_busy", "Salah satu dari kalian sudah masuk room lain."}

@@ -27,6 +27,7 @@ interface State {
   account: string; // email akun Google yang sedang dipakai, hanya untuk ditampilkan
   claiming: boolean; // baru kembali dari Google, akunnya sedang dibuka
   newAccount: string | null; // email akun yang belum punya pemain, menunggu nama
+  door: { code: string; message: string } | null; // tautan undangan yang belum bisa dimasuki
 }
 
 const noDuels: Duels = { incoming: [], outgoing: null };
@@ -70,6 +71,7 @@ let state: State = {
   account: localStorage.getItem(ACCOUNT) ?? "",
   claiming: returned === "ok",
   newAccount: null,
+  door: null,
 };
 const listeners = new Set<() => void>();
 
@@ -125,7 +127,7 @@ export function connect() {
     if (msg.type === "room") {
       attempts = 0;
       const first = state.status !== "online";
-      set({ status: "online", loaded: true, room: msg.room, roomAt: performance.now() });
+      set({ status: "online", loaded: true, room: msg.room, roomAt: performance.now(), ...(msg.room && { door: null }) });
       if (msg.reason) notify(msg.reason);
       if (first) loadPeople();
     } else if (msg.type === "duel") {
@@ -188,6 +190,27 @@ export async function ask(type: string, extra: object = {}): Promise<boolean> {
   const r = await request(type, extra);
   if (!r.ok && r.message) notify(r.message);
   return r.ok;
+}
+
+/** Masuk room lewat tautan undangan. Kalau ditolak, alasannya tetap terlihat. */
+export async function openInvite(code: string) {
+  const r = await request("join", { code });
+  set({ door: r.ok ? null : { code, message: r.message ?? "Coba lagi sebentar lagi." } });
+}
+
+export const closeDoor = () => set({ door: null });
+
+/** Menyalin teks. Tanpa HTTPS browser tidak memberi akses clipboard, jadi teksnya disalin dari kolom input. */
+export async function copyFrom(input: HTMLInputElement, done: string) {
+  try {
+    await navigator.clipboard.writeText(input.value);
+    return notify(done);
+  } catch {
+    // Dilanjutkan dengan cara lama.
+  }
+  input.focus();
+  input.setSelectionRange(0, input.value.length);
+  notify(document.execCommand("copy") ? done : "Tautannya sudah ditandai. Tahan lalu pilih Salin.");
 }
 
 /** Memuat ulang papan juara dan daftar teman. */

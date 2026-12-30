@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
-import { ask, loadPresets, notify } from "./net";
+import { ask, copyFrom, loadPresets, notify } from "./net";
 import { FriendButton } from "./People";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import type { Preset, Room, RulesConfig } from "./types";
@@ -23,19 +23,6 @@ export function Lobby({ room }: { room: Room }) {
   const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1 });
   const preset = presets.find((p) => essence(p.config) === essence(rules));
 
-  async function share() {
-    const url = `${location.origin}/r/${room.code}`;
-    try {
-      if (navigator.share) await navigator.share({ title: "Jendral", text: `Main Jendral, kode room ${room.code}`, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        notify("Tautan disalin.");
-      }
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") notify(`Bagikan tautan ini: ${url}`);
-    }
-  }
-
   return (
     <main className="lobby">
       <nav>
@@ -51,7 +38,7 @@ export function Lobby({ room }: { room: Room }) {
         <header className="invite">
           <p>{room.mode === "public" ? "Room publik, kode" : "Room privat, kode"}</p>
           <strong>{room.code}</strong>
-          <button onClick={share}>Bagikan undangan</button>
+          <InviteLink code={room.code} />
         </header>
       ) : (
         <header className="invite">
@@ -139,5 +126,33 @@ export function Lobby({ room }: { room: Room }) {
         </Dialog>
       )}
     </main>
+  );
+}
+
+/** Tautan yang membawa siapa pun langsung ke room ini. */
+function InviteLink({ code }: { code: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const url = `${location.origin}/r/${code}`;
+  const text = "Main Jendral yuk! Buka tautan ini untuk masuk ke room-ku:";
+
+  async function share() {
+    try {
+      await navigator.share({ title: "Jendral", text, url });
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") notify("Belum bisa dibagikan. Salin saja tautannya.");
+    }
+  }
+
+  return (
+    <>
+      <input ref={input} className="url" readOnly value={url} aria-label="Tautan room" onFocus={(e) => e.target.select()} />
+      <div className="ways">
+        <button onClick={() => copyFrom(input.current!, "Tautan disalin.")}>Salin tautan</button>
+        <a className="button" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`} target="_blank" rel="noopener noreferrer">
+          Kirim ke WhatsApp
+        </a>
+        {"share" in navigator && <button onClick={share}>Bagikan</button>}
+      </div>
+    </>
   );
 }

@@ -174,7 +174,7 @@ function Practice({ lesson, rules, at, of, onNext }: { lesson: Lesson; rules: Ru
   const table: GameEvent[] = lesson.table ? [{ seq: 1, kind: "play", seat: 1, combo: lesson.table }] : [];
   const [mine, setMine] = useState<GameEvent | null>(null);
   if (mine) table.push(mine);
-  const room: Room = { code: "", mode: "practice", status: "playing", rules, you: 0, host: 0, seats: [seat(0, "Kamu"), seat(1, "Utu")] };
+  const room: Room = { code: "", mode: "practice", status: "playing", rules, locked: false, you: 0, host: 0, seats: [seat(0, "Kamu"), seat(1, "Utu")] };
   const match: Match = {
     no: at + 1,
     seq: played ? 2 : 1,

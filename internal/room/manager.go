@@ -32,7 +32,9 @@ type Options struct {
 	// kursinya di room publik yang sedang tidak bermain.
 	SeatGrace time.Duration
 	// IdleTTL menutup room yang tidak punya pemain tersambung.
-	IdleTTL  time.Duration
+	IdleTTL time.Duration
+	// PINLock adalah lama percobaan PIN dikunci setelah terlalu banyak salah.
+	PINLock  time.Duration
 	MaxRooms int
 	Log      func(msg string, args ...any)
 
@@ -93,6 +95,9 @@ func NewManager(o Options) *Manager {
 	}
 	if o.IdleTTL == 0 {
 		o.IdleTTL = 10 * time.Minute
+	}
+	if o.PINLock == 0 {
+		o.PINLock = 5 * time.Minute
 	}
 	if o.MaxRooms == 0 {
 		o.MaxRooms = 2000
@@ -286,8 +291,12 @@ func (m *Manager) roomOf(playerID int64) *Room {
 }
 
 // Create membuat room. Room lawan komputer langsung diisi bots pemain bertingkat
-// level dan dimulai. Di room lain keduanya diabaikan.
-func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int, level bot.Level) error {
+// level dan dimulai. Di room lain keduanya diabaikan. pin boleh kosong, dan
+// hanya dipakai room yang bisa dimasuki orang lain.
+func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int, level bot.Level, pin string) error {
+	if err := checkPIN(pin); err != nil {
+		return err
+	}
 	if err := cfg.Validate(); err != nil {
 		return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
 	}
@@ -316,6 +325,8 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 				return err
 			}
 		}
+	} else {
+		r.pin = pin
 	}
 
 	return m.open(r)
@@ -383,8 +394,9 @@ func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Confi
 	return m.open(r)
 }
 
-// Join memasukkan pemain ke room lewat kode.
-func (m *Manager) Join(p Player, c Client, code string) error {
+// Join memasukkan pemain ke room lewat kode. ip dipakai untuk membatasi tebakan
+// PIN.
+func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.rooms[strings.ToUpper(strings.TrimSpace(code))]
@@ -412,6 +424,9 @@ func (m *Manager) Join(p Player, c Client, code string) error {
 	if len(r.seats) >= r.rules.MaxPlayers {
 		return ErrRoomFull
 	}
+	if err := r.admit(p, pin, ip); err != nil {
+		return err
+	}
 	r.addSeat(p, false, c)
 	r.emptySince = time.Time{}
 	m.byPlayer[p.ID] = r
@@ -436,6 +451,7 @@ type Listing struct {
 	Packs   int    `json:"packs"`
 	State   string `json:"state"`
 	CanJoin bool   `json:"can_join"`
+	Locked  bool   `json:"locked"` // PIN akan diminta
 }
 
 const maxListings = 50
@@ -491,6 +507,7 @@ func (r *Room) listing(p Player) (Listing, bool) {
 	}
 	_, mine := r.seatOf(p.ID) // yang sempat keluar boleh kembali ke kursinya
 	l.CanJoin = l.State == ListingOpen || mine != nil
+	l.Locked = r.pin != "" && mine == nil
 	return l, true
 }
 

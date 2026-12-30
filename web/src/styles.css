@@ -96,6 +96,11 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .url { margin-top: 10px; font-size: 16px; text-align: center; text-overflow: ellipsis; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: 4px; }
 .ways > * { flex: 1 1 auto; }
+.invite .join { width: 100%; grid-template-columns: 1fr auto auto; margin-top: 8px; }
+.pin:not(:placeholder-shown) { letter-spacing: .2em; font-weight: 700; }
+.lock { display: inline-block; width: 1em; height: 1em; margin: 0 4px; vertical-align: -.12em; fill: none; stroke: var(--kuningan); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.locked { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin-top: 6px; }
+.locked b { margin: 0 6px; color: var(--krem); letter-spacing: .1em; user-select: all; }
 .seats { display: grid; gap: 8px; }
 .seats li { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .seats li > .avatar { width: 44px; }

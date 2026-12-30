@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { Account } from "./Google";
-import { ask, loadPresets, notify, request, saveProfile, useNet } from "./net";
+import { ask, enterRoom, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
 import type { Level, Listing, Preset, RulesConfig } from "./types";
-import { Dialog, HelpButton, SoundToggle } from "./ui";
+import { Dialog, HelpButton, LockIcon, PIN_MIN, PinInput, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
   const { profile } = useNet();
@@ -75,6 +75,10 @@ export function Home() {
   const run = (type: string, extra?: object) => {
     setBusy(true);
     ask(type, extra).finally(() => setBusy(false));
+  };
+  const enter = (code: string) => {
+    setBusy(true);
+    enterRoom(code).finally(() => setBusy(false));
   };
   const off = busy || status !== "online";
 
@@ -144,7 +148,7 @@ export function Home() {
           className="join"
           onSubmit={(e) => {
             e.preventDefault();
-            run("join", { code });
+            enter(code);
           }}
         >
           <input
@@ -160,7 +164,7 @@ export function Home() {
         </form>
       </section>
 
-      <PublicRooms disabled={off} onJoin={(code) => run("join", { code })} />
+      <PublicRooms disabled={off} onJoin={enter} />
 
       <button className="link" onClick={() => setOpen("terms")}>
         Ketentuan penggunaan
@@ -217,7 +221,10 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
             <li key={r.code} className={r.can_join ? "" : "closed"}>
               <Avatar id={r.host.avatar} />
               <span>
-                <b>{r.host.name}</b>
+                <b>
+                  {r.host.name}
+                  {r.locked && <LockIcon />}
+                </b>
                 <small>
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                 </small>
@@ -251,13 +258,14 @@ function CreateRoom({
   const [open, setOpen] = useState(false);
   const [max, setMax] = useState(rules?.max_players ?? 4);
   const [packs, setPacks] = useState(rules?.packs ?? 1);
+  const [pin, setPin] = useState("");
   const min = rules?.min_players ?? 2;
   return (
     <Dialog
       title="Buat room"
       onClose={onClose}
       footer={
-        <button className="primary" disabled={disabled} onClick={() => onCreate({ rules: rules && { ...rules, packs }, ...(open && { public: true, max_players: max }) })}>
+        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs }, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
           {open ? "Buat room publik" : "Buat room privat"}
         </button>
       }
@@ -265,11 +273,11 @@ function CreateRoom({
       <div className="kinds" role="radiogroup" aria-label="Jenis room">
         <button role="radio" aria-checked={!open} onClick={() => setOpen(false)}>
           <b>Privat</b>
-          <span>Hanya yang punya kode bisa masuk.</span>
+          <span>Hanya yang punya tautan atau kode bisa masuk.</span>
         </button>
         <button role="radio" aria-checked={open} onClick={() => setOpen(true)}>
           <b>Publik</b>
-          <span>Muncul di daftar, siapa pun bisa masuk.</span>
+          <span>Muncul di daftar, siapa pun bisa masuk{pin && " asal tahu PIN-nya"}.</span>
         </button>
       </div>
       {open && (
@@ -294,6 +302,10 @@ function CreateRoom({
           ))}
         </div>
       </div>
+      <label className="field">
+        <span>PIN, boleh dikosongkan</span>
+        <PinInput value={pin} onChange={setPin} />
+      </label>
       {rules && <JendralWarning rules={{ ...rules, packs, max_players: open ? max : rules.max_players }} />}
     </Dialog>
   );

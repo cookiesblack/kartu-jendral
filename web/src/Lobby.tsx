@@ -4,7 +4,7 @@ import { ask, copyFrom, loadPresets, notify } from "./net";
 import { FriendButton } from "./People";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import type { Preset, Room, RulesConfig } from "./types";
-import { Dialog, HelpButton, SoundToggle } from "./ui";
+import { Dialog, HelpButton, LockIcon, PIN_MIN, PinInput, SoundToggle } from "./ui";
 
 export function Lobby({ room }: { room: Room }) {
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -39,6 +39,7 @@ export function Lobby({ room }: { room: Room }) {
           <p>{room.mode === "public" ? "Room publik, kode" : "Room privat, kode"}</p>
           <strong>{room.code}</strong>
           <InviteLink code={room.code} />
+          {host ? <RoomPin pin={room.pin ?? ""} /> : room.locked && <p className="locked"><LockIcon /> Room ini memakai PIN.</p>}
         </header>
       ) : (
         <header className="invite">
@@ -153,6 +154,52 @@ function InviteLink({ code }: { code: string }) {
         </a>
         {"share" in navigator && <button onClick={share}>Bagikan</button>}
       </div>
+    </>
+  );
+}
+
+/** PIN room, hanya terlihat dan bisa diubah oleh pembuat room. */
+function RoomPin({ pin }: { pin: string }) {
+  const [draft, setDraft] = useState<string | null>(null); // null berarti tidak sedang diubah
+
+  if (draft !== null) {
+    return (
+      <form
+        className="join"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await ask("pin", { pin: draft })) setDraft(null);
+        }}
+      >
+        <PinInput value={draft} onChange={setDraft} autoFocus />
+        <button className="primary" disabled={draft.length < PIN_MIN}>
+          Simpan
+        </button>
+        <button type="button" className="link" onClick={() => setDraft(null)}>
+          Batal
+        </button>
+      </form>
+    );
+  }
+  if (!pin) {
+    return (
+      <button className="link" onClick={() => setDraft("")}>
+        Pasang PIN
+      </button>
+    );
+  }
+  return (
+    <>
+      <p className="locked">
+        <LockIcon /> PIN <b>{pin}</b>
+        <button className="link" onClick={() => setDraft(pin)}>
+          Ubah
+        </button>
+        <button className="link" onClick={() => ask("pin", { pin: "" })}>
+          Hapus
+        </button>
+      </p>
+      <p>Tautannya tidak memuat PIN, jadi kirim juga PIN-nya.</p>
     </>
   );
 }

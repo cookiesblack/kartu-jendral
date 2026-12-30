@@ -15,6 +15,7 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
+    ref.current?.querySelector<HTMLElement>("[data-focus]")?.focus(); // showModal memilih tombol tutup
   }, []);
   return (
     <dialog
@@ -71,5 +72,34 @@ export function HelpButton({ onClick }: { onClick: () => void }) {
         <path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18v.2" />
       </svg>
     </button>
+  );
+}
+
+export const PIN_MIN = 3;
+const PIN_MAX = 10;
+
+/** Kolom PIN room: hanya angka, dan nol di depan tetap dihitung. */
+export function PinInput({ value, onChange, autoFocus, placeholder }: { value: string; onChange: (pin: string) => void; autoFocus?: boolean; placeholder?: string }) {
+  return (
+    <input
+      className="pin"
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, "").slice(0, PIN_MAX))}
+      placeholder={placeholder ?? `${PIN_MIN} sampai ${PIN_MAX} angka`}
+      aria-label="PIN room"
+      inputMode="numeric"
+      autoComplete="off"
+      autoFocus={autoFocus}
+      data-focus={autoFocus || undefined}
+    />
+  );
+}
+
+export function LockIcon() {
+  return (
+    <svg className="lock" viewBox="0 0 24 24" role="img" aria-label="Memakai PIN">
+      <path d="M7 11V8a5 5 0 0 1 10 0v3" />
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+    </svg>
   );
 }

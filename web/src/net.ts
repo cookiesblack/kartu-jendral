@@ -27,7 +27,7 @@ interface State {
   account: string; // email akun Google yang sedang dipakai, hanya untuk ditampilkan
   claiming: boolean; // baru kembali dari Google, akunnya sedang dibuka
   newAccount: string | null; // email akun yang belum punya pemain, menunggu nama
-  door: { code: string; message: string } | null; // tautan undangan yang belum bisa dimasuki
+  door: { code: string; message: string; pin: boolean } | null; // room yang meminta PIN, atau tautan yang belum bisa dimasuki
 }
 
 const noDuels: Duels = { incoming: [], outgoing: null };
@@ -192,10 +192,18 @@ export async function ask(type: string, extra: object = {}): Promise<boolean> {
   return r.ok;
 }
 
-/** Masuk room lewat tautan undangan. Kalau ditolak, alasannya tetap terlihat. */
-export async function openInvite(code: string) {
-  const r = await request("join", { code });
-  set({ door: r.ok ? null : { code, message: r.message ?? "Coba lagi sebentar lagi." } });
+/**
+ * Masuk room. Kalau ber-PIN, layar PIN dibuka. Penolakan untuk tautan undangan
+ * tetap terlihat, sedangkan dari beranda cukup pesan singkat.
+ */
+export async function enterRoom(code: string, how: { pin?: string; link?: boolean } = {}) {
+  const r = await request("join", { code, ...(how.pin && { pin: how.pin }) });
+  const message = r.message ?? "Coba lagi sebentar lagi.";
+  if (r.ok) set({ door: null });
+  else if (r.code === "pin_required") set({ door: { code, message: "", pin: true } });
+  else if (r.code?.startsWith("pin_") || (how.pin && r.code === "offline")) set({ door: { code, message, pin: true } });
+  else if (how.link || state.door) set({ door: { code, message, pin: false } });
+  else notify(message);
 }
 
 export const closeDoor = () => set({ door: null });

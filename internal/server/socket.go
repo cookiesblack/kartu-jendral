@@ -41,6 +41,7 @@ type request struct {
 	// Public dan MaxPlayers dipakai create. MaxPlayers 0 mengikuti aturan.
 	Public     bool         `json:"public"`
 	MaxPlayers int          `json:"max_players"`
+	PIN        string       `json:"pin"` // create, join, dan pin
 	Seat       int          `json:"seat"`
 	Turn       room.Turn    `json:"turn"`
 	Cards      []rules.Card `json:"cards"`
@@ -65,6 +66,7 @@ type reply struct {
 
 // client menghubungkan satu WebSocket dengan paket room.
 type client struct {
+	ip     string
 	out    chan []byte
 	cancel context.CancelCauseFunc
 }
@@ -116,7 +118,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
-	c := &client{out: make(chan []byte, 64), cancel: cancel}
+	c := &client{ip: s.clientIP(r), out: make(chan []byte, 64), cancel: cancel}
 	go c.write(ctx, conn)
 
 	s.seen(r, player.ID)
@@ -248,13 +250,15 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		if req.MaxPlayers != 0 {
 			cfg.MaxPlayers = req.MaxPlayers
 		}
-		return s.entered(p, s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level))
+		return s.entered(p, s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level, req.PIN))
 	case "list":
 		res.Rooms = s.Rooms.PublicRooms(p)
 		return nil
 	case "join":
 		p = s.refresh(p)
-		return s.entered(p, s.Rooms.Join(p, c, req.Code))
+		return s.entered(p, s.Rooms.Join(p, c, req.Code, req.PIN, c.ip))
+	case "pin": // kosong berarti dihapus
+		return s.Rooms.SetPIN(p, req.PIN)
 	case "leave":
 		return s.Rooms.Leave(p)
 	case "add_bot":

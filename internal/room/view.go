@@ -30,6 +30,8 @@ type View struct {
 	Host   int          `json:"host"`
 	Seats  []SeatView   `json:"seats"`
 	Match  *MatchView   `json:"match,omitempty"`
+	Locked bool         `json:"locked"`        // memakai PIN
+	PIN    string       `json:"pin,omitempty"` // hanya untuk pembuat room
 }
 
 type SeatView struct {
@@ -78,7 +80,7 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1}
+	v := &View{Code: r.code, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != ""}
 	for i, s := range r.seats {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
@@ -91,6 +93,9 @@ func (r *Room) view(me int) *View {
 		v.Seats = append(v.Seats, seat)
 		if !s.bot && s.player.ID == r.hostID {
 			v.Host = i
+			if i == me {
+				v.PIN = r.pin
+			}
 		}
 	}
 	if r.game != nil && r.status != StatusLobby {

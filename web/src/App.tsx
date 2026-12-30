@@ -3,12 +3,12 @@ import { preloadCards } from "./Card";
 import { GoogleButton } from "./Google";
 import { Home, ProfileForm } from "./Home";
 import { Lobby } from "./Lobby";
-import { cancelNewAccount, closeDoor, connect, notify, openInvite, playEasy, setGuide, useNet } from "./net";
+import { cancelNewAccount, closeDoor, connect, enterRoom, notify, playEasy, setGuide, useNet } from "./net";
 import { DuelDialogs } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
-import { Dialog } from "./ui";
+import { Dialog, PIN_MIN, PinInput } from "./ui";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
@@ -27,7 +27,7 @@ export function App() {
       return;
     }
     joining.current = true;
-    openInvite(invite).finally(() => {
+    enterRoom(invite, { link: true }).finally(() => {
       joining.current = false;
       setInvite(null);
     });
@@ -126,15 +126,44 @@ export function App() {
         </div>
       )}
       {!room && !net.mustAccept && status === "online" && <DuelDialogs />}
-      {!room && !invite && net.door && <Door {...net.door} />}
+      {!room && !invite && net.door && <Door key={net.door.code} {...net.door} />}
       {net.notice && <Toast key={net.notice.id} text={net.notice.text} />}
     </>
   );
 }
 
-/** Tautan undangan yang belum bisa dimasuki, beserta alasannya. */
-function Door({ code, message }: { code: string; message: string }) {
+/** Room yang meminta PIN, atau tautan undangan yang belum bisa dimasuki. */
+function Door({ code, message, pin: locked }: { code: string; message: string; pin: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [pin, setPin] = useState("");
+  const enter = (how: Parameters<typeof enterRoom>[1]) => {
+    setBusy(true);
+    enterRoom(code, how).finally(() => setBusy(false));
+  };
+  if (locked) {
+    return (
+      <Dialog title={`Room ${code}`} onClose={closeDoor}>
+        <form
+          className="profile"
+          onSubmit={(e) => {
+            e.preventDefault();
+            enter({ pin });
+          }}
+        >
+          <label>
+            PIN room
+            <PinInput value={pin} onChange={setPin} autoFocus />
+          </label>
+          <p className={message ? "error" : "quiet left"} role={message ? "alert" : undefined}>
+            {message || "Room ini memakai PIN. Minta PIN-nya ke pembuat room."}
+          </p>
+          <button className="primary" disabled={busy || pin.length < PIN_MIN}>
+            Masuk
+          </button>
+        </form>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       title={`Room ${code}`}
@@ -142,7 +171,7 @@ function Door({ code, message }: { code: string; message: string }) {
       footer={
         <>
           <button onClick={closeDoor}>Ke beranda</button>
-          <button className="primary" disabled={busy} onClick={() => (setBusy(true), openInvite(code).finally(() => setBusy(false)))}>
+          <button className="primary" disabled={busy} onClick={() => enter({ link: true })}>
             Coba lagi
           </button>
         </>

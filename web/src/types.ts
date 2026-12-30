@@ -89,6 +89,8 @@ export interface Room {
   level?: Level;
   status: "lobby" | "playing" | "finished";
   rules: RulesConfig;
+  locked: boolean; // memakai PIN
+  pin?: string; // hanya dikirim ke pembuat room
   you: number;
   host: number;
   seats: Seat[];
@@ -103,6 +105,7 @@ export interface Listing {
   packs: number;
   state: "open" | "full" | "playing";
   can_join: boolean;
+  locked: boolean; // PIN akan diminta
 }
 
 export interface Reply {

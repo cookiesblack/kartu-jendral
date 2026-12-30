@@ -99,7 +99,30 @@ export function Home() {
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
       <Wordmark />
-      <PeopleButtons />
+      <section className="panel first">
+        <h2>Main bersama teman</h2>
+        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
+          Buat room baru
+        </button>
+        <form
+          className="join"
+          onSubmit={(e) => {
+            e.preventDefault();
+            enter(code);
+          }}
+        >
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
+            placeholder="Kode room"
+            aria-label="Kode room"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button disabled={off || code.length !== 5}>Masuk</button>
+        </form>
+      </section>
 
       <section className="panel">
         <h2>Vs Komputer</h2>
@@ -134,35 +157,12 @@ export function Home() {
           </div>
         </div>
         {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
-        <button className="primary" disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
+        <button disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
           Lawan komputer
         </button>
       </section>
 
-      <section className="panel">
-        <h2>Main bersama teman</h2>
-        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
-          Buat room
-        </button>
-        <form
-          className="join"
-          onSubmit={(e) => {
-            e.preventDefault();
-            enter(code);
-          }}
-        >
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
-            placeholder="Kode room"
-            aria-label="Kode room"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button disabled={off || code.length !== 5}>Masuk</button>
-        </form>
-      </section>
+      <PeopleButtons />
 
       <PublicRooms disabled={off} onJoin={enter} />
 

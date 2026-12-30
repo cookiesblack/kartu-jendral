@@ -44,7 +44,7 @@ export function Lobby({ room }: { room: Room }) {
         </header>
       ) : (
         <header className="invite">
-          <strong className="words">Vs Komputer</strong>
+          <strong className="words">Lawan Komputer</strong>
         </header>
       )}
 

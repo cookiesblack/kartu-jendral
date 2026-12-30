@@ -114,7 +114,7 @@ export function Home() {
               <rect x="5" y="7" width="14" height="13" rx="3.5" />
               <path d="M9 12v.5M15 12v.5" />
             </svg>
-            <span>Vs Komputer</span>
+            <span>Lawan Komputer</span>
             <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />
             </svg>

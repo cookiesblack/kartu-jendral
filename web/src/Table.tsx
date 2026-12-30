@@ -47,7 +47,8 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
             Keluar
           </button>
           <span className="spacer">
-            {room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}
+            {room.mode === "practice" ? "Lawan Komputer" : room.code}
+            {room.mode === "practice" && <small>Tingkat {LEVELS[room.level ?? "medium"].toLowerCase()}</small>}
             {!!room.watchers && <small>{room.watchers} menonton</small>}
           </span>
           <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>

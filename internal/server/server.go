@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -273,6 +274,13 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/")
 	if name != "" {
 		if info, err := fs.Stat(s.Static, name); err == nil && !info.IsDir() {
+			switch name {
+			case "sw.js", "manifest.webmanifest": // proxy tidak boleh menyimpan versi lama
+				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if path.Ext(name) == ".webmanifest" {
+				w.Header().Set("Content-Type", "application/manifest+json")
+			}
 			if strings.HasPrefix(name, "assets/") { // namanya memuat hash isi
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
@@ -300,7 +308,24 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Write(index)
+	w.Write(s.absoluteImage(r, index))
+}
+
+const previewImage = `property="og:image" content="`
+
+var hostName = regexp.MustCompile(`^[A-Za-z0-9.-]+(:\d+)?$`)
+
+// absoluteImage melengkapi alamat gambar pratinjau tautan, karena WhatsApp dan
+// sejenisnya hanya menerima alamat lengkap.
+func (s *Server) absoluteImage(r *http.Request, index []byte) []byte {
+	if !hostName.MatchString(r.Host) {
+		return index
+	}
+	scheme := "http://"
+	if r.TLS != nil || s.TrustProxy { // di belakang proxy selalu HTTPS, lihat README
+		scheme = "https://"
+	}
+	return bytes.Replace(index, []byte(previewImage), []byte(previewImage+scheme+r.Host), 1)
 }
 
 // zipFiles memampatkan berkas teks sekali saat server mulai. Gambar kartu

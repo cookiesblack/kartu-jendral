@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { Account } from "./Google";
+import { InstallNotice } from "./Install";
 import { ask, enterRoom, loadPresets, notify, request, saveProfile, useNet } from "./net";
 import { PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
@@ -192,6 +193,7 @@ export function Home() {
       <button className="link" onClick={() => setOpen("terms")}>
         Ketentuan penggunaan
       </button>
+      <InstallNotice />
 
       {open === "terms" && (
         <Dialog title="Ketentuan" onClose={() => setOpen("")}>

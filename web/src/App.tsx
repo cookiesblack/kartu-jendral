@@ -9,6 +9,7 @@ import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
 import { Dialog, PIN_MIN, PinInput } from "./ui";
+import logo from "./tarsius.svg";
 import { Watch } from "./Watch";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
@@ -201,9 +202,7 @@ function Toast({ text }: { text: string }) {
 export function Wordmark() {
   return (
     <h1 className="wordmark">
-      <span className="stars" aria-hidden="true">
-        ★★
-      </span>
+      <img src={logo} alt="" width="64" height="61" />
       <span>
         main<b>jendral</b>.com
       </span>

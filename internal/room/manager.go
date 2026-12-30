@@ -605,7 +605,7 @@ func (m *Manager) detach(r *Room, i int) {
 	if r.status == StatusLobby {
 		r.removeSeat(i)
 	} else {
-		s.left = true
+		s.left, s.placed = true, r.game.Over() || r.game.Places()[i] > 0
 		if r.vote != nil && r.vote.by == s {
 			r.cancelVote()
 		}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { setSound, soundOn, sounds } from "./sound";
+import { leads, type Seat } from "./types";
 
 export function Dialog({
   title,
@@ -41,6 +42,17 @@ export function Dialog({
         {footer && <footer>{footer}</footer>}
       </div>
     </dialog>
+  );
+}
+
+/** Skor pemain di room ini. Yang tertinggi diberi warna. */
+export function Score({ seats, seat }: { seats: Seat[]; seat: Seat }) {
+  if (seat.score === undefined) return null;
+  const top = leads(seats, seat);
+  return (
+    <span className={`score ${top ? "top" : ""}`} role="img" aria-label={`Skor ${seat.score}${top ? ", tertinggi" : ""}`}>
+      ★{seat.score}
+    </span>
   );
 }
 

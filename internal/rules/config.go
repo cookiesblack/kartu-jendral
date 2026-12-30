@@ -121,6 +121,10 @@ type Config struct {
 
 	EndMode string `json:"end_mode"`
 
+	// ShowScore menampilkan jumlah kemenangan tiap pemain selama di room.
+	// Skornya tetap dihitung walaupun tidak ditampilkan.
+	ShowScore bool `json:"show_score"`
+
 	// TurnSeconds adalah batas waktu per giliran. 0 berarti tanpa batas.
 	TurnSeconds int `json:"turn_seconds"`
 }
@@ -159,6 +163,7 @@ func DefaultConfig() Config {
 		FourSuits:       true,
 		EndMode:         EndRankAll,
 		TurnSeconds:     30,
+		ShowScore:       true,
 	}
 }
 

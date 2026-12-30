@@ -259,6 +259,9 @@ body:has(.tutorial) .toast { top: 42%; }
   border: 2px solid var(--krem); border-radius: 6px;
   background: var(--nila); font-weight: 700; font-size: 16px; font-stretch: 80%;
 }
+.score { flex: none; min-width: 34px; padding: 0 6px; border-radius: 11px; background: #0007; color: var(--krem); font-size: 14px; font-weight: 700; line-height: 22px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.score.top { background: var(--kuningan); color: #2b1503; }
+.ring .score { position: absolute; left: -12px; top: -4px; }
 .count.low { background: var(--merah); animation: beat .9s ease-in-out infinite alternate; }
 
 .pile { container-type: size; position: relative; display: grid; place-items: center; min-height: 0; }
@@ -405,11 +408,11 @@ fieldset { border: 0; padding: 0; display: grid; gap: 14px; }
 legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; color: var(--kuningan); }
 .field { display: grid; gap: 6px; }
 .standings { display: grid; gap: 6px; }
-.standings li { display: grid; grid-template-columns: 26px 40px 1fr auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; }
+.standings li { display: grid; grid-template-columns: 26px 40px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; }
 .standings .you { background: #0003; }
 .standings .rank { font-size: 22px; font-weight: 800; font-stretch: 80%; text-align: center; }
 .standings li:first-child .rank { color: var(--kuningan); }
-.standings span:last-child { color: var(--redup); font-size: 14px; }
+.standings b + span { color: var(--redup); font-size: 14px; }
 
 .banner, .toast { position: fixed; z-index: 10; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 10px; font-weight: 600; text-align: center; box-shadow: 0 6px 20px #0008; }
 .banner { top: calc(52px + env(safe-area-inset-top)); background: var(--krem); color: var(--tinta); }

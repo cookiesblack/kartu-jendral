@@ -4,7 +4,7 @@ import { ask, copyFrom, loadPresets, notify } from "./net";
 import { FriendButton } from "./People";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
 import { roomName, type Preset, type Room, type RulesConfig } from "./types";
-import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, SoundToggle } from "./ui";
+import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, Score, SoundToggle } from "./ui";
 
 export function Lobby({ room }: { room: Room }) {
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -18,9 +18,9 @@ export function Lobby({ room }: { room: Room }) {
     loadPresets().then(setPresets, () => {});
   }, []);
 
-  // Batas pemain dan jumlah pack dipilih sendiri per room, jadi tidak dihitung
+  // Batas pemain, jumlah pack, dan tampilan skor dipilih sendiri per room, jadi tidak dihitung
   // sebagai beda aturan.
-  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1 });
+  const essence = (r: RulesConfig) => JSON.stringify({ ...r, max_players: 0, packs: 1, show_score: true });
   const preset = presets.find((p) => essence(p.config) === essence(rules));
 
   return (
@@ -64,6 +64,7 @@ export function Lobby({ room }: { room: Room }) {
                     .join(", ") || "Siap"}
                 </small>
               </span>
+              {seats.some((x) => x.score) && <Score seats={seats} seat={s} />}
               {s.code && i !== room.you && <FriendButton person={{ code: s.code, name: s.name, avatar: s.avatar }} />}
               {host && i !== room.you && (
                 <button className="link" onClick={() => ask("kick", { seat: s.id })} aria-label={`Keluarkan ${s.name}`}>
@@ -119,7 +120,7 @@ export function Lobby({ room }: { room: Room }) {
         >
           <div className="choices wide" role="radiogroup" aria-label="Paket aturan">
             {presets.map((p) => (
-              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players, packs: rules.packs } })}>
+              <button key={p.slug} role="radio" aria-checked={p === preset} onClick={() => ask("rules", { rules: { ...p.config, max_players: rules.max_players, packs: rules.packs, show_score: rules.show_score } })}>
                 {p.name}
               </button>
             ))}

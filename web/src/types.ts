@@ -35,6 +35,7 @@ export interface RulesConfig {
   four_when: "anytime" | "lead" | "vs_single" | "vs_joker";
   four_suits: boolean;
   joker_answers: boolean;
+  show_score: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;
 }
@@ -64,7 +65,11 @@ export interface Seat {
   connected: boolean;
   left: boolean;
   wants_next: boolean;
+  score?: number; // jumlah menang di room ini, tidak ada kalau disembunyikan atau kursinya diganti komputer
 }
+
+/** Kursi dengan skor tertinggi, bisa lebih dari satu. */
+export const leads = (seats: Seat[], s: Seat) => !!s.score && seats.every((x) => (x.score ?? 0) <= s.score!);
 
 export interface Match {
   no: number;

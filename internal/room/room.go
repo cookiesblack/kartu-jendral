@@ -149,6 +149,7 @@ type seat struct {
 	bot       bool
 	client    Client // nil kalau bot atau terputus
 	left      bool   // keluar di tengah pertandingan, dimainkan bot
+	placed    bool   // hasilnya sudah pasti waktu ia keluar
 	wantsNext bool
 	proposeAt time.Time // kapan boleh mengusulkan kocok ulang lagi
 	watching  bool      // animasi pembagian kartu sedang tampil di layarnya
@@ -183,6 +184,7 @@ type Room struct {
 	dealing     bool
 	dealFirst   int // penerima kartu pertama di pertandingan ini
 	dealTimer   *time.Timer
+	scores      map[int64]int // skor di room ini, lihat scoreKey
 	prevRanks   []int
 	prevSeats   []*seat // yang duduk di pertandingan sebelumnya, sejajar prevRanks
 	turnStarted time.Time
@@ -338,7 +340,7 @@ func (r *Room) startMatch() error {
 	r.startedAt = time.Now()
 	r.status = StatusPlaying
 	for _, s := range r.seats {
-		s.wantsNext = false
+		s.wantsNext, s.placed = false, false
 	}
 	r.stopReturning()
 	r.opts.Recorder.MatchStarted(r.record())
@@ -430,6 +432,7 @@ func (r *Room) afterMove() {
 	r.status = StatusFinished
 	r.prevRanks = r.game.Ranks()
 	r.prevSeats = slices.Clone(r.seats)
+	r.addScores(r.prevRanks)
 	r.recordResult()
 	r.passHost()
 	r.save() // tepat sesudah hasilnya, supaya tidak dimainkan dua kali

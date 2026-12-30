@@ -39,6 +39,7 @@ type savedSeat struct {
 	Member    bool      `json:"member,omitempty"`
 	Bot       bool      `json:"bot,omitempty"`
 	Left      bool      `json:"left,omitempty"`
+	Placed    bool      `json:"placed,omitempty"`
 	WantsNext bool      `json:"wants_next,omitempty"`
 	ProposeAt time.Time `json:"propose_at,omitzero"`
 }
@@ -64,18 +65,19 @@ type savedRoom struct {
 	StartedAt   time.Time       `json:"started_at,omitzero"`
 	Dealer      int             `json:"dealer"`
 	DealFirst   int             `json:"deal_first"`
+	Scores      map[int64]int   `json:"scores,omitempty"`
 	PrevRanks   []int           `json:"prev_ranks,omitempty"`
 	PrevSeats   []savedSeat     `json:"prev_seats,omitempty"`
 }
 
 func (s *seat) saved() savedSeat {
-	return savedSeat{s.id, s.player.ID, s.player.Name, s.player.Avatar, s.player.Member, s.bot, s.left, s.wantsNext, s.proposeAt}
+	return savedSeat{s.id, s.player.ID, s.player.Name, s.player.Avatar, s.player.Member, s.bot, s.left, s.placed, s.wantsNext, s.proposeAt}
 }
 
 func (s savedSeat) seat() *seat {
 	return &seat{
 		id: s.ID, player: Player{ID: s.PlayerID, Name: s.Name, Avatar: s.Avatar, Member: s.Member},
-		bot: s.Bot, left: s.Left, wantsNext: s.WantsNext, proposeAt: s.ProposeAt,
+		bot: s.Bot, left: s.Left, placed: s.Placed, wantsNext: s.WantsNext, proposeAt: s.ProposeAt,
 	}
 }
 
@@ -87,7 +89,7 @@ func (r *Room) snapshot() ([]byte, error) {
 	s := savedRoom{
 		Version: savedVersion, Code: r.code, Mode: r.mode, Name: r.name, PIN: sealPIN(r.opts.Secret, r.id, r.pin),
 		HostID: r.hostID, Rules: cfg, Level: r.level, Status: r.status, NextSeatID: r.nextSeatID,
-		MatchNo: r.matchNo, Dealer: r.dealer, PrevRanks: r.prevRanks,
+		MatchNo: r.matchNo, Dealer: r.dealer, Scores: r.scores, PrevRanks: r.prevRanks,
 	}
 	for _, x := range r.seats {
 		s.Seats = append(s.Seats, x.saved())
@@ -193,7 +195,7 @@ func (m *Manager) restore(row SavedRoom) (r *Room, err error) {
 	now := time.Now()
 	r = &Room{
 		opts: &m.opts, id: row.ID, code: s.Code, mode: s.Mode, name: s.Name, hostID: s.HostID, level: s.Level,
-		status: s.Status, nextSeatID: s.NextSeatID, matchNo: s.MatchNo, dealer: s.Dealer, turnStarted: now, emptySince: now, dirty: true,
+		status: s.Status, nextSeatID: s.NextSeatID, matchNo: s.MatchNo, dealer: s.Dealer, scores: s.Scores, turnStarted: now, emptySince: now, dirty: true,
 	}
 	for _, x := range s.Seats {
 		x := x.seat()

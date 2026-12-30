@@ -7,7 +7,7 @@ import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
 import { standing, type CardCode, type GameEvent, type Level, type Match, type Reply, type Room } from "./types";
-import { Dialog, HelpButton, SoundToggle } from "./ui";
+import { Dialog, HelpButton, Score, SoundToggle } from "./ui";
 
 /** Nama tingkat lawan komputer. */
 export const LEVELS: Record<Level, string> = { easy: "Mudah", medium: "Sedang", hard: "Sulit" };
@@ -320,6 +320,7 @@ function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: 
         <span className={`count ${count > 0 && count <= 3 ? "low" : ""}`} aria-label={`sisa ${count} kartu`}>
           {plan ? <Arriving plan={plan} seat={seat} /> : count}
         </span>
+        <Score seats={room.seats} seat={s} />
       </span>
       <b>{s.name}</b>
       <small>{tag || (turn ? "Berpikir…" : count > 0 && count <= 3 ? `Sisa ${count}!` : " ")}</small>
@@ -489,6 +490,7 @@ export function Hand({
   return (
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
+        <Score seats={room.seats} seat={room.seats[room.you]} />
         <span className={`line ${almost ? "long" : ""}`}>
           {match.result ? "Permainan selesai" : held ? "Permainan berhenti sebentar" : children ? "Berhasil" : !myTurn ? me : answer ? "Balas KARTU JENDRAL dengan Joker?" : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
         </span>
@@ -586,10 +588,12 @@ function Result({ room, match }: { room: Room; match: Match }) {
               <Avatar id={room.seats[i].avatar} />
               <b>{room.seats[i].name}</b>
               <span>{room.seats[i].left ? "Keluar" : room.seats[i].wants_next ? "Siap main lagi" : result}</span>
+              <Score seats={room.seats} seat={room.seats[i]} />
             </li>
           );
         })}
       </ol>
+      {me.score !== undefined && <p className="quiet">★ skor: jumlah menang di room ini</p>}
       {me.wants_next && waiting.length > 0 && <p className="quiet">Menunggu {waiting.map((s) => s.name).join(", ")}</p>}
     </Dialog>
   );

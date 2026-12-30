@@ -264,6 +264,7 @@ const groups: { title: string; fields: Field[] }[] = [
           { value: 0, text: "Bebas" },
         ],
       },
+      { key: "show_score", label: "Skor pemain (jumlah menang)", options: yesNo("Tampilkan", "Sembunyikan") },
     ],
   },
   {

@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 16 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 17 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan permainan pertama dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -25,6 +25,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 14. **Kartu dibagi habis** (`max_hand` 0, bisa dibatasi per room). Berdua dengan 1 pack berarti 27 kartu per orang. Batas 27 itu tetap berlaku supaya kartunya masih terbaca di HP, jadi dengan beberapa pack dan sedikit pemain ada kartu yang disisihkan.
 15. **Kocok ulang di tengah permainan** boleh kalau semua pemain setuju. Permainan itu batal tanpa pemenang, dan kartu dibagi lagi dari awal.
 16. **Joker bisa membalas KARTU JENDRAL**, sebagai pilihan room yang **bawaannya mati** (`joker_answers`). Kalau dinyalakan, pemilik Joker yang dibunuh KARTU JENDRAL dan masih punya Joker lain boleh membalas dan mengalahkannya. Rincian di bawah.
+17. **Skor selama di room adalah jumlah menang:** hanya peringkat 1 yang mendapat skor, mulai dari 0 saat room dibuat. Menang dengan KARTU JENDRAL dihitung satu, sama seperti menang biasa. Bawaannya ditampilkan, dan bisa disembunyikan per room (`show_score`).
 
 Contoh:
 

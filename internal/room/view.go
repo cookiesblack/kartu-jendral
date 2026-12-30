@@ -44,6 +44,7 @@ type SeatView struct {
 	Connected bool   `json:"connected"`
 	Left      bool   `json:"left"`
 	WantsNext bool   `json:"wants_next"`
+	Score     *int   `json:"score,omitempty"` // skor di room ini, tidak ada kalau disembunyikan, lihat score
 }
 
 type MatchView struct {
@@ -99,7 +100,7 @@ func (r *Room) view(me int) *View {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
 			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
-			WantsNext: s.wantsNext,
+			WantsNext: s.wantsNext, Score: r.score(s),
 		}
 		if s.player.Member {
 			seat.Code = s.player.Code()

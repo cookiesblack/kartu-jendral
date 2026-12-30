@@ -87,7 +87,7 @@ Room tetap ada selama pembaruan: kode, tautan, nama, PIN, aturan, pemain, dan pe
 
 ## Vs Komputer
 
-Satu tombol di beranda, di bawah **Main bersama teman** dan daftar **Room publik**. Pilihannya baru muncul setelah tombolnya ditekan, supaya daftar room langsung terlihat. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
+Satu tombol ramping di beranda, di atas **Main bersama teman**. Pilihannya baru muncul setelah tombolnya ditekan, supaya daftar room langsung terlihat. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
 
 | Tingkat | Cara main |
 |---|---|
@@ -136,7 +136,7 @@ Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isiny
 
 ## Papan juara, duel, dan teman
 
-Dibuka lewat dua tombol di beranda, di bawah Vs Komputer. Kalau login Google menyala, hanya pemain yang sudah masuk yang bisa ada di papan juara, berteman, dan berduel; tamu tetap bisa melihat papannya. Kalau login Google mati, semuanya terbuka untuk semua pemain.
+Dibuka lewat dua tombol di beranda, di bawah daftar **Room publik**. Kalau login Google menyala, hanya pemain yang sudah masuk yang bisa ada di papan juara, berteman, dan berduel; tamu tetap bisa melihat papannya. Kalau login Google mati, semuanya terbuka untuk semua pemain.
 
 **Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang berarti peringkat 1, dan tetap dihitung walaupun semua orang keluar sebelum permainannya selesai. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
 

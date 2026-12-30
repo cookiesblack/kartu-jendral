@@ -66,7 +66,7 @@ export function Home() {
   const [solo, setSolo] = useState(false);
   const vs = useRef<HTMLElement>(null);
 
-  // Tombolnya di bawah daftar room, jadi pilihannya bisa terbuka di luar layar.
+  // Di layar pendek, misalnya HP mendatar, pilihannya bisa terbuka di luar layar.
   useEffect(() => {
     if (solo) vs.current?.scrollIntoView({ block: "nearest" });
   }, [solo]);
@@ -106,38 +106,16 @@ export function Home() {
         <HelpButton onClick={() => setOpen("help")} />
       </nav>
       <Wordmark />
-      <section className="panel first">
-        <h2>Main bersama teman</h2>
-        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
-          Buat room baru
-        </button>
-        <form
-          className="join"
-          onSubmit={(e) => {
-            e.preventDefault();
-            enter(code);
-          }}
-        >
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
-            placeholder="Kode room"
-            aria-label="Kode room"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button disabled={off || code.length !== 5}>Masuk</button>
-        </form>
-      </section>
-
-      <PublicRooms disabled={off} onJoin={enter} />
-
       <section className="vs" ref={vs}>
         <h2>
           <button aria-expanded={solo} aria-controls={solo ? "vs-options" : undefined} onClick={() => setSolo(!solo)}>
-            Vs Komputer
-            <svg viewBox="0 0 24 24" aria-hidden="true">
+            <svg className="robot" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 7V3.5M2.5 13v3M21.5 13v3M9 16.5h6" />
+              <rect x="5" y="7" width="14" height="13" rx="3.5" />
+              <path d="M9 12v.5M15 12v.5" />
+            </svg>
+            <span>Vs Komputer</span>
+            <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />
             </svg>
           </button>
@@ -181,6 +159,33 @@ export function Home() {
           </div>
         )}
       </section>
+
+      <section className="panel first">
+        <h2>Main bersama teman</h2>
+        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
+          Buat room baru
+        </button>
+        <form
+          className="join"
+          onSubmit={(e) => {
+            e.preventDefault();
+            enter(code);
+          }}
+        >
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
+            placeholder="Kode room"
+            aria-label="Kode room"
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button disabled={off || code.length !== 5}>Masuk</button>
+        </form>
+      </section>
+
+      <PublicRooms disabled={off} onJoin={enter} />
 
       <PeopleButtons />
 

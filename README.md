@@ -112,13 +112,14 @@ Tombol Saran, komputer yang ditambahkan di room, dan komputer yang menggantikan 
 Berlaku untuk keduanya:
 
 - Lobi menampilkan tautan room, dengan tombol untuk menyalin, mengirim ke WhatsApp, dan membagikan ke aplikasi lain. Yang membukanya langsung dibawa ke room setelah menyetujui ketentuan dan mengisi nama. Alamat di tautan mengikuti alamat yang sedang dibuka, jadi buat room dari domainnya, bukan dari `localhost`.
+- Room bisa diberi nama, paling panjang 30 huruf, saat dibuat atau nanti di lobi oleh pembuatnya. Namanya tampil di lobi, daftar publik, dan pesan undangan, tapi tidak masuk ke tautan dan tidak dicatat ke database. Kalau dikosongkan, namanya "Room" ditambah nama pembuatnya.
 - PIN berisi 3 sampai 10 angka, dipasang saat membuat room atau di lobi, dan bisa diganti atau dihapus di lobi. PIN diminta saat masuk lewat tautan, kode, maupun daftar. Yang masih punya kursi tidak ditanya lagi.
 - PIN diperiksa server dan hanya terlihat oleh pembuat room. Tautan tidak memuatnya, dan PIN tidak dicatat ke database atau log. Setelah 5 kali salah, pemain itu harus menunggu 5 menit; satu alamat IP dibatasi 20 kali salah untuk satu room.
 - Jumlah pack kartu, 1 sampai 4, dipilih saat membuat room dan bisa diubah di lobi.
 - Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
 
-Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama dan avatar pembuat, kode, jumlah pemain, jumlah pack, keadaan room, dan apakah memakai PIN. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
+Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama room, nama dan avatar pembuat, kode, jumlah pemain, jumlah pack, keadaan room, dan apakah memakai PIN. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
 
 ## Papan juara, duel, dan teman
 

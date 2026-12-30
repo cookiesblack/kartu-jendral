@@ -7,8 +7,8 @@ import { PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import type { Level, Listing, Preset, RulesConfig } from "./types";
-import { Dialog, HelpButton, LockIcon, PIN_MIN, PinInput, SoundToggle } from "./ui";
+import { roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
+import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
   const { profile } = useNet();
@@ -181,7 +181,7 @@ export function Home() {
           <ProfileForm submit="Simpan" onDone={() => setOpen("")} />
         </Dialog>
       )}
-      {open === "create" && <CreateRoom rules={rules} disabled={off} onCreate={(extra) => run("create", extra)} onClose={() => setOpen("")} />}
+      {open === "create" && <CreateRoom host={profile!.name} rules={rules} disabled={off} onCreate={(extra) => run("create", extra)} onClose={() => setOpen("")} />}
       {open === "help" && rules && <HowToPlay rules={rules} onClose={() => setOpen("")} />}
     </main>
   );
@@ -222,15 +222,16 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
               <Avatar id={r.host.avatar} />
               <span>
                 <b>
-                  {r.host.name}
+                  <span>{roomName(r.name, r.host.name)}</span>
                   {r.locked && <LockIcon />}
                 </b>
                 <small>
+                  {r.name && `${r.host.name}, `}
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                 </small>
               </span>
               {r.can_join ? (
-                <button disabled={disabled} onClick={() => onJoin(r.code)} aria-label={`Masuk room ${r.host.name}`}>
+                <button disabled={disabled} onClick={() => onJoin(r.code)} aria-label={`Masuk ${roomName(r.name, r.host.name)}`}>
                   {r.state === "open" ? "Masuk" : "Kembali"}
                 </button>
               ) : (
@@ -245,11 +246,13 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
 }
 
 function CreateRoom({
+  host,
   rules,
   disabled,
   onCreate,
   onClose,
 }: {
+  host: string;
   rules?: RulesConfig;
   disabled: boolean;
   onCreate: (extra: object) => void;
@@ -258,6 +261,7 @@ function CreateRoom({
   const [open, setOpen] = useState(false);
   const [max, setMax] = useState(rules?.max_players ?? 4);
   const [packs, setPacks] = useState(rules?.packs ?? 1);
+  const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const min = rules?.min_players ?? 2;
   return (
@@ -265,11 +269,15 @@ function CreateRoom({
       title="Buat room"
       onClose={onClose}
       footer={
-        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs }, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
+        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs }, name, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
           {open ? "Buat room publik" : "Buat room privat"}
         </button>
       }
     >
+      <label className="field">
+        <span>Nama room, boleh dikosongkan</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={NAME_MAX} placeholder={roomName("", host)} autoComplete="off" />
+      </label>
       <div className="kinds" role="radiogroup" aria-label="Jenis room">
         <button role="radio" aria-checked={!open} onClick={() => setOpen(false)}>
           <b>Privat</b>

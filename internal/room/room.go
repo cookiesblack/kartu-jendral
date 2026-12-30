@@ -167,6 +167,7 @@ type Room struct {
 	nextSeatID     int
 	closed         bool
 	kicked         map[int64]bool    // tidak boleh masuk lagi, hanya untuk room publik
+	name           string            // kosong berarti memakai nama pembuat room
 	pin            string            // kosong berarti tanpa PIN
 	guesses        map[string]*guess // PIN salah per pemain dan per alamat
 

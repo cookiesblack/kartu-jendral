@@ -87,10 +87,14 @@ export interface Match {
   result?: { reason: "empty_hand" | "four_kind"; ranks: number[] };
 }
 
+/** Nama room yang ditampilkan. */
+export const roomName = (name: string | undefined, host: string | undefined) => name || `Room ${host ?? ""}`.trim();
+
 export type Level = "easy" | "medium" | "hard";
 
 export interface Room {
   code: string;
+  name?: string; // tanpa nama memakai nama pembuatnya, lihat roomName
   mode: "private" | "public" | "practice";
   level?: Level;
   status: "lobby" | "playing" | "finished";
@@ -105,6 +109,7 @@ export interface Room {
 
 export interface Listing {
   code: string;
+  name?: string;
   host: Profile;
   players: number;
   max: number;

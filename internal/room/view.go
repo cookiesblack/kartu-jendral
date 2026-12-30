@@ -22,6 +22,7 @@ type RoomMessage struct {
 
 type View struct {
 	Code   string       `json:"code"`
+	Name   string       `json:"name,omitempty"` // kosong berarti memakai nama pembuatnya
 	Mode   string       `json:"mode"`
 	Level  bot.Level    `json:"level,omitempty"` // tingkat lawan komputer
 	Status string       `json:"status"`
@@ -90,7 +91,7 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != ""}
+	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != ""}
 	for i, s := range r.seats {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,

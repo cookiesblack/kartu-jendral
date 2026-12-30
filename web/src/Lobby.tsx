@@ -3,8 +3,8 @@ import { Avatar } from "./Avatar";
 import { ask, copyFrom, loadPresets, notify } from "./net";
 import { FriendButton } from "./People";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
-import type { Preset, Room, RulesConfig } from "./types";
-import { Dialog, HelpButton, LockIcon, PIN_MIN, PinInput, SoundToggle } from "./ui";
+import { roomName, type Preset, type Room, type RulesConfig } from "./types";
+import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, SoundToggle } from "./ui";
 
 export function Lobby({ room }: { room: Room }) {
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -36,9 +36,10 @@ export function Lobby({ room }: { room: Room }) {
 
       {room.mode !== "practice" ? (
         <header className="invite">
+          <RoomName name={room.name ?? ""} host={seats[room.host]?.name} edit={host} />
           <p>{room.mode === "public" ? "Room publik, kode" : "Room privat, kode"}</p>
           <strong>{room.code}</strong>
-          <InviteLink code={room.code} />
+          <InviteLink code={room.code} name={roomName(room.name, seats[room.host]?.name)} />
           {host ? <RoomPin pin={room.pin ?? ""} /> : room.locked && <p className="locked"><LockIcon /> Room ini memakai PIN.</p>}
         </header>
       ) : (
@@ -131,10 +132,10 @@ export function Lobby({ room }: { room: Room }) {
 }
 
 /** Tautan yang membawa siapa pun langsung ke room ini. */
-function InviteLink({ code }: { code: string }) {
+function InviteLink({ code, name }: { code: string; name: string }) {
   const input = useRef<HTMLInputElement>(null);
   const url = `${location.origin}/r/${code}`;
-  const text = "Main Jendral yuk! Buka tautan ini untuk masuk ke room-ku:";
+  const text = `Main Jendral yuk di "${name}"! Buka tautan ini untuk masuk:`;
 
   async function share() {
     try {
@@ -155,6 +156,39 @@ function InviteLink({ code }: { code: string }) {
         {"share" in navigator && <button onClick={share}>Bagikan</button>}
       </div>
     </>
+  );
+}
+
+/** Nama room, bisa diubah oleh pembuatnya selama di lobi. */
+function RoomName({ name, host, edit }: { name: string; host?: string; edit: boolean }) {
+  const [draft, setDraft] = useState<string | null>(null); // null berarti tidak sedang diubah
+
+  if (draft !== null) {
+    return (
+      <form
+        className="join naming"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (await ask("name", { name: draft })) setDraft(null);
+        }}
+      >
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={NAME_MAX} placeholder={roomName("", host)} aria-label="Nama room" autoComplete="off" autoFocus />
+        <button className="primary">Simpan</button>
+        <button type="button" className="link" onClick={() => setDraft(null)}>
+          Batal
+        </button>
+      </form>
+    );
+  }
+  return (
+    <h1 className="room-name">
+      <bdi>{roomName(name, host)}</bdi>
+      {edit && (
+        <button className="link" onClick={() => setDraft(name)}>
+          Ganti nama
+        </button>
+      )}
+    </h1>
   );
 }
 

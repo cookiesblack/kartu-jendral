@@ -77,7 +77,7 @@ nav { display: flex; align-items: center; min-height: 48px; }
 .home nav > .icon, .home nav > .link { flex: none; }
 input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(--garis); border-radius: 10px; background: var(--malam); font-size: 17px; }
 .join { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.join input:not(:placeholder-shown) { letter-spacing: .2em; font-weight: 700; }
+.join:not(.naming) input:not(:placeholder-shown) { letter-spacing: .2em; font-weight: 700; }
 .profile { display: grid; gap: 16px; }
 .profile label { display: grid; gap: 6px; font-weight: 600; }
 .avatars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -96,6 +96,8 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .invite p { color: var(--redup); }
 .invite strong { font-size: 60px; line-height: 1; font-weight: 800; font-stretch: 80%; letter-spacing: .1em; margin-right: -.1em; user-select: all; }
 .invite strong.words { font-size: 40px; letter-spacing: 0; margin: 0; }
+.room-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; max-width: 100%; font-size: 22px; line-height: 1.2; }
+.room-name bdi { min-width: 0; overflow-wrap: anywhere; }
 .url { margin-top: 10px; font-size: 16px; text-align: center; text-overflow: ellipsis; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: 4px; }
 .ways > * { flex: 1 1 auto; }
@@ -120,7 +122,9 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .rooms li { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .rooms .avatar { width: 44px; }
 .rooms li > span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
-.rooms b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms b { display: flex; align-items: center; min-width: 0; }
+.rooms b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+.rooms b > .lock { flex: none; }
 .rooms small { color: var(--redup); }
 .rooms .closed .avatar { filter: brightness(.55); }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

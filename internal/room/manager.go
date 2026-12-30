@@ -303,8 +303,12 @@ func (m *Manager) roomOf(playerID int64) *Room {
 // Create membuat room. Room lawan komputer langsung diisi bots pemain bertingkat
 // level dan dimulai. Di room lain keduanya diabaikan. pin boleh kosong, dan
 // hanya dipakai room yang bisa dimasuki orang lain.
-func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int, level bot.Level, pin string) error {
+func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots int, level bot.Level, name, pin string) error {
 	if err := checkPIN(pin); err != nil {
+		return err
+	}
+	name, err := cleanName(name)
+	if err != nil {
 		return err
 	}
 	if err := cfg.Validate(); err != nil {
@@ -336,7 +340,7 @@ func (m *Manager) Create(p Player, c Client, mode string, cfg rules.Config, bots
 			}
 		}
 	} else {
-		r.pin = pin
+		r.name, r.pin = name, pin
 	}
 
 	return m.open(r)
@@ -455,6 +459,7 @@ const (
 // semua orang bisa membacanya.
 type Listing struct {
 	Code    string `json:"code"`
+	Name    string `json:"name,omitempty"` // kosong berarti memakai nama pembuatnya
 	Host    Player `json:"host"`
 	Players int    `json:"players"` // termasuk bot
 	Max     int    `json:"max"`
@@ -500,7 +505,7 @@ func (r *Room) listing(p Player) (Listing, bool) {
 	if r.kicked[p.ID] || r.online() == 0 {
 		return Listing{}, false
 	}
-	l := Listing{Code: r.code, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen}
+	l := Listing{Code: r.code, Name: r.name, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen}
 	for _, s := range r.seats {
 		if !s.left || r.status == StatusPlaying { // kursi yang ditinggal dimainkan bot
 			l.Players++

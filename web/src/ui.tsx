@@ -75,6 +75,7 @@ export function HelpButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+export const NAME_MAX = 30; // nama room, sama dengan batas server
 export const PIN_MIN = 3;
 const PIN_MAX = 10;
 

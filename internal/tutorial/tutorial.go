@@ -59,19 +59,38 @@ var scripts = []script{
 		hand: "3C 5D 8H JC KD AS", solve: "3C",
 		needs: func(c rules.Config) bool { return c.OpeningMustPlay && c.OpeningCard.String() == "3C" },
 		text:  say("Pemegang 3♣ selalu mulai duluan, dan kartu itu harus ikut keluar. Ketuk 3♣, lalu tekan Keluarkan."),
-		done:  say("Permainan dimulai. Sekarang lawan harus mengalahkan 3♣ kamu."),
+		done: func(c rules.Config) string {
+			s := "Permainan dimulai. Sekarang lawan harus mengeluarkan kartu"
+			if c.SingleSuit {
+				s += " ♣"
+			}
+			s += " yang lebih tinggi"
+			if c.Jokers > 0 {
+				s += ", atau Joker"
+			}
+			return s + "."
+		},
 	},
 	{
 		id: "lawan", title: "Lawan dengan yang lebih tinggi",
-		table: "8D", hand: "5H 7S TC QD", solve: "TC",
-		text: say("Utu mengeluarkan 8. Keluarkan satu kartu yang lebih tinggi. Kartu yang gelap tidak bisa dipakai sekarang."),
+		table: "8D", hand: "5D TD QD KS", solve: "TD",
+		text: func(c rules.Config) string {
+			s := "Utu mengeluarkan 8♦. Keluarkan satu kartu yang lebih tinggi."
+			if c.SingleSuit {
+				s = "Utu mengeluarkan 8♦. Satu kartu hanya bisa dikalahkan simbol yang sama dan lebih tinggi. Keluarkan 10♦."
+			}
+			return s + " Kartu yang gelap tidak bisa dipakai sekarang."
+		},
 		note: func(c rules.Config) string {
-			if c.SuitsMatter {
+			switch {
+			case c.SingleSuit:
+				return "K♠ memang lebih tinggi, tapi simbolnya beda."
+			case c.SuitsMatter:
 				return "Di game ini, kalau nilainya sama, simbolnya yang menentukan."
 			}
 			return "Di game ini nilai yang sama tidak bisa saling mengalahkan, apa pun simbolnya."
 		},
-		done: say("Q juga boleh, tapi 10 lebih hemat. Simpan kartu tinggi untuk nanti."),
+		done: say("Q♦ juga boleh, tapi 10♦ lebih hemat. Simpan kartu tinggi untuk nanti."),
 	},
 	{
 		id: "joker", title: "Angka 2 dan Joker",
@@ -82,7 +101,7 @@ var scripts = []script{
 			if c.JokerBeats == rules.JokerBeatsAny {
 				return "Di game ini satu Joker boleh melawan bentuk apa pun."
 			}
-			return "Di game ini Joker hanya melawan kartu satuan."
+			return "Di game ini Joker hanya melawan kartu satuan, apa pun simbolnya."
 		},
 		done: say("Joker mengalahkan 2. Simpan 2 dan Joker untuk saat yang penting."),
 	},
@@ -90,7 +109,7 @@ var scripts = []script{
 		id: "tiga", title: "Tiga kartu sama",
 		table: "6C 6D 6H", hand: "4C 4D 9C 9H 9S KD", solve: "9C 9H 9S",
 		text:  say("Tiga kartu sama hanya bisa dikalahkan tiga kartu sama yang lebih tinggi. Pilih ketiga angka 9."),
-		done:  say("999 mengalahkan 666."),
+		done:  say("999 mengalahkan 666. Di sini simbolnya tidak dihitung."),
 		retry: "Itu sah, tapi coba dengan tiga kartu sama.",
 	},
 	{
@@ -126,7 +145,7 @@ var scripts = []script{
 	{
 		id: "pass", title: "Pass", pass: true,
 		table: "AH", hand: "4C 7D 9S JH",
-		text: say("Tidak ada kartumu yang mengalahkan A. Tekan Pass untuk melewatkan giliran."),
+		text: say("Tidak ada kartumu yang mengalahkan A♥. Tekan Pass untuk melewatkan giliran."),
 		note: func(c rules.Config) string {
 			s := "Di game ini boleh pass kapan saja, kecuali saat kamu membuka putaran."
 			if c.PassRule == rules.PassStuck {
@@ -137,7 +156,7 @@ var scripts = []script{
 			}
 			return s
 		},
-		done: say("Kalau semua lawan pass, meja dibersihkan. Pemain terakhir yang mengeluarkan kartu membuka putaran baru."),
+		done: say("Kalau semua lawan pass, meja dibersihkan. Pemain terakhir yang mengeluarkan kartu membuka putaran baru, bebas dengan satu kartu, tiga kartu sama, atau bentuk lain."),
 	},
 	{
 		id: "jendral", title: "KARTU JENDRAL",

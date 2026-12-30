@@ -265,11 +265,28 @@ func (c Config) errMissingSuits(cards []Card) error {
 	return &Error{"invalid_combo", "Belum " + name + ", kurang " + strings.Join(missing, " ") + "."}
 }
 
+// errSingleSuit menyebut kartu mana yang bisa melawan satuan di meja.
+func (c Config) errSingleSuit(table Card) error {
+	msg := "Harus " + suitSign[table.Suit] + " yang lebih tinggi dari " + table.Label()
+	switch {
+	case table.Rank == Rank2 && c.Jokers > 0:
+		msg = "Hanya Joker yang bisa melawan " + table.Label()
+	case table.Rank == Rank2:
+		msg = "Tidak ada satuan yang bisa melawan " + table.Label()
+	case c.Jokers > 0:
+		msg += ", atau Joker"
+	}
+	return &Error{ErrTooLow.Code, msg + "."}
+}
+
 func (g *Game) checkCombo(combo Combo) error {
 	if g.opening != nil && !contains(combo.Cards, *g.opening) {
 		return &Error{errOpeningCode, "Langkah pertama harus memakai " + g.opening.Label() + "."}
 	}
 	if g.trick != nil && !g.cfg.Beats(combo, g.trick.Combo) {
+		if top := g.trick.Combo; combo.Kind == Single && top.Kind == Single && !top.isJoker() && g.cfg.SingleSuit {
+			return g.cfg.errSingleSuit(top.Top())
+		}
 		return ErrTooLow
 	}
 	return nil

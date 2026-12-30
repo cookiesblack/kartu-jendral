@@ -19,7 +19,7 @@ function Fan({ cards }: { cards: CardCode[] }) {
   );
 }
 
-const PAGES: { cards: CardCode[]; title: string; text: string; needs?: (r: RulesConfig) => boolean }[] = [
+const PAGES: { cards: CardCode[]; title: string; text: string | ((r?: RulesConfig) => string); needs?: (r: RulesConfig) => boolean }[] = [
   {
     cards: ["JD", "QS", "KH", "JR"],
     title: "Selamat datang di Jendral",
@@ -28,7 +28,7 @@ const PAGES: { cards: CardCode[]; title: string; text: string; needs?: (r: Rules
   {
     cards: ["3C", "8D", "KS", "2H"],
     title: "Habiskan kartumu duluan",
-    text: "Lawan kartu di meja dengan yang lebih tinggi. Siapa yang kartunya habis lebih dulu, dia yang menang.",
+    text: (r) => `Lawan kartu di meja dengan yang ${r?.single_suit ? "sejenis dan " : ""}lebih tinggi. Siapa yang kartunya habis lebih dulu, dia yang menang.`,
   },
   {
     cards: ["QC", "QD", "QH", "QS"],
@@ -60,7 +60,7 @@ export function Intro() {
       <section className="page" key={at}>
         <Fan cards={page.cards} />
         <h1>{page.title}</h1>
-        <p>{page.text}</p>
+        <p>{typeof page.text === "string" ? page.text : page.text(rules)}</p>
       </section>
       <footer>
         <Dots at={at} of={pages.length} />

@@ -115,7 +115,7 @@ export function comboName(kind: Kind, size: number): string {
 
 const RANKS = "3456789TJQKA2";
 const SUITS = "CDHS";
-const SIGNS: Record<string, string> = { C: "♣", D: "♦", H: "♥", S: "♠" };
+export const SIGNS: Record<string, string> = { C: "♣", D: "♦", H: "♥", S: "♠" };
 
 const strength = (c: CardCode) => (isJoker(c) ? (c === "JR" ? 14 : 13) : RANKS.indexOf(c[0]));
 

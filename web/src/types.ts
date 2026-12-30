@@ -15,6 +15,7 @@ export interface RulesConfig {
   opening_must_play: boolean;
   opening_tie: "first_dealt" | "most";
   next_starter: "opening_card" | "winner" | "loser";
+  single_suit: boolean;
   suits_matter: boolean;
   suit_order: string;
   allow_pairs: boolean;

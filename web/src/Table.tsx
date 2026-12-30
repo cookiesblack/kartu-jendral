@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Avatar } from "./Avatar";
-import { Card, almostFour, cardName, comboName, copies, sortHand } from "./Card";
+import { Card, SIGNS, almostFour, cardName, comboName, copies, isJoker, sortHand } from "./Card";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
@@ -284,6 +284,10 @@ export function Hand({
 
   // Kartu kembar: jelaskan kenapa tombol KARTU JENDRAL tidak muncul.
   const almost = room.rules.four_kind === "declare" && room.rules.four_suits && !mine.can_declare ? almostFour(mine.hand) : null;
+  // Satuan hanya dilawan yang sejenis: sebutkan jenis yang dicari.
+  const top = match.table.at(-1)?.combo;
+  const suit = room.rules.single_suit && top?.kind === "single" && !isJoker(top.cards[0]) ? top.cards[0][1] : "";
+  const need = !suit ? "" : mine.playable.some((c) => !isJoker(c) && c[1] === suit) ? SIGNS[suit] : mine.playable.some(isJoker) ? "Joker" : "";
   const rows = wide ? (hand.length > 20 ? 2 : 1) : hand.length > 20 ? 3 : hand.length > 9 ? 2 : 1;
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
@@ -293,7 +297,7 @@ export function Hand({
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className={`line ${almost ? "long" : ""}`}>
-          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : "Giliranmu"}
+          {match.result ? "Permainan selesai" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need ? `Giliranmu, lawan dengan ${need}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>

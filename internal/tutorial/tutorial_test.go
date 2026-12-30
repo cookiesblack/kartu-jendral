@@ -47,8 +47,9 @@ func TestWrongMovesAreExplained(t *testing.T) {
 		legal                  bool
 	}{
 		{"buka", "5D", "Langkah pertama harus memakai 3♣", false},
-		{"lawan", "7S", "lebih tinggi", false},
-		{"joker", "AC", "lebih tinggi", false},
+		{"lawan", "5D", "Harus ♦ yang lebih tinggi dari 8♦", false},
+		{"lawan", "KS", "Harus ♦ yang lebih tinggi dari 8♦", false}, // lebih tinggi, tapi beda simbol
+		{"joker", "AC", "Hanya Joker", false},
 		{"tiga", "9C 9H", "Pasangan harus menyertai", false},
 		{"tiga", "9C 9H 9S 4C 4D", "Bentuknya harus sama", false},
 		{"tiga-dua", "8C 8D 8S JH JS", "harus lebih rendah", false},
@@ -78,6 +79,16 @@ func TestLessonsFollowTheRules(t *testing.T) {
 	c.RunMin = 4
 	if strings.Contains(ids(c), "seri") {
 		t.Error("contoh seri tiga kartu tidak sah kalau minimal empat")
+	}
+	c = rules.DefaultConfig()
+	c.SingleSuit = false
+	if got := ids(c); got != ids(rules.DefaultConfig()) {
+		t.Errorf("pelajaran kalau jenis bebas: %s", got)
+	}
+	for _, l := range Lessons(c) {
+		if text := l.Text + l.Note + l.Done; l.ID == "lawan" && strings.Contains(text, "simbol yang sama") || l.ID == "buka" && strings.Contains(l.Done, "♣") {
+			t.Errorf("%s masih menyebut aturan sejenis: %s", l.ID, text)
+		}
 	}
 	c = rules.DefaultConfig()
 	c.PassLocks = false

@@ -73,6 +73,11 @@ type Config struct {
 	OpeningTie  string `json:"opening_tie"`
 	NextStarter string `json:"next_starter"`
 
+	// SingleSuit membuat kartu satuan hanya bisa dilawan kartu sejenis yang
+	// lebih tinggi. Joker tidak punya jenis, jadi tetap melawan semuanya.
+	SingleSuit bool `json:"single_suit"`
+
+	// SuitsMatter membuat jenis kartu menentukan kalau nilainya sama.
 	SuitsMatter bool `json:"suits_matter"`
 	// SuitOrder adalah urutan jenis kartu dari yang paling lemah.
 	SuitOrder string `json:"suit_order"`
@@ -119,6 +124,7 @@ func DefaultConfig() Config {
 		OpeningMustPlay: true,
 		OpeningTie:      TieFirstDealt,
 		NextStarter:     StartOpeningCard,
+		SingleSuit:      true,
 		SuitsMatter:     false,
 		SuitOrder:       "CDHS",
 		AllowPairs:      false,

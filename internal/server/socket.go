@@ -31,13 +31,13 @@ const (
 
 // request adalah semua bentuk pesan dari pemain. ID dikembalikan di jawaban.
 type request struct {
-	ID    int           `json:"id"`
-	Type  string        `json:"type"`
-	Token string        `json:"token"`
-	Code  string        `json:"code"`
-	Rules *rules.Config `json:"rules"`
-	Bots  int           `json:"bots"`
-	Level bot.Level     `json:"level"` // practice, kosong berarti sedang
+	ID    int             `json:"id"`
+	Type  string          `json:"type"`
+	Token string          `json:"token"`
+	Code  string          `json:"code"`
+	Rules json.RawMessage `json:"rules"`
+	Bots  int             `json:"bots"`
+	Level bot.Level       `json:"level"` // practice, kosong berarti sedang
 	// Public dan MaxPlayers dipakai create. MaxPlayers 0 mengikuti aturan.
 	Public     bool         `json:"public"`
 	MaxPlayers int          `json:"max_players"`
@@ -234,9 +234,9 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return nil
 	case "create", "practice":
 		p = s.refresh(p)
-		cfg := s.Presets[0].Config
-		if req.Rules != nil {
-			cfg = *req.Rules
+		cfg, err := s.readRules(req.Rules)
+		if err != nil {
+			return err
 		}
 		mode := room.ModePrivate
 		switch {
@@ -262,10 +262,14 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 	case "kick":
 		return s.Rooms.Kick(p, req.Seat)
 	case "rules":
-		if req.Rules == nil {
+		if len(req.Rules) == 0 || string(req.Rules) == "null" {
 			return &room.Error{Code: "bad_request", Message: "Aturan kosong."}
 		}
-		return s.Rooms.SetRules(p, *req.Rules)
+		cfg, err := s.readRules(req.Rules)
+		if err != nil {
+			return err
+		}
+		return s.Rooms.SetRules(p, cfg)
 	case "start":
 		return s.Rooms.Start(p)
 	case "play":
@@ -305,6 +309,17 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.friend(s.refresh(p), req.Type, req.Player)
 	}
 	return &room.Error{Code: "bad_request", Message: "Perintah tidak dikenal."}
+}
+
+// readRules membaca aturan dari browser. Yang tidak disebut mengikuti aturan
+// bawaan, supaya tab yang dibuka sebelum server diperbarui tidak diam-diam
+// mematikan aturan yang belum dikenalnya.
+func (s *Server) readRules(raw json.RawMessage) (rules.Config, error) {
+	cfg := s.Presets[0].Config
+	if len(raw) > 0 && json.Unmarshal(raw, &cfg) != nil {
+		return cfg, &room.Error{Code: "bad_request", Message: "Aturan tidak terbaca."}
+	}
+	return cfg, nil
 }
 
 // entered menggugurkan tantangan duel pemain yang baru saja masuk ke room.

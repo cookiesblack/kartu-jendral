@@ -979,3 +979,26 @@ func TestHTTP(t *testing.T) {
 		t.Errorf("pendaftaran beruntun tidak dibatasi: %v", slices.Collect(maps.Keys(codes)))
 	}
 }
+
+// Tab yang dibuka sebelum server diperbarui mengirim aturan tanpa kunci yang
+// baru. Kunci itu harus mengikuti bawaan, bukan diam-diam mati.
+func TestOldTabKeepsNewDefaults(t *testing.T) {
+	e := newEnv(t)
+	a := e.join("Edwin")
+	a.must("create", "rules", map[string]any{"packs": 2, "allow_runs": false})
+	if r := a.room.Rules; !r.SingleSuit || r.Packs != 2 || r.AllowRuns {
+		t.Fatalf("%+v", r)
+	}
+	a.must("rules", "rules", map[string]any{"single_suit": false})
+	if a.room.Rules.SingleSuit {
+		t.Fatal("pembuat room harus bisa melonggarkan aturan sejenis")
+	}
+	for _, bad := range []any{"apa", nil} {
+		if r := a.ask("rules", "rules", bad); r.Code != "bad_request" {
+			t.Errorf("%v: %+v", bad, r)
+		}
+	}
+	if r := a.ask("rules"); r.Code != "bad_request" {
+		t.Errorf("%+v", r)
+	}
+}

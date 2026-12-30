@@ -6,25 +6,30 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5 dan 11 ditegaskan lagi pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
-3. Kartu 2 adalah yang tertinggi di antara kartu biasa.
-4. Joker mengalahkan kartu 2.
-5. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
-6. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
-7. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
-8. Empat kartu sama adalah **KARTU JENDRAL**. Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
-9. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
-10. **Seri** ada di Manado, misalnya 5-6-7. Rinciannya, seperti panjang minimal, masih dugaan di bawah.
-
-Urutan yang dipakai: 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2, Joker.
+3. **Kartu satuan hanya bisa dilawan kartu sejenis yang lebih tinggi.** 3♠ hanya kalah oleh 4♠, 5♠, dan seterusnya (`single_suit`, bisa dilonggarkan per room).
+4. Kalau tidak ada yang bisa melawan, pemain terakhir bebas membuka lagi, dengan satuan atau kombinasi. Kombinasi hanya dilawan menurut aturannya sendiri di bawah ini.
+5. Urutannya 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2. Kartu 2 adalah yang tertinggi di antara kartu biasa, dan Joker mengalahkannya.
+6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
+7. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
+8. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
+9. Empat kartu sama adalah **KARTU JENDRAL**. Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
+10. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
+11. **Seri** ada di Manado, misalnya 5-6-7, dan **jenisnya bebas**. Rincian lain, seperti panjang minimal, masih dugaan di bawah.
 
 Contoh:
 
 | Di meja | Dilawan dengan | Hasil |
 |---|---|---|
+| 8♦ | 10♦ | Sah |
+| 8♦ | K♠ | Ditolak, jenisnya beda |
+| 8♦ | 2♦ | Sah, 2 juga harus sejenis |
+| 8♦ | Joker | Sah |
+| 2♦ | 2♠ | Ditolak, hanya Joker yang bisa |
+| 5♣ 6♦ 7♥ | 8♠ 9♦ 10♦ | Sah, jenis seri bebas |
 | 6 6 6 | 9 9 9 | Sah |
 | 6 6 6 | 9 9 9 4 4 | Ditolak, bentuknya beda |
 | 6 6 6 3 3 | 8 8 8 5 5 | Sah |
@@ -33,7 +38,11 @@ Contoh:
 | apa pun | Q♣ Q♦ Q♥ Q♠ | KARTU JENDRAL, permainan selesai |
 | apa pun | Q♣ Q♣ Q♦ Q♥ | Ditolak, kurang ♠ |
 
-Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya, dan KARTU JENDRAL dikeluarkan pada giliran sendiri.
+Beberapa hal di atas masih tafsiran dari kalimat Edwin:
+
+- "Lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya.
+- KARTU JENDRAL dikeluarkan pada giliran sendiri.
+- Kartu 2 juga harus sejenis, dan Joker mengalahkan satuan jenis apa pun.
 
 ## Yang masih dugaan
 
@@ -45,7 +54,7 @@ Dua hal di atas masih tafsiran dari kalimat Edwin: "lebih tinggi" pada tiga sama
 | Jumlah Joker | 2 di tiap pack | `jokers` | 0 atau 1 |
 | Joker merah dan hitam | Merah lebih tinggi | `joker_order` | `equal`: sama kuat |
 | Joker melawan apa | Kartu satuan saja | `joker_beats` | `any`: bentuk apa pun |
-| Jenis kartu (♣♦♥♠) | Tidak menentukan | `suits_matter`, `suit_order` | Menentukan kalau nilainya sama |
+| Jenis kartu (♣♦♥♠) kalau nilainya sama | Tidak menentukan. Untuk satuan tidak berpengaruh, karena sudah harus sejenis | `suits_matter`, `suit_order` | Jenis yang lebih kuat menang |
 | Panjang seri | Minimal 3 kartu | `run_min` | Minimal 4 atau 5 |
 | Kartu 2 di dalam seri | Tidak ikut, jadi A yang tertinggi | `run_with_two` | Boleh ikut |
 | Seri melawan seri | Harus sama panjang | `run_longer_beats` | Yang lebih panjang menang |
@@ -125,7 +134,7 @@ Dicari pada 25 Desember 2026. Tidak ada sumber yang menyebut Manado, jadi ini ha
 - Boleh pass walaupun punya kartu yang bisa melawan. Permainan memakai peringkat dan nilai, dan yang kalah menukar kartu dengan yang menang ([1], [2]).
 - Aplikasi lain bernama Jend'ral dimainkan 2 sampai 4 orang, dengan empat kartu 2 sebagai kombinasi terkuat ([3]).
 
-Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`allow_pairs`, `allow_triples`, `allow_full`, `allow_runs`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
+Aturan yang sudah dipastikan juga tetap tersedia sebagai pengaturan (`single_suit`, `allow_pairs`, `allow_triples`, `allow_full`, `allow_runs`, `four_kind`), supaya bisa dicoba versi lain. Paket "Jendral umum" di game ini meniru sebagian catatan tersebut. Nilai dan tukar kartu belum dibuat.
 
 [1]: https://tipstrikmainpokeronline.blogspot.com/2019/12/tips-cara-bermain-kartu-jendral.html
 [2]: http://suarrich-netmark.blogspot.com/2011/02/bermain-jendral-bisa-mengurangi-stress.html

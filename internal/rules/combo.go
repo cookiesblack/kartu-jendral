@@ -131,6 +131,9 @@ func (c Config) Beats(a, b Combo) bool {
 	if a.isJoker() && b.isJoker() {
 		return c.JokerOrder == JokerRedHigh && a.Top().Rank > b.Top().Rank
 	}
+	if a.Kind == Single && !a.isJoker() && !b.isJoker() && c.SingleSuit && a.Top().Suit != b.Top().Suit {
+		return false
+	}
 	if a.Kind == Run {
 		if len(a.Cards) != len(b.Cards) {
 			return c.RunLongerBeats && len(a.Cards) > len(b.Cards)

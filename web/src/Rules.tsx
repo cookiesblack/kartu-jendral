@@ -10,7 +10,7 @@ const suitNames: Record<string, string> = { C: "keriting", D: "wajik", H: "hati"
 export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () => void }) {
   const net = useNet();
   const combos = [
-    { show: true, name: "Satuan", cards: ["8H"], note: "Satu kartu." },
+    { show: true, name: "Satuan", cards: ["8H"], note: rules.single_suit ? "Dikalahkan jenis yang sama dan lebih tinggi, misalnya 10♥." : "Satu kartu." },
     { show: rules.allow_pairs, name: "Pasangan", cards: ["8H", "8S"], note: "Dua kartu bernilai sama." },
     { show: rules.allow_triples, name: "Tiga sama", cards: ["8H", "8S", "8C"], note: "Dikalahkan tiga sama yang lebih tinggi." },
     {
@@ -65,7 +65,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
           {rules.jokers > 1 && rules.joker_order === "red_high" && ". Joker merah mengalahkan Joker hitam"}.{" "}
           {rules.suits_matter
             ? `Kalau nilainya sama, jenis yang menentukan: ${[...rules.suit_order].map((s) => suitNames[s]).join(", ")}, dari yang terendah.`
-            : "Jenis kartu tidak menentukan, jadi nilai yang sama tidak bisa saling mengalahkan."}
+            : "Nilai yang sama tidak bisa saling mengalahkan."}
         </p>
 
         {rules.packs > 1 && (
@@ -106,15 +106,16 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
           <li>
             Lawan kartu di meja dengan bentuk yang sama
             {rules.allow_runs && !rules.run_longer_beats && " dan jumlah yang sama"}, tapi lebih tinggi.
+            {rules.single_suit && " Kartu satuan juga harus sejenis: 3♠ hanya bisa dilawan 4♠ ke atas."}
             {rules.jokers > 0 &&
-              (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : " Joker hanya melawan kartu satuan.")}
+              (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : ` Joker hanya melawan kartu satuan${rules.single_suit ? ", tapi jenis apa pun" : ""}.`)}
           </li>
           <li>
             {rules.pass_rule === "free" ? "Boleh pass kapan saja" : "Pass hanya boleh kalau tidak punya kartu yang bisa melawan"},
             kecuali saat membuka putaran.
             {rules.pass_locks ? " Yang pass menunggu sampai putaran berikutnya." : " Yang pass boleh ikut lagi saat gilirannya datang."}
           </li>
-          <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir membuka putaran baru.</li>
+          <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir bebas membuka putaran baru dengan bentuk apa pun di atas.</li>
         </ul>
 
         <h3>Kartu Jendral</h3>
@@ -259,6 +260,7 @@ const groups: { title: string; fields: Field[] }[] = [
           { value: "any", text: "Apa pun" },
         ],
       },
+      { key: "single_suit", label: "Kartu satuan dilawan", options: yesNo("Jenis yang sama", "Jenis apa pun") },
       { key: "suits_matter", label: "Kalau nilainya sama", options: yesNo("Jenis menentukan", "Tidak bisa melawan") },
     ],
   },

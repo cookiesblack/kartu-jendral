@@ -93,9 +93,9 @@ func candidates(v View, base Decision) []Decision {
 		cost  float64
 	}
 	var all []option
-	seen := map[string]bool{shape(base.Cards): true}
+	seen := map[string]bool{v.shape(base.Cards): true}
 	for _, m := range v.Moves {
-		if key := shape(m.Cards); !seen[key] {
+		if key := v.shape(m.Cards); !seen[key] {
 			seen[key] = true
 			rest := rules.Without(v.Hand, m.Cards)
 			all = append(all, option{m.Cards, 10*float64(turnsLeft(v.Rules, rest)) + 0.4*float64(m.Top().Rank)})
@@ -112,11 +112,15 @@ func candidates(v View, base Decision) []Decision {
 	return out
 }
 
-// shape menyamakan langkah yang hanya berbeda jenis kartu.
-func shape(cards []rules.Card) string {
-	b := make([]byte, len(cards))
+// shape menyamakan langkah yang hanya berbeda jenis kartu, kecuali kalau jenis
+// itu menentukan siapa yang bisa melawan.
+func (v View) shape(cards []rules.Card) string {
+	b := make([]byte, len(cards), len(cards)+1)
 	for i, c := range cards {
 		b[i] = byte(c.Rank)
+	}
+	if v.Rules.SingleSuit && len(cards) == 1 {
+		b = append(b, byte(cards[0].Suit))
 	}
 	return string(b)
 }

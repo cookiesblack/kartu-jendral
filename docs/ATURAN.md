@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 15 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 16 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan permainan pertama dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -24,6 +24,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 13. **Pemenang mulai duluan di permainan berikutnya** (`next_starter`, bisa diubah per room).
 14. **Kartu dibagi habis** (`max_hand` 0, bisa dibatasi per room). Berdua dengan 1 pack berarti 27 kartu per orang. Batas 27 itu tetap berlaku supaya kartunya masih terbaca di HP, jadi dengan beberapa pack dan sedikit pemain ada kartu yang disisihkan.
 15. **Kocok ulang di tengah permainan** boleh kalau semua pemain setuju. Permainan itu batal tanpa pemenang, dan kartu dibagi lagi dari awal.
+16. **Joker bisa membalas KARTU JENDRAL**, sebagai pilihan room yang **bawaannya mati** (`joker_answers`). Kalau dinyalakan, pemilik Joker yang dibunuh KARTU JENDRAL dan masih punya Joker lain boleh membalas dan mengalahkannya. Rincian di bawah.
 
 Contoh:
 
@@ -105,6 +106,8 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 - **Kartu tidak terbagi rata.** Dengan 4 pemain dan 54 kartu, dua orang memegang 14 dan dua orang memegang 13. Yang mendapat lebih bergeser setiap pertandingan.
 - **Menutup permainan dengan 2 atau Joker.** Boleh.
 - **Joker sebagai pengganti kartu lain.** Tidak didukung. Joker hanya dimainkan satuan.
+- **Balasan Joker** (`joker_answers`). Tafsiran yang sudah dijelaskan ke Edwin: hanya pemilik Joker yang dibunuh yang ditanya, dan ia membalas dengan satu Joker warna apa saja atau menyerah. Kalau dibalas, keempat kartu itu sudah terpakai, permainan lanjut, dan Joker balasan jadi kartu di meja yang masih bisa dibunuh KARTU JENDRAL lain. Menyerah atau kehabisan waktu berarti KARTU JENDRAL menang.
+- **KARTU JENDRAL yang dibalas adalah kartu terakhir pemiliknya.** Ia tetap selesai dan mendapat peringkat berikutnya, lalu yang membalas kalau Joker itu juga kartu terakhirnya. Kalau tinggal mereka berdua, balasan tidak mengubah hasil, jadi tidak ditanyakan.
 - **Beberapa orang memegang KARTU JENDRAL.** Yang lebih dulu mengeluarkannya yang menang.
 - **Kalau permainan berhenti saat ada pemenang** (`end_mode`: `first_out`). Yang lain diurutkan dari sisa kartu paling sedikit. Jumlah yang sama berbagi peringkat.
 - **Semua orang meninggalkan meja sebelum selesai.** Kalau sudah ada yang habis kartunya, hasilnya tetap dicatat dengan cara yang sama. Kalau belum, pertandingannya batal.

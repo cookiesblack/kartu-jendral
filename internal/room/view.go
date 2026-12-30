@@ -57,6 +57,7 @@ type MatchView struct {
 	Table      []Event   `json:"table"`  // kartu di putaran ini, terakhir paling atas
 	Recent     []Event   `json:"recent"` // kejadian terakhir untuk animasi dan suara
 	Mine       MineView  `json:"mine"`
+	Answering  bool      `json:"answering,omitempty"`  // pemilik giliran bisa membalas KARTU JENDRAL dengan Joker
 	Paused     bool      `json:"paused,omitempty"`     // server baru menyala, menunggu pemain kembali
 	StartedBy  string    `json:"started_by,omitempty"` // alasan pemain pertama mulai, sampai langkah pertama
 	Deal       *Deal     `json:"deal,omitempty"`       // ada selama kartu dibagikan
@@ -122,7 +123,7 @@ func (r *Room) matchView(me int) *MatchView {
 	m := &MatchView{
 		No: r.matchNo, Seq: g.Seq(), Turn: g.Turn(),
 		Counts: g.Counts(), Passed: g.Passed(), Places: g.Places(),
-		Table: []Event{}, Recent: []Event{}, Vote: r.voteView(), Paused: r.returning,
+		Table: []Event{}, Recent: []Event{}, Vote: r.voteView(), Paused: r.returning, Answering: g.Answering(),
 		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
 	}
 	if g.Seq() == 0 {

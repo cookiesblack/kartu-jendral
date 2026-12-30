@@ -24,6 +24,7 @@ type View struct {
 	Opponents  []int          // sisa kartu lawan yang masih bermain
 	CanPass    bool
 	CanDeclare bool
+	Answering  bool // bisa membalas KARTU JENDRAL dengan Joker, atau kalah
 }
 
 // Decision adalah langkah pilihan. Cards kosong tanpa Declare berarti pass.
@@ -48,6 +49,7 @@ func ViewOf(g *rules.Game) View {
 		Leading:    g.Trick() == nil,
 		CanPass:    g.CheckPass(seat) == nil,
 		CanDeclare: g.CheckDeclare(seat) == nil,
+		Answering:  g.Answering(),
 	}
 	for s, n := range g.Counts() {
 		if s != seat && n > 0 {
@@ -63,6 +65,9 @@ func ViewOf(g *rules.Game) View {
 func Choose(v View) Decision {
 	if v.CanDeclare {
 		return Decision{Declare: true}
+	}
+	if v.Answering { // menyerah pasti kalah
+		return Decision{Cards: v.Moves[0].Cards}
 	}
 	danger := false
 	for _, n := range v.Opponents {

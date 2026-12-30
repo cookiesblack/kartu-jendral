@@ -43,6 +43,8 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
       : " Hanya boleh untuk membunuh Joker, jadi di room tanpa Joker ini tidak bisa keluar.",
   }[rules.four_when];
 
+  const answers = jokerAnswers(rules) === "" && rules.joker_answers;
+
   return (
     <Dialog title="Cara main" onClose={onClose}>
       <div className="howto">
@@ -139,6 +141,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
         <p>
           {four}
           {rules.four_kind === "declare" && when}
+          {answers && " Kalau yang dibunuh adalah Joker dan pemiliknya masih punya Joker lain, ia boleh membalas dengan Joker itu, warna apa saja. KARTU JENDRAL-nya kalah, permainan lanjut, dan Joker balasan jadi kartu di meja. Kalau ia menyerah atau waktunya habis, KARTU JENDRAL menang."}
           {rules.packs > 1 && rules.four_kind !== "off" && rules.four_suits && " Kartu kembar tidak dihitung, jadi 7♣ 7♣ 7♦ 7♥ belum cukup."}
         </p>
 
@@ -172,6 +175,14 @@ const yesNo = (yes: string, no: string) => [
   { value: true, text: yes },
   { value: false, text: no },
 ];
+
+/** Kenapa balasan Joker tidak akan pernah terjadi, atau "" kalau bisa. */
+function jokerAnswers(r: RulesConfig): string {
+  if (r.four_kind !== "declare") return "KARTU JENDRAL di room ini tidak dikeluarkan pada giliran";
+  if (r.four_when === "lead") return "KARTU JENDRAL di room ini hanya keluar saat membuka putaran, bukan melawan Joker";
+  if (r.jokers * (r.jokers_each ? r.packs : 1) < 2) return "butuh minimal dua Joker";
+  return "";
+}
 
 export const PACKS = [1, 2, 3, 4];
 const MAX_HAND = 27; // batas server, lihat HardMaxHand
@@ -347,6 +358,12 @@ const groups: { title: string; fields: Field[] }[] = [
         ],
       },
       {
+        key: "joker_answers",
+        label: "Joker bisa membalas KARTU JENDRAL",
+        show: (r) => r.four_kind === "declare",
+        options: yesNo("Bisa", "Tidak"),
+      },
+      {
         key: "four_suits",
         label: "Simbol empat kartu sama",
         show: (r) => r.packs > 1 && r.four_kind !== "off",
@@ -392,6 +409,11 @@ export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (
       {value.jokers === 0 && value.four_kind === "declare" && value.four_when === "vs_joker" && (
         <p className="warning" role="status">
           Room ini tanpa Joker, jadi KARTU JENDRAL tidak akan pernah bisa keluar.
+        </p>
+      )}
+      {value.joker_answers && value.four_kind === "declare" && jokerAnswers(value) && (
+        <p className="warning" role="status">
+          Joker tidak akan bisa membalas KARTU JENDRAL: {jokerAnswers(value)}.
         </p>
       )}
       {groups.map((g) => (

@@ -21,6 +21,7 @@ type Saved struct {
 	Out       []int     `json:"out,omitempty"`
 	Opening   *Card     `json:"opening,omitempty"`
 	StartedBy string    `json:"started_by"`
+	Answering bool      `json:"answering,omitempty"`
 	Seq       int       `json:"seq"`
 	Over      bool      `json:"over,omitempty"`
 	Reason    WinReason `json:"reason,omitempty"`
@@ -31,7 +32,7 @@ type Saved struct {
 // Save menyalin keadaan pertandingan. Hasilnya dipakai sebelum permainan
 // bergerak lagi, karena sebagian isinya masih dipakai bersama.
 func (g *Game) Save() Saved {
-	return Saved{g.hands, g.turn, g.trick, g.passed, g.out, g.opening, g.startedBy, g.seq, g.over, g.reason, g.ranks, g.history}
+	return Saved{g.hands, g.turn, g.trick, g.passed, g.out, g.opening, g.startedBy, g.answering, g.seq, g.over, g.reason, g.ranks, g.history}
 }
 
 // Restore melanjutkan pertandingan yang disimpan. Keadaan yang tidak masuk akal
@@ -64,7 +65,7 @@ func Restore(cfg Config, s Saved) (*Game, error) {
 		}
 		hands[i] = slices.Clone(h)
 		cfg.SortCards(hands[i])
-		if gone := slices.Contains(s.Out, i); !s.Over && gone != (len(h) == 0) {
+		if gone := slices.Contains(s.Out, i); !s.Over && gone != (len(h) == 0) && !(s.Answering && s.Trick != nil && i == s.Trick.By && !gone) {
 			return nil, fmt.Errorf("kursi %d tidak cocok dengan daftar yang sudah habis", i)
 		}
 	}
@@ -85,6 +86,9 @@ func Restore(cfg Config, s Saved) (*Game, error) {
 	if len(s.Out) > n || slices.ContainsFunc(s.Out, func(i int) bool { return !seat(i) }) {
 		return nil, errors.New("daftar yang sudah habis tidak terbaca")
 	}
+	if s.Answering && (s.Over || s.Trick == nil || s.Trick.Combo.Kind != Four || s.Trick.By == s.Turn || !slices.ContainsFunc(s.Hands[s.Turn], Card.IsJoker)) {
+		return nil, errors.New("balasan Joker tidak cocok")
+	}
 	if s.Over {
 		if len(s.Ranks) != n || !slices.Contains(s.Ranks, 1) {
 			return nil, errors.New("peringkat tidak terbaca")
@@ -95,6 +99,6 @@ func Restore(cfg Config, s Saved) (*Game, error) {
 	}
 	return &Game{
 		cfg: cfg, hands: hands, turn: s.Turn, trick: s.Trick, passed: s.Passed, out: s.Out, opening: s.Opening,
-		startedBy: s.StartedBy, seq: s.Seq, over: s.Over, reason: s.Reason, ranks: s.Ranks, history: s.History,
+		startedBy: s.StartedBy, answering: s.Answering, seq: s.Seq, over: s.Over, reason: s.Reason, ranks: s.Ranks, history: s.History,
 	}, nil
 }

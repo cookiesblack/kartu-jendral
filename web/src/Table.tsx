@@ -21,7 +21,7 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
   useEffects(room, match);
   const cue = useCue(room, match);
   const asked = !!match.vote && !match.vote.agreed[you];
-  useTitle(asked ? "Kocok ulang?" : myTurn ? "Giliranmu!" : "");
+  useTitle(asked ? "Kocok ulang?" : myTurn && match.answering ? "Balas dengan Joker?" : myTurn ? "Giliranmu!" : "");
 
   const alone = !seats.some((s, i) => i !== you && !s.bot && !s.left); // komputer selalu setuju
 
@@ -185,7 +185,7 @@ function useEffects(room: Room, match: Match) {
  */
 function useCue(room: Room, match: Match) {
   const { you, seats } = room;
-  const last = useRef({ no: 0, turn: "", places: match.places, voting: false });
+  const last = useRef({ no: 0, turn: "", places: match.places, voting: false, answering: false });
   const [cue, setCue] = useState<{ key: string; text: string; turn: boolean } | null>(null);
   useEffect(() => {
     if (match.deal) return; // kartu masih dibagikan
@@ -193,13 +193,16 @@ function useCue(room: Room, match: Match) {
     const key = `${match.no}-${match.seq}`;
     const mine = match.turn === you;
     const out = seen.no === match.no ? match.places.findIndex((p, i) => p > 0 && !seen.places[i]) : -1;
-    last.current = { no: match.no, turn: mine ? key : seen.turn, places: match.places, voting: !!match.vote };
+    last.current = { no: match.no, turn: mine ? key : seen.turn, places: match.places, voting: !!match.vote, answering: !!match.answering };
     if (match.result) return setCue(null);
     if (seen.voting && !match.vote && seen.no === match.no) return setCue({ key: `${key}-lanjut`, text: "Tidak jadi kocok ulang", turn: false });
     const turn = mine && seen.turn !== key;
-    if (out < 0 && !turn) return mine ? undefined : setCue((c) => (c?.turn ? null : c)); // gilirannya sudah lewat
+    const same = seen.no === match.no;
+    if (match.answering && !seen.answering && !mine) return setCue({ key, text: `KARTU JENDRAL! Menunggu ${seats[match.turn].name}`, turn: false });
+    const beaten = same && seen.answering && !match.answering ? "KARTU JENDRAL dibalas Joker" : "";
+    if (!beaten && out < 0 && !turn) return mine ? undefined : setCue((c) => (c?.turn ? null : c)); // gilirannya sudah lewat
     const news = out < 0 ? "" : out === you ? `Kartumu habis, peringkat ${match.places[out]}!` : `${seats[out].name} peringkat ${match.places[out]}`;
-    setCue({ key, text: [news, turn && "Giliranmu!"].filter(Boolean).join(". "), turn: !news });
+    setCue({ key, text: [beaten, news, turn && (match.answering ? "Balas dengan Joker?" : "Giliranmu!")].filter(Boolean).join(". "), turn: !news && !beaten });
   }, [match]);
   useEffect(() => {
     if (!cue) return;
@@ -475,7 +478,9 @@ export function Hand({
   const perRow = Math.ceil(hand.length / rows);
   const seconds = left === null ? null : Math.ceil(left / 1000);
   const others = room.seats.some((s, i) => i !== room.you && !s.bot && s.connected);
-  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.paused ? "Menunggu pemain lain tersambung lagi…" : match.places[room.you]
+  const answer = myTurn && !!match.answering;
+  const reply = chosen.find((c) => isJoker(c.code))?.code ?? joker; // Joker yang dipilih, atau yang pertama
+  const me = match.deal ? (match.deal.watch || !others ? " " : "Menunggu pemain lain…") : match.paused ? "Menunggu pemain lain tersambung lagi…" : match.answering && !myTurn ? `Menunggu jawaban ${room.seats[match.turn].name}` : match.places[room.you]
       ? `Kamu peringkat ${match.places[room.you]}. Giliran ${match.turn >= 0 ? room.seats[match.turn].name : ""}`
       : match.passed[room.you]
         ? "Kamu pass di putaran ini"
@@ -485,7 +490,7 @@ export function Hand({
     <section className={`mine ${myTurn ? "turn" : ""}`} aria-label="Kartumu">
       <div className="status" role="status">
         <span className={`line ${almost ? "long" : ""}`}>
-          {match.result ? "Permainan selesai" : held ? "Permainan berhenti sebentar" : children ? "Berhasil" : !myTurn ? me : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
+          {match.result ? "Permainan selesai" : held ? "Permainan berhenti sebentar" : children ? "Berhasil" : !myTurn ? me : answer ? "Balas KARTU JENDRAL dengan Joker?" : verdict ? <span className={verdict.ok ? "ok" : "no"}>{verdict.text}</span> : mine.opening ? `Mulai dengan ${cardName(mine.opening)}` : match.started_by ? "Mulai dengan kartu apa saja" : mine.playable.length === 0 ? "Tidak bisa melawan" : almost ? `Giliranmu. ${almost}` : need || needRun ? `Giliranmu, lawan dengan ${need || needRun}` : "Giliranmu"}
         </span>
         {myTurn && seconds !== null && <span className={`clock ${seconds <= 10 ? "low" : ""}`}>{seconds}</span>}
         <button className="link" onClick={() => setBySuit(!bySuit)}>
@@ -518,6 +523,15 @@ export function Hand({
       <div className="actions">
         {children ?? (match.places[room.you] && !match.result ? (
           <p>Kartumu sudah habis. Permainan lanjut sampai tersisa satu yang kalah.</p>
+        ) : answer ? (
+          <div className="answer">
+            <button disabled={busy} onClick={() => act("pass")}>
+              Menyerah
+            </button>
+            <button className="primary" disabled={busy || !reply} onClick={() => act("play", [reply!])}>
+              Balas dengan {reply ? cardName(reply) : "Joker"}
+            </button>
+          </div>
         ) : (
           <>
             {mine.can_declare && (

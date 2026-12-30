@@ -115,6 +115,9 @@ type Config struct {
 	// FourSuits mensyaratkan empat simbol lengkap. Dengan satu pack selalu
 	// begitu; dengan lebih, kartu kembar jadi tidak dihitung.
 	FourSuits bool `json:"four_suits"`
+	// JokerAnswers memberi pemilik Joker yang dikalahkan KARTU JENDRAL satu
+	// kesempatan membalas dengan Joker lain. Kalau dibalas, permainan lanjut.
+	JokerAnswers bool `json:"joker_answers"`
 
 	EndMode string `json:"end_mode"`
 

@@ -26,6 +26,7 @@ var (
 	ErrMixedRun    = &Error{"invalid_combo", "Seri harus satu simbol, misalnya 5♠ 6♠ 7♠."}
 	ErrTooManySame = &Error{"invalid_combo", "Cukup empat kartu bernilai sama, tidak boleh lebih."}
 	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}
+	ErrAnswer      = &Error{"answer_with_joker", "Balas KARTU JENDRAL dengan satu Joker, atau menyerah."}
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
 	ErrNoFour      = &Error{"no_four", "Kamu tidak punya Kartu Jendral, yaitu empat kartu bernilai sama."}
@@ -76,6 +77,9 @@ type Game struct {
 	opening *Card // kartu yang wajib ikut di langkah pertama
 	// startedBy adalah alasan pemain pertama mulai, salah satu dari Start...
 	startedBy string
+	// answering berarti pemilik giliran sedang ditanya apakah membalas KARTU
+	// JENDRAL di meja dengan Joker. Permainannya belum selesai.
+	answering bool
 	seq       int
 	over      bool
 	reason    WinReason
@@ -124,18 +128,20 @@ type Position struct {
 	Trick   *Trick
 	Passed  []bool
 	Opening *Card
+	// Answering lihat Game.
+	Answering bool
 }
 
 // Resume melanjutkan permainan dari sebuah keadaan. Dipakai komputer untuk
 // mencoba langkah dengan tangan lawan yang ditebak, tanpa menyentuh permainan
 // yang sebenarnya. Pengaturan dianggap sudah diperiksa.
 func Resume(cfg Config, p Position) *Game {
-	g := &Game{cfg: cfg, turn: p.Turn, trick: p.Trick, passed: slices.Clone(p.Passed), opening: p.Opening}
+	g := &Game{cfg: cfg, turn: p.Turn, trick: p.Trick, passed: slices.Clone(p.Passed), opening: p.Opening, answering: p.Answering}
 	for seat, hand := range p.Hands {
 		hand = slices.Clone(hand)
 		cfg.SortCards(hand)
 		g.hands = append(g.hands, hand)
-		if len(hand) == 0 {
+		if len(hand) == 0 && !(p.Answering && seat == p.Trick.By) { // yang masih bisa dibalas belum dihitung selesai
 			g.out = append(g.out, seat)
 		}
 	}
@@ -162,7 +168,7 @@ func start(cfg Config, hands [][]Card, starter int, holders func(Card) []int) (*
 			}
 		}
 		if best >= 0 {
-			g.winByFour(best, pickFour(g.hands[best], bestRank))
+			g.playFour(best, pickFour(g.hands[best], bestRank))
 		}
 	}
 	return g, nil
@@ -230,6 +236,12 @@ func (g *Game) Check(seat int, cards []Card) (Combo, error) {
 	}
 	if !containsAll(g.hands[seat], cards) {
 		return Combo{}, ErrNotInHand
+	}
+	if g.answering {
+		if len(cards) != 1 || !cards[0].IsJoker() {
+			return Combo{}, ErrAnswer
+		}
+		return Combo{Kind: Single, Cards: cards}, nil
 	}
 	if g.isJendral(cards) {
 		if err := g.CheckDeclare(seat); err != nil {
@@ -349,8 +361,15 @@ func (g *Game) Play(seat int, cards []Card) error {
 		return err
 	}
 	if g.isJendral(combo.Cards) {
-		g.winByFour(seat, combo.Cards)
+		g.playFour(seat, combo.Cards)
 		return nil
+	}
+	answered := g.answering
+	if answered {
+		g.answering = false
+		if beaten := g.trick.By; len(g.hands[beaten]) == 0 {
+			g.out = append(g.out, beaten) // empat kartu itu kartu terakhirnya
+		}
 	}
 	g.hands[seat] = Without(g.hands[seat], combo.Cards)
 	g.trick = &Trick{Combo: combo, By: seat}
@@ -361,10 +380,10 @@ func (g *Game) Play(seat int, cards []Card) error {
 	}
 	if len(g.hands[seat]) == 0 {
 		g.out = append(g.out, seat)
-		if g.cfg.EndMode == EndFirstOut || len(g.out) == len(g.hands)-1 {
-			g.finish()
-			return nil
-		}
+	}
+	if out := len(g.out); g.cfg.EndMode == EndFirstOut && out > 0 || out >= len(g.hands)-1 {
+		g.finish()
+		return nil
 	}
 	g.advance()
 	return nil
@@ -374,6 +393,11 @@ func (g *Game) Play(seat int, cards []Card) error {
 func (g *Game) Pass(seat int) error {
 	if err := g.CheckPass(seat); err != nil {
 		return err
+	}
+	if g.answering { // menyerah, tidak perlu diumumkan
+		g.answering = false
+		g.winByFour()
+		return nil
 	}
 	g.passed[seat] = true
 	g.record(Action{Kind: ActPass, Seat: seat})
@@ -385,6 +409,9 @@ func (g *Game) Pass(seat int) error {
 func (g *Game) CheckPass(seat int) error {
 	if err := g.checkTurn(seat); err != nil {
 		return err
+	}
+	if g.answering {
+		return nil
 	}
 	if g.trick == nil {
 		return ErrLeadPass
@@ -402,7 +429,7 @@ func (g *Game) Declare(seat int) error {
 		return err
 	}
 	fr := g.cfg.fourRanks(g.hands[seat])
-	g.winByFour(seat, pickFour(g.hands[seat], fr[len(fr)-1]))
+	g.playFour(seat, pickFour(g.hands[seat], fr[len(fr)-1]))
 	return nil
 }
 
@@ -414,6 +441,9 @@ func errFourNotNow(when string) error {
 func (g *Game) CheckDeclare(seat int) error {
 	if err := g.checkTurn(seat); err != nil {
 		return err
+	}
+	if g.answering {
+		return ErrAnswer
 	}
 	if g.cfg.FourKind != FourDeclare || len(g.cfg.fourRanks(g.hands[seat])) == 0 {
 		return ErrNoFour
@@ -429,15 +459,41 @@ func (g *Game) CheckDeclare(seat int) error {
 	return nil
 }
 
-// winByFour mengakhiri permainan. Yang sudah lebih dulu habis tetap di
-// peringkatnya, seat mendapat peringkat berikutnya, dan yang masih memegang
-// kartu kalah tanpa peringkat di antara mereka.
-func (g *Game) winByFour(seat int, cards []Card) {
+// playFour mengeluarkan KARTU JENDRAL dan mengakhiri permainan, kecuali kalau
+// pemilik Joker yang dikalahkannya masih bisa membalas.
+func (g *Game) playFour(seat int, cards []Card) {
+	beaten := g.trick
 	four := Combo{Kind: Four, Cards: cards}
 	g.hands[seat] = Without(g.hands[seat], four.Cards)
 	g.trick = &Trick{Combo: four, By: seat}
 	g.record(Action{Kind: ActDeclare, Seat: seat, Combo: &four})
-	g.over, g.reason, g.opening = true, WinFourKind, nil
+	g.opening = nil
+	if beaten != nil && g.canAnswer(seat, *beaten) {
+		g.turn, g.answering = beaten.By, true
+		return
+	}
+	g.winByFour()
+}
+
+// canAnswer melaporkan apakah pemilik kartu beaten boleh membalas KARTU JENDRAL
+// yang baru dikeluarkan seat.
+func (g *Game) canAnswer(seat int, beaten Trick) bool {
+	if !g.cfg.JokerAnswers || g.cfg.FourKind != FourDeclare || !beaten.Combo.isJoker() ||
+		!slices.ContainsFunc(g.hands[beaten.By], Card.IsJoker) {
+		return false
+	}
+	// Kalau empat kartu itu kartu terakhir seat dan tinggal mereka berdua,
+	// balasannya tidak mengubah apa pun: seat tetap selesai lebih dulu.
+	ends := g.cfg.EndMode == EndFirstOut || len(g.out)+1 >= len(g.hands)-1
+	return len(g.hands[seat]) > 0 || !ends
+}
+
+// winByFour mengakhiri permainan untuk pemilik KARTU JENDRAL di meja. Yang sudah
+// lebih dulu habis tetap di peringkatnya, ia mendapat peringkat berikutnya, dan
+// yang masih memegang kartu kalah tanpa peringkat di antara mereka.
+func (g *Game) winByFour() {
+	seat := g.trick.By
+	g.over, g.reason = true, WinFourKind
 	g.ranks = make([]int, len(g.hands))
 	for i := range g.ranks {
 		g.ranks[i] = len(g.out) + 2
@@ -502,9 +558,14 @@ func (g *Game) finish() {
 }
 
 // Settle menutup pertandingan yang tidak akan dilanjutkan. Kalau sudah ada yang
-// habis kartunya, hasilnya dikunci dan Settle mengembalikan true.
+// habis kartunya atau mengeluarkan KARTU JENDRAL, hasilnya dikunci dan Settle mengembalikan true.
 func (g *Game) Settle() bool {
-	if !g.over && len(g.out) > 0 {
+	switch {
+	case g.over:
+	case g.answering:
+		g.answering = false
+		g.winByFour()
+	case len(g.out) > 0:
 		g.finish()
 	}
 	return g.over
@@ -514,6 +575,15 @@ func (g *Game) Settle() bool {
 func (g *Game) LegalMoves(seat int) []Combo {
 	if g.checkTurn(seat) != nil {
 		return nil
+	}
+	if g.answering {
+		var out []Combo
+		for _, c := range g.hands[seat] {
+			if c.IsJoker() && (len(out) == 0 || out[len(out)-1].Cards[0] != c) {
+				out = append(out, Combo{Kind: Single, Cards: []Card{c}})
+			}
+		}
+		return out
 	}
 	fits := func(int) bool { return true }
 	if g.trick != nil {
@@ -565,6 +635,10 @@ func (g *Game) Over() bool        { return g.over }
 func (g *Game) Reason() WinReason { return g.reason }
 func (g *Game) Trick() *Trick     { return g.trick }
 func (g *Game) Passed() []bool    { return append([]bool{}, g.passed...) }
+
+// Answering melaporkan apakah pemilik giliran sedang memilih membalas KARTU
+// JENDRAL dengan Joker atau menyerah.
+func (g *Game) Answering() bool { return g.answering }
 
 // Opening adalah kartu yang wajib ikut di langkah pertama, atau nil.
 func (g *Game) Opening() *Card { return g.opening }

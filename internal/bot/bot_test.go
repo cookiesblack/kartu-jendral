@@ -40,6 +40,7 @@ func TestBotsAlwaysPlayLegalMoves(t *testing.T) {
 			c.PassRule = []string{rules.PassFree, rules.PassStuck}[seed%2]
 			c.EndMode = []string{rules.EndFirstOut, rules.EndRankAll}[seed/2%2]
 			c.FourKind = []string{rules.FourDeclare, rules.FourBomb, rules.FourOff}[seed%3]
+			c.JokerAnswers = seed%4 < 3
 		})
 		for step := 0; !g.Over(); step++ {
 			if step > 1000 {

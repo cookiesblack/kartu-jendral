@@ -34,6 +34,7 @@ export interface RulesConfig {
   four_kind: "declare" | "instant" | "bomb" | "off";
   four_when: "anytime" | "lead" | "vs_single" | "vs_joker";
   four_suits: boolean;
+  joker_answers: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;
 }
@@ -82,6 +83,7 @@ export interface Match {
     can_pass: boolean;
     can_declare: boolean;
   };
+  answering?: boolean; // pemilik giliran bisa membalas KARTU JENDRAL dengan Joker
   paused?: boolean; // server baru menyala, menunggu pemain lain tersambung
   started_by?: "opening_card" | "lowest_card" | "winner" | "loser"; // hanya sebelum langkah pertama
   deal?: { first: number; watch: boolean }; // kartu masih dibagikan, giliran belum mulai

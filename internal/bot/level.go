@@ -22,6 +22,9 @@ func (l Level) Valid() bool { return l == Easy || l == Medium || l == Hard }
 // ChooseLevel memilih langkah menurut tingkat. Semua tingkat hanya memakai
 // View, jadi tidak ada yang tahu kartu lawan.
 func ChooseLevel(v View, l Level, r *rand.Rand) Decision {
+	if v.Answering {
+		return Choose(v)
+	}
 	switch l {
 	case Easy:
 		return chooseEasy(v, r)
@@ -176,7 +179,7 @@ func (v View) guess(unseen []rules.Card, r *rand.Rand) [][]rules.Card {
 // kursi ini: 1 untuk menang, 0 untuk peringkat terakhir. Sisa permainan sesudah
 // kursi ini habis kartunya tidak perlu dimainkan, karena peringkatnya sudah pasti.
 func (v View) playOut(hands [][]rules.Card, d Decision) float64 {
-	g := rules.Resume(v.Rules, rules.Position{Hands: hands, Turn: v.Seat, Trick: v.Trick, Passed: v.Passed, Opening: v.Opening})
+	g := rules.Resume(v.Rules, rules.Position{Hands: hands, Turn: v.Seat, Trick: v.Trick, Passed: v.Passed, Opening: v.Opening, Answering: v.Answering})
 	for step := 0; !g.Over() && g.Places()[v.Seat] == 0 && step < hardMaxSteps; step++ {
 		var err error
 		switch turn := g.Turn(); {

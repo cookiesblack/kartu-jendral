@@ -323,6 +323,7 @@ body:has(.tutorial) .toast { top: 42%; }
 .actions button { min-height: 52px; padding: 0 6px; background-color: #0003; }
 .actions .primary { background: var(--kuningan); font-size: 17px; }
 .actions .blink { border-color: var(--kuningan); animation: blink .7s ease-in-out infinite alternate; }
+.answer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.9fr; gap: 8px; }
 .actions .declare { grid-column: 1 / -1; background: var(--krem); border-color: var(--kuningan); border-width: 3px; color: var(--merah); font-weight: 800; animation: beat .8s ease-in-out infinite alternate; }
 
 /* Kocok dan bagi kartu */

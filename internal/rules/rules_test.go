@@ -991,6 +991,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.PassLocks = flip()
 		c.FourKind = pick(FourDeclare, FourInstant, FourBomb, FourOff)
 		c.FourWhen = pick(FourAnytime, FourOnLead, FourVsSingle, FourVsJoker)
+		c.JokerAnswers = flip()
 		c.EndMode = pick(EndFirstOut, EndRankAll)
 	})
 }
@@ -1102,4 +1103,130 @@ func TestLegalMovesMatchBruteForce(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Pilihan room: pemilik Joker yang dikalahkan KARTU JENDRAL boleh membalas
+// dengan Joker lain.
+func TestJokerAnswersJendral(t *testing.T) {
+	if DefaultConfig().JokerAnswers {
+		t.Fatal("bawaannya mati")
+	}
+	on := func(mut ...func(*Config)) Config {
+		return config(append(mut, func(c *Config) { c.OpeningMustPlay, c.JokerAnswers = false, true })...)
+	}
+	ranks := func(g *Game, want ...int) {
+		t.Helper()
+		if !g.Over() || !slices.Equal(g.Ranks(), want) {
+			t.Fatalf("selesai %v, peringkat %v, mau %v", g.Over(), g.Ranks(), want)
+		}
+	}
+
+	// Dibalas: permainan lanjut, Joker balasan jadi kartu di meja.
+	g := game(t, on(), "3C 9H JR JB", "4C 4D 8D", "5C 5D 5H 5S 8C")
+	play(t, g, 0, "JR")
+	pass(t, g, 1)
+	if err := g.Declare(2); err != nil {
+		t.Fatal(err)
+	}
+	if g.Over() || !g.Answering() || g.Turn() != 0 {
+		t.Fatalf("pemilik Joker harus ditanya: selesai %v, giliran %d", g.Over(), g.Turn())
+	}
+	if m := g.LegalMoves(0); len(m) != 1 || m[0].Cards[0] != JokerBlack || g.CheckPass(0) != nil {
+		t.Fatalf("%+v", m)
+	}
+	wantErr(t, g.Play(0, cards(t, "9H")), "answer_with_joker")
+	wantErr(t, g.Declare(0), "answer_with_joker")
+	wantErr(t, g.Play(2, cards(t, "8C")), "not_your_turn")
+	saved := g.Save()
+	b, _ := json.Marshal(saved)
+	var back Saved
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	resumed, err := Restore(g.Config(), back)
+	if err != nil || !resumed.Answering() || resumed.Turn() != 0 {
+		t.Fatalf("%v", err)
+	}
+	play(t, g, 0, "JB") // warna apa saja
+	if g.Over() || g.Answering() || g.Turn() != 2 || g.Trick().By != 0 {
+		t.Fatalf("giliran %d, meja %+v", g.Turn(), g.Trick())
+	}
+	pass(t, g, 2) // kursi 1 sudah pass di putaran ini
+	if g.Turn() != 0 || g.Trick() != nil {
+		t.Fatal("pemilik Joker balasan harus membuka putaran")
+	}
+
+	// Menyerah: JENDRAL menang seperti biasa, tanpa kejadian baru di riwayat.
+	events := len(resumed.History())
+	pass(t, resumed, 0)
+	ranks(resumed, 2, 2, 1)
+	if resumed.Reason() != WinFourKind || len(resumed.History()) != events {
+		t.Fatal("menyerah tidak perlu diumumkan")
+	}
+
+	// Tanpa Joker lain, tanpa pilihan ini, atau bukan melawan Joker: langsung selesai.
+	for name, g := range map[string]*Game{
+		"tidak punya": game(t, on(), "3C 9H JR", "5C 5D 5H 5S 8C"),
+		"mati":        game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "3C 9H JR JB", "5C 5D 5H 5S 8C"),
+	} {
+		play(t, g, 0, "JR")
+		if err := g.Declare(1); err != nil || !g.Over() {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	single := game(t, on(anytime), "3C 9H JR JB", "5C 5D 5H 5S 8C")
+	play(t, single, 0, "3C")
+	single.Declare(1)
+	ranks(single, 2, 1)
+
+	// Bisa berulang kalau Joker dan KARTU JENDRAL-nya lebih dari satu.
+	again := game(t, on(func(c *Config) { c.Packs = 2 }), "3C 9H JR JB JB", "5C 5D 5H 5S 6C 6D 6H 6S 8C")
+	play(t, again, 0, "JR")
+	play(t, again, 1, "5C 5D 5H 5S")
+	play(t, again, 0, "JB")
+	again.Declare(1)
+	if !again.Answering() {
+		t.Fatal("JENDRAL kedua juga bisa dibalas")
+	}
+	play(t, again, 0, "JB")
+	pass(t, again, 1)
+	if again.Over() || again.Turn() != 0 {
+		t.Fatal("permainan harus lanjut")
+	}
+
+	// Empat kartu itu kartu terakhir: yang dibalas tetap selesai lebih dulu,
+	// begitu juga yang membalas dengan kartu terakhirnya.
+	last := game(t, on(), "JR JB", "4C 4D 8D", "5C 5D 5H 5S", "7C 9C")
+	last.turn = 0
+	play(t, last, 0, "JR")
+	pass(t, last, 1)
+	play(t, last, 2, "5C 5D 5H 5S")
+	if p := last.Places(); p[2] != 0 {
+		t.Fatalf("belum boleh dihitung selesai: %v", p)
+	}
+	b, _ = json.Marshal(last.Save())
+	back = Saved{}
+	json.Unmarshal(b, &back)
+	if _, err := Restore(last.Config(), back); err != nil {
+		t.Fatal(err)
+	}
+	play(t, last, 0, "JB")
+	if p := last.Places(); last.Over() || p[2] != 1 || p[0] != 2 || last.Turn() != 3 {
+		t.Fatalf("%v giliran %d", p, last.Turn())
+	}
+
+	// Berdua, balasan tidak bisa mengubah hasil, jadi tidak ditanya.
+	two := game(t, on(), "3C JR JB", "5C 5D 5H 5S")
+	play(t, two, 0, "JR")
+	two.Declare(1)
+	ranks(two, 2, 1)
+
+	// Semua orang keluar selagi ditanya: JENDRAL yang menang.
+	left := game(t, on(), "3C 9H JR JB", "5C 5D 5H 5S 8C")
+	play(t, left, 0, "JR")
+	left.Declare(1)
+	if !left.Settle() {
+		t.Fatal("hasilnya harus dikunci")
+	}
+	ranks(left, 2, 1)
 }

@@ -95,6 +95,11 @@ type Config struct {
 	RunMin         int  `json:"run_min"`
 	RunWithTwo     bool `json:"run_with_two"`
 	RunLongerBeats bool `json:"run_longer_beats"`
+	// RunOneSuit mengharuskan semua kartu seri satu jenis. RunSameSuit membuat
+	// seri seperti itu hanya kalah oleh seri dari jenis yang sama.
+	RunOneSuit  bool `json:"run_one_suit"`
+	RunSameSuit bool `json:"run_same_suit"`
+	// FlushRunHigher hanya berarti kalau seri campuran juga boleh.
 	FlushRunHigher bool `json:"flush_run_higher"`
 
 	PassRule  string `json:"pass_rule"`
@@ -137,6 +142,8 @@ func DefaultConfig() Config {
 		AllowFull:       true,
 		AllowRuns:       true,
 		RunMin:          3,
+		RunOneSuit:      true,
+		RunSameSuit:     true,
 		PassRule:        PassFree,
 		PassLocks:       true,
 		FourKind:        FourDeclare,

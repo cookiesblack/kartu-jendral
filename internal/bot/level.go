@@ -119,7 +119,8 @@ func (v View) shape(cards []rules.Card) string {
 	for i, c := range cards {
 		b[i] = byte(c.Rank)
 	}
-	if v.Rules.SingleSuit && len(cards) == 1 {
+	sameSuit := len(cards) > 0 && !slices.ContainsFunc(cards, func(c rules.Card) bool { return c.Suit != cards[0].Suit })
+	if sameSuit && (len(cards) == 1 && v.Rules.SingleSuit || len(cards) > 1 && v.Rules.RunOneSuit) {
 		b = append(b, byte(cards[0].Suit))
 	}
 	return string(b)

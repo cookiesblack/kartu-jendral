@@ -84,7 +84,7 @@ Panel pertama di beranda. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai
 | Tingkat | Cara main |
 |---|---|
 | Mudah | Sering mengeluarkan kartu sekenanya, kadang pass padahal bisa melawan, dan bisa lupa punya KARTU JENDRAL |
-| Sedang (bawaan) | Menyusun kartu supaya cepat habis, dan menyimpan 2 serta Joker |
+| Sedang (bawaan) | Menyusun kartu supaya cepat habis, dan menyimpan Joker |
 | Sulit | Menghitung kartu yang sudah keluar, menebak sisa kartu lawan, lalu mencoba tiap langkah di puluhan tebakan sebelum memilih |
 
 Tidak ada tingkat yang melihat kartu pemain: ketiganya hanya menerima hal yang juga terlihat dari kursinya sendiri (`View` di `internal/bot`), dan tesnya memeriksa itu.

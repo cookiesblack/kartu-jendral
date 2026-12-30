@@ -3,7 +3,11 @@
 // jadi bot tidak mungkin mengintip kartu lawan.
 package bot
 
-import "github.com/cookiesblack/kartu-jendral/internal/rules"
+import (
+	"strings"
+
+	"github.com/cookiesblack/kartu-jendral/internal/rules"
+)
 
 // View adalah semua yang diketahui satu pemain pada gilirannya.
 type View struct {
@@ -54,7 +58,7 @@ func ViewOf(g *rules.Game) View {
 }
 
 // Choose menilai setiap langkah dari sisa kartu yang ditinggalkannya: makin
-// sedikit langkah lagi untuk habis makin baik, dan 2 serta Joker disimpan
+// sedikit langkah lagi untuk habis makin baik, dan kartu terkuat disimpan
 // selama belum ada lawan yang hampir habis.
 func Choose(v View) Decision {
 	if v.CanDeclare {
@@ -65,6 +69,13 @@ func Choose(v View) Decision {
 		danger = danger || n <= 3
 	}
 
+	// Angka di bawah dipilih dengan mencobanya di ribuan permainan. Kalau satuan
+	// harus sejenis, 2 dan Joker hanya berguna melawan sebagian kartu, jadi tidak
+	// ada gunanya ditahan sekuat saat keduanya mengalahkan semua satuan.
+	perRank, joker, two := 0.4, 20.0, 14.0
+	if v.Rules.SingleSuit {
+		perRank, joker, two = 1, 0, 0
+	}
 	best, bestCost := -1, 0.0
 	for i, m := range v.Moves {
 		rest := rules.Without(v.Hand, m.Cards)
@@ -72,16 +83,16 @@ func Choose(v View) Decision {
 			return Decision{Cards: m.Cards}
 		}
 		top := m.Top().Rank
-		cost := 10*float64(turnsLeft(v.Rules, rest)) + 0.4*float64(top)
+		cost := 10*float64(turnsLeft(v.Rules, rest)) + perRank*float64(top)
 		switch {
 		case danger && !v.Leading:
 			// Lawan hampir habis: rebut putaran, kartu kuat boleh keluar.
 		case danger && len(m.Cards) == 1:
 			cost += 0.8 * float64(rules.RankJokerRed-top) // jangan buka satuan kecil
 		case top >= rules.RankJokerBlack:
-			cost += 20
+			cost += joker
 		case top == rules.Rank2:
-			cost += 14
+			cost += two
 		}
 		if best < 0 || cost < bestCost {
 			best, bestCost = i, cost
@@ -99,11 +110,11 @@ func Choose(v View) Decision {
 // turnsLeft menaksir berapa kali lagi harus mengeluarkan kartu sampai habis,
 // yaitu yang terkecil antara "kumpulkan seri dulu" dan "nilai sama dulu".
 func turnsLeft(cfg rules.Config, hand []rules.Card) int {
-	var count [rules.RankJokerRed + 1]int
+	var count ranks
 	for _, c := range hand {
 		count[c.Rank]++
 	}
-	groups := func(count [rules.RankJokerRed + 1]int) int {
+	groups := func(count ranks) int {
 		n, pairs := 0, 0 // pairs: pasangan lebih rendah yang belum menumpang
 		for _, k := range count {
 			for cfg.AllowTriples && k >= 3 { // bisa berulang dengan beberapa pack
@@ -135,13 +146,42 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 		return plain
 	}
 
+	if !cfg.RunOneSuit {
+		runs := takeRuns(cfg, &count)
+		return min(plain, runs+groups(count))
+	}
+	// Seri satu jenis dicari di tiap jenis, lalu sisanya dikumpulkan lagi.
+	var held [4]ranks
+	var rest ranks
+	for _, c := range hand {
+		if i := strings.IndexByte("CDHS", byte(c.Suit)); i >= 0 {
+			held[i][c.Rank]++
+		} else {
+			rest[c.Rank]++
+		}
+	}
+	runs := 0
+	for i := range held {
+		runs += takeRuns(cfg, &held[i])
+		for r, k := range held[i] {
+			rest[r] += k
+		}
+	}
+	return min(plain, runs+groups(rest))
+}
+
+// ranks menghitung kartu menurut nilainya.
+type ranks [rules.RankJokerRed + 1]int
+
+// takeRuns membuang seri sepanjang mungkin dari count dan menghitung banyaknya.
+func takeRuns(cfg rules.Config, count *ranks) int {
 	runs := 0
 	for lo := rules.Rank3; lo <= rules.RankAce; {
 		hi := lo
 		for hi <= rules.RankAce && count[hi] > 0 {
 			hi++
 		}
-		if hi-lo < 3 {
+		if int(hi-lo) < cfg.RunMin {
 			lo = hi + 1
 			continue
 		}
@@ -150,5 +190,5 @@ func turnsLeft(cfg rules.Config, hand []rules.Card) int {
 		}
 		runs++
 	}
-	return min(plain, runs+groups(count))
+	return runs
 }

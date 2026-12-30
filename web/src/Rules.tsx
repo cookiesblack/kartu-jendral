@@ -12,7 +12,7 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
   const combos = [
     { show: true, name: "Satuan", cards: ["8H"], note: rules.single_suit ? "Dikalahkan jenis yang sama dan lebih tinggi, misalnya 10♥." : "Satu kartu." },
     { show: rules.allow_pairs, name: "Pasangan", cards: ["8H", "8S"], note: "Dua kartu bernilai sama." },
-    { show: rules.allow_triples, name: "Tiga sama", cards: ["8H", "8S", "8C"], note: "Dikalahkan tiga sama yang lebih tinggi." },
+    { show: rules.allow_triples, name: "Tiga sama", cards: ["8H", "8S", "8C"], note: "Jenisnya bebas. Dikalahkan tiga sama yang lebih tinggi." },
     {
       show: rules.allow_full,
       name: "Tiga sama + pasangan",
@@ -22,8 +22,8 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
     {
       show: rules.allow_runs,
       name: "Seri",
-      cards: ["6C", "7D", "8H"],
-      note: `Minimal ${rules.run_min} kartu berurutan, jenisnya bebas. Kartu 2 ${rules.run_with_two ? "boleh" : "tidak"} ikut.`,
+      cards: rules.run_one_suit ? ["6H", "7H", "8H"] : ["6C", "7D", "8H"],
+      note: `Minimal ${rules.run_min} kartu berurutan, ${rules.run_one_suit ? "harus satu jenis" : "jenisnya bebas"}.${rules.run_one_suit && rules.run_same_suit ? " Dikalahkan seri sejenis yang lebih tinggi." : ""} Kartu 2 ${rules.run_with_two ? "boleh" : "tidak"} ikut.`,
     },
   ].filter((c) => c.show);
 
@@ -288,7 +288,9 @@ const groups: { title: string; fields: Field[] }[] = [
       },
       { key: "run_with_two", label: "Kartu 2 ikut seri", show: (r) => r.allow_runs, options: yesNo("Boleh", "Tidak") },
       { key: "run_longer_beats", label: "Seri lebih panjang", show: (r) => r.allow_runs, options: yesNo("Mengalahkan yang pendek", "Harus sama panjang") },
-      { key: "flush_run_higher", label: "Seri satu jenis", show: (r) => r.allow_runs, options: yesNo("Di atas seri biasa", "Sama saja") },
+      { key: "run_one_suit", label: "Jenis kartu di seri", show: (r) => r.allow_runs, options: yesNo("Harus sama", "Boleh campur") },
+      { key: "run_same_suit", label: "Seri dilawan", show: (r) => r.allow_runs && r.run_one_suit, options: yesNo("Seri sejenis", "Seri jenis apa pun") },
+      { key: "flush_run_higher", label: "Seri satu jenis", show: (r) => r.allow_runs && !r.run_one_suit, options: yesNo("Di atas seri biasa", "Sama saja") },
     ],
   },
   {

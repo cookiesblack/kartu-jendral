@@ -88,6 +88,9 @@ func (c Config) Identify(cards []Card) (Combo, bool) {
 			combo.Flush = false
 		}
 	}
+	if c.RunOneSuit && !combo.Flush {
+		return Combo{}, false
+	}
 	combo.Kind = Run
 	return combo, true
 }
@@ -138,6 +141,9 @@ func (c Config) Beats(a, b Combo) bool {
 		return false
 	}
 	if a.Kind == Run {
+		if c.RunOneSuit && c.RunSameSuit && a.Top().Suit != b.Top().Suit {
+			return false
+		}
 		if len(a.Cards) != len(b.Cards) {
 			return c.RunLongerBeats && len(a.Cards) > len(b.Cards)
 		}
@@ -227,7 +233,7 @@ func (c Config) combosIn(hand []Card, must *Card, fits func(size int) bool) []Co
 			if size := int(hi-lo) + 1; size < c.RunMin || !fits(size) {
 				continue
 			}
-			for r := lo; r <= hi; r++ {
+			for r := lo; r <= hi && !c.RunOneSuit; r++ {
 				for _, card := range byRank[r] {
 					low, high := []Card{card}, []Card{card}
 					for q := lo; q <= hi; q++ {

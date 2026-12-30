@@ -23,6 +23,7 @@ var (
 	ErrBadCombo    = &Error{"invalid_combo", "Kartu itu bukan kombinasi yang sah."}
 	ErrLonePair    = &Error{"invalid_combo", "Pasangan harus menyertai tiga kartu sama yang lebih tinggi."}
 	ErrPairTooHigh = &Error{"invalid_combo", "Pasangannya harus lebih rendah dari tiga kartu samanya."}
+	ErrMixedRun    = &Error{"invalid_combo", "Seri harus satu simbol, misalnya 5♠ 6♠ 7♠."}
 	ErrTooManySame = &Error{"invalid_combo", "Cukup empat kartu bernilai sama, tidak boleh lebih."}
 	ErrTooLow      = &Error{"does_not_beat", "Bentuknya harus sama dan nilainya lebih tinggi dari kartu di meja."}
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
@@ -247,6 +248,11 @@ func (c Config) explain(cards []Card) error {
 	case len(sorted) == 5 && c.AllowFull && sameRank(sorted[:3]) && sameRank(sorted[3:]):
 		return ErrPairTooHigh
 	}
+	mixed := c
+	mixed.RunOneSuit = false
+	if combo, ok := mixed.Identify(cards); ok && combo.Kind == Run {
+		return ErrMixedRun
+	}
 	return ErrBadCombo
 }
 
@@ -295,8 +301,12 @@ func (g *Game) checkCombo(combo Combo) error {
 		return &Error{errOpeningCode, "Langkah pertama harus memakai " + g.opening.Label() + "."}
 	}
 	if g.trick != nil && !g.cfg.Beats(combo, g.trick.Combo) {
-		if table := g.trick.Combo; combo.Kind == Single && table.Kind == Single {
+		table := g.trick.Combo
+		if combo.Kind == Single && table.Kind == Single {
 			return g.cfg.errSingle(combo.Top(), table.Top())
+		}
+		if suit := table.Top().Suit; combo.Kind == Run && table.Kind == Run && g.cfg.RunOneSuit && g.cfg.RunSameSuit && combo.Top().Suit != suit {
+			return &Error{ErrTooLow.Code, "Harus seri " + suitSign[suit] + " yang lebih tinggi."}
 		}
 		return ErrTooLow
 	}

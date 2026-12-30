@@ -280,6 +280,7 @@ func TestIdentify(t *testing.T) {
 	noFull := func(c *Config) { c.AllowFull = false }
 	noTriple := func(c *Config) { c.AllowTriples = false }
 	noRun := func(c *Config) { c.AllowRuns = false }
+	mixed := func(c *Config) { c.RunOneSuit = false }
 	run4 := func(c *Config) { c.RunMin = 4 }
 	run2 := func(c *Config) { c.RunWithTwo = true }
 	for _, tc := range []struct {
@@ -308,10 +309,14 @@ func TestIdentify(t *testing.T) {
 		{"8H 8C 8D JB JR", config(), ""},
 		{"5H 5C 5D 5S", config(), ""},
 		{"5H 5C 5D 5S", config(bomb), Four},
-		{"7C 5H 6D", config(), Run},
-		{"7C 5H 6D", config(noRun), ""},
-		{"7C 5H 6D", config(run4), ""},
-		{"TC JH QD KS AC", config(), Run},
+		{"7C 5C 6C", config(), Run},
+		{"7C 5H 6D", config(), ""}, // seri harus satu jenis
+		{"7C 5C 6D", config(), ""},
+		{"7C 5H 6D", config(mixed), Run},
+		{"7C 5C 6C", config(noRun), ""},
+		{"7C 5C 6C", config(run4), ""},
+		{"TH JH QH KH AH", config(), Run},
+		{"TC JH QD KS AC", config(mixed), Run},
 		{"KC AC 2C", config(), ""},
 		{"KC AC 2C", config(run2), Run},
 		{"AC 2C 3C", config(run2), ""},
@@ -335,6 +340,8 @@ func TestBeats(t *testing.T) {
 	anyc := func(c *Config) { c.JokerBeats = JokerBeatsAny }
 	longer := func(c *Config) { c.RunLongerBeats = true }
 	flush := func(c *Config) { c.FlushRunHigher = true }
+	mixed := func(c *Config) { c.RunOneSuit = false }
+	anyRun := func(c *Config) { c.RunSameSuit = false }
 	bomb := func(c *Config) { c.FourKind = FourBomb }
 	pairs := func(c *Config) { c.AllowPairs = true }
 	for _, tc := range []struct {
@@ -368,7 +375,6 @@ func TestBeats(t *testing.T) {
 		{"jenis bebas, nilai sama", "4S", "4C", config(anySuit), false},
 		{"jenis bebas, nilai sama, jenis dihitung", "4S", "4C", config(anySuit, suits), true},
 		{"jenis bebas, jenis lebih lemah", "4C", "4S", config(anySuit, suits), false},
-		{"seri melawan seri jenis lain", "5D 6D 7D", "4C 5C 6C", config(), true},
 		{"A di atas K", "AC", "KC", config(), true},
 		{"A tidak mengalahkan 2", "AS", "2C", config(), false},
 		{"Joker hitam di atas 2", "JB", "2S", config(), true},
@@ -385,22 +391,28 @@ func TestBeats(t *testing.T) {
 		{"tiga lebih tinggi", "5C 5D 5H", "4C 4D 4H", config(), true},
 		{"tiga lebih rendah", "4C 4D 4H", "5C 5D 5H", config(), false},
 		{"satuan lawan tiga", "2C", "4C 4D 4H", config(), false},
-		{"seri lawan tiga", "7C 8D 9H", "4C 4D 4H", config(), false},
+		{"seri lawan tiga", "7C 8C 9C", "4C 4D 4H", config(), false},
 		{"Joker lawan tiga", "JR", "4C 4D 4H", config(), false},
 		{"3+2 lebih tinggi", "9C 9D 9H 3C 3D", "8C 8D 8H 7C 7D", config(), true}, // pasangannya tidak ikut dihitung
 		{"3+2 lebih rendah", "8C 8D 8H 7C 7D", "9C 9D 9H 3C 3D", config(), false},
 		{"3+2 lawan tiga", "9C 9D 9H 3C 3D", "8C 8D 8H", config(), false},
 		{"tiga lawan 3+2", "9C 9D 9H", "8C 8D 8H 3C 3D", config(), false},
 		{"3+2 lawan satuan", "9C 9D 9H 3C 3D", "8C", config(), false},
-		{"3+2 lawan seri 5 kartu", "9C 9D 9H 3C 3D", "3H 4D 5H 6H 7H", config(), false},
-		{"seri 5 kartu lawan 3+2", "7C 8D 9H TH JH", "8C 8D 8H 3C 3D", config(), false},
-		{"seri lebih tinggi", "5C 6D 7H", "4C 5D 6H", config(), true},
-		{"seri lebih panjang", "3C 4D 5H 6H", "7C 8D 9H", config(), false},
-		{"seri lebih panjang, diizinkan", "3C 4D 5H 6H", "7C 8D 9H", config(longer), true},
-		{"seri lebih pendek", "TC JD QH", "3C 4D 5H 6H", config(longer), false},
-		{"seri satu jenis biasa", "3C 4C 5C", "7C 8D 9H", config(), false},
-		{"seri satu jenis diutamakan", "3C 4C 5C", "7C 8D 9H", config(flush), true},
-		{"seri campur lawan satu jenis", "7C 8D 9H", "3C 4C 5C", config(flush), false},
+		{"3+2 lawan seri 5 kartu", "9C 9D 9H 3C 3D", "3H 4H 5H 6H 7H", config(), false},
+		{"seri 5 kartu lawan 3+2", "7H 8H 9H TH JH", "8C 8D 8H 3C 3D", config(), false},
+		{"seri sejenis lebih tinggi", "5D 6D 7D", "4D 5D 6D", config(), true},
+		{"seri sejenis lebih rendah", "4D 5D 6D", "5D 6D 7D", config(), false},
+		{"seri jenis lain", "8D 9D TD", "4C 5C 6C", config(), false},
+		{"seri jenis lain, dibolehkan", "8D 9D TD", "4C 5C 6C", config(anyRun), true},
+		{"seri jenis lain, nilainya sama", "4D 5D 6D", "4C 5C 6C", config(anyRun), false},
+		{"seri lebih panjang", "3C 4C 5C 6C", "7C 8C 9C", config(), false},
+		{"seri lebih panjang, diizinkan", "3C 4C 5C 6C", "7C 8C 9C", config(longer), true},
+		{"seri lebih panjang tapi jenis lain", "3C 4C 5C 6C", "7H 8H 9H", config(longer), false},
+		{"seri lebih pendek", "TC JC QC", "3C 4C 5C 6C", config(longer), false},
+		{"campuran lebih tinggi", "5C 6D 7H", "4C 5D 6H", config(mixed), true},
+		{"campuran, satu jenis biasa", "3C 4C 5C", "7C 8D 9H", config(mixed), false},
+		{"campuran, satu jenis diutamakan", "3C 4C 5C", "7C 8D 9H", config(mixed, flush), true},
+		{"campuran lawan satu jenis", "7C 8D 9H", "3C 4C 5C", config(mixed, flush), false},
 		{"bom lawan Joker", "3C 3D 3H 3S", "JR", config(bomb), true},
 		{"bom lebih tinggi", "4C 4D 4H 4S", "3C 3D 3H 3S", config(bomb), true},
 		{"bom lebih rendah", "3C 3D 3H 3S", "4C 4D 4H 4S", config(bomb), false},
@@ -591,6 +603,30 @@ func TestFourDeclare(t *testing.T) {
 		t.Fatalf("empat kartu sama harus langsung menang: %+v", g)
 	}
 	wantErr(t, g.Play(2, cards(t, "6C")), "match_over")
+}
+
+// Aturan Edwin, 30 Desember 2026: kartu berurutan harus sejenis, sedangkan tiga
+// sama dan pasangannya boleh campur.
+func TestRunsAreOneSuit(t *testing.T) {
+	g := game(t, config(), "3C 4C 5C 5H 9S KS", "6C 7C 8C 8D 9H TH JH", "9C TC JC 4D")
+	err := g.Play(0, cards(t, "3C 4C 5H"))
+	if err != ErrMixedRun {
+		t.Fatalf("dapat %v", err)
+	}
+	play(t, g, 0, "3C 4C 5C")
+	err = g.Play(1, cards(t, "9H TH JH"))
+	wantErr(t, err, "does_not_beat")
+	if err.Error() != "Harus seri ♣ yang lebih tinggi." {
+		t.Fatalf("dapat %v", err)
+	}
+	if err := g.Play(1, cards(t, "6C 7C 8D")); err != ErrMixedRun {
+		t.Fatalf("dapat %v", err)
+	}
+	if moves := g.LegalMoves(1); len(moves) != 1 {
+		t.Fatalf("yang ditawarkan %v, mau hanya 6♣ 7♣ 8♣", moves)
+	}
+	play(t, g, 1, "6C 7C 8C")
+	play(t, g, 2, "9C TC JC")
 }
 
 // Aturan Edwin, 30 Desember 2026: "joker hanya bisa membunuh sesuai warna".
@@ -850,6 +886,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.OpeningMustPlay = flip()
 		c.NextStarter = pick(StartOpeningCard, StartWinner, StartLoser)
 		c.SingleSuit, c.JokerColor = flip(), flip()
+		c.RunOneSuit, c.RunSameSuit = flip(), flip()
 		c.SuitsMatter = flip()
 		c.SuitOrder = pick("CDHS", "DCHS", "SHDC")
 		c.AllowPairs, c.AllowTriples, c.AllowFull, c.AllowRuns = flip(), flip(), flip(), flip()

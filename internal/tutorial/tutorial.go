@@ -136,8 +136,18 @@ var scripts = []script{
 	},
 	{
 		id: "seri", title: "Seri",
-		table: "5C 6D 7H", hand: "3S 8C 9D TH KC KS", solve: "8C 9D TH",
-		text: say("Kartu yang berurutan disebut seri, dan dikalahkan seri yang lebih tinggi. Pilih 8, 9, dan 10."),
+		table: "5H 6H 7H", hand: "3S 8H 9H TH JC KS", solve: "8H 9H TH",
+		text: func(c rules.Config) string {
+			s := "Kartu yang berurutan"
+			if c.RunOneSuit {
+				s += " dan satu simbol"
+			}
+			s += " disebut seri, dan dikalahkan seri yang lebih tinggi"
+			if c.RunOneSuit && c.RunSameSuit {
+				s += " dengan simbol yang sama"
+			}
+			return s + ". Pilih 8♥, 9♥, dan 10♥."
+		},
 		note: func(c rules.Config) string {
 			s := fmt.Sprintf("Di game ini seri minimal %d kartu", c.RunMin)
 			if !c.RunLongerBeats {
@@ -148,7 +158,12 @@ var scripts = []script{
 			}
 			return s + "."
 		},
-		done:  say("8-9-10 mengalahkan 5-6-7. Simbolnya boleh campur."),
+		done: func(c rules.Config) string {
+			if c.RunOneSuit {
+				return "8-9-10 mengalahkan 5-6-7. J♣ tidak bisa ikut karena simbolnya beda."
+			}
+			return "8-9-10 mengalahkan 5-6-7. Simbolnya boleh campur."
+		},
 		retry: "Itu sah, tapi coba dengan seri.",
 	},
 	{

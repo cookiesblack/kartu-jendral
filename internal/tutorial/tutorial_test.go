@@ -54,7 +54,8 @@ func TestWrongMovesAreExplained(t *testing.T) {
 		{"tiga", "9C 9H", "Pasangan harus menyertai", false},
 		{"tiga", "9C 9H 9S 4C 4D", "Bentuknya harus sama", false},
 		{"tiga-dua", "8C 8D 8S JH JS", "harus lebih rendah", false},
-		{"seri", "8C 9D", "bukan kombinasi", false},
+		{"seri", "8H 9H", "bukan kombinasi", false},
+		{"seri", "9H TH JC", "Seri harus satu simbol", false},
 		{"pass", "JH", "lebih tinggi", false},
 		{"lawan", "", "Itu sah, tapi", true}, // pass
 	} {
@@ -82,12 +83,12 @@ func TestLessonsFollowTheRules(t *testing.T) {
 		t.Error("contoh seri tiga kartu tidak sah kalau minimal empat")
 	}
 	c = rules.DefaultConfig()
-	c.SingleSuit, c.JokerColor = false, false
+	c.SingleSuit, c.JokerColor, c.RunOneSuit = false, false, false
 	if got := ids(c); got != ids(rules.DefaultConfig()) {
 		t.Errorf("pelajaran kalau jenis bebas: %s", got)
 	}
 	for _, l := range Lessons(c) {
-		if text := l.Text + l.Note + l.Done; l.ID == "lawan" && strings.Contains(text, "simbol yang sama") || l.ID == "buka" && strings.Contains(l.Done, "♣") {
+		if text := l.Text + l.Note + l.Done; l.ID == "lawan" && strings.Contains(text, "simbol yang sama") || l.ID == "buka" && strings.Contains(l.Done, "♣") || l.ID == "seri" && strings.Contains(text, "satu simbol") {
 			t.Errorf("%s masih menyebut aturan sejenis: %s", l.ID, text)
 		}
 	}

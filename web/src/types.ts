@@ -26,6 +26,8 @@ export interface RulesConfig {
   run_min: number;
   run_with_two: boolean;
   run_longer_beats: boolean;
+  run_one_suit: boolean;
+  run_same_suit: boolean;
   flush_run_higher: boolean;
   pass_rule: "free" | "stuck";
   pass_locks: boolean;

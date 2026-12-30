@@ -656,7 +656,7 @@ func TestServerRejectsIllegalAndDoubleActions(t *testing.T) {
 		t.Fatal("langkah yang ditolak mengubah meja")
 	}
 
-	if r := a.must("check", "cards", cards("3C", "4H", "5C")); r.Kind != rules.Run {
+	if r := a.must("check", "cards", cards("3C", "4C", "5C")); r.Kind != rules.Run {
 		t.Fatalf("check: %+v", r)
 	}
 	a.must("play", "turn", start, "cards", cards("3C"))

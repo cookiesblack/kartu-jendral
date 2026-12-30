@@ -184,14 +184,18 @@ var scripts = []script{
 	},
 	{
 		id: "jendral", title: "KARTU JENDRAL",
-		table: "2S", hand: "4H 7C QC QD QH QS", solve: "QC QD QH QS",
-		needs: func(c rules.Config) bool { return c.FourKind == rules.FourDeclare },
+		table: "JB", hand: "4H 7C QC QD QH QS", solve: "QC QD QH QS",
+		needs: func(c rules.Config) bool { return c.FourKind == rules.FourDeclare && c.Jokers > 0 },
 		text: func(c rules.Config) string {
 			s := "Empat kartu sama"
 			if c.FourSuits {
 				s += " dengan simbol lengkap ♣ ♦ ♥ ♠"
 			}
-			return s + " adalah KARTU JENDRAL. Begitu keluar, kamu menang dan semua yang lain kalah. Keluarkan sekarang!"
+			s += " adalah KARTU JENDRAL"
+			if c.FourWhen == rules.FourVsJoker {
+				s += ", dan hanya bisa keluar untuk membunuh Joker di meja"
+			}
+			return s + ". Begitu keluar, kamu menang dan semua yang lain kalah. Utu baru mengeluarkan Joker, jadi keluarkan sekarang!"
 		},
 		done: say("Itulah senjata terkuat di Jendral."),
 	},

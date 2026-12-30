@@ -30,6 +30,10 @@ func config(mut ...func(*Config)) Config {
 	return c
 }
 
+// anytime membolehkan KARTU JENDRAL di setiap giliran, untuk tes yang tidak
+// memeriksa kapan kartu itu boleh keluar.
+func anytime(c *Config) { c.FourWhen = FourAnytime }
+
 // newGameFromHands menganggap kartu dibagikan per kursi, mulai dari kursi 0.
 func newGameFromHands(cfg Config, hands [][]Card, prevRanks []int) (*Game, error) {
 	return start(cfg, hands, prevRanks, func(want Card) (seats []int) {
@@ -183,7 +187,7 @@ func TestOpeningCardTwins(t *testing.T) {
 
 func TestMoreThanFourSame(t *testing.T) {
 	const hand = "3C 7C 7C 7D 7H 7S KS"
-	g := game(t, config(func(c *Config) { c.Packs = 2 }), hand, "4C 5C")
+	g := game(t, config(anytime, func(c *Config) { c.Packs = 2 }), hand, "4C 5C")
 	wantErr(t, g.Play(0, cards(t, "7C 7C 7D 7H 7S")), "invalid_combo")
 	if err := g.Declare(0); err != nil {
 		t.Fatal(err)
@@ -194,7 +198,7 @@ func TestMoreThanFourSame(t *testing.T) {
 	if got := g.Hand(0); !slices.Equal(got, cards(t, "3C 7C KS")) {
 		t.Errorf("sisa %v", got)
 	}
-	g = game(t, config(func(c *Config) { c.Packs, c.FourSuits = 2, false }), hand, "4C 5C")
+	g = game(t, config(anytime, func(c *Config) { c.Packs, c.FourSuits = 2, false }), hand, "4C 5C")
 	play(t, g, 0, "7C 7C 7D 7H") // kembar boleh ikut kalau diatur begitu
 	if g.Reason() != WinFourKind {
 		t.Error("empat kartu sama dengan kembar tetap KARTU JENDRAL")
@@ -204,7 +208,7 @@ func TestMoreThanFourSame(t *testing.T) {
 // KARTU JENDRAL harus empat simbol lengkap, berapa pun jumlah packnya.
 func TestFourSuits(t *testing.T) {
 	for packs := 1; packs <= HardMaxPacks; packs++ {
-		cfg := config(func(c *Config) { c.Packs = packs })
+		cfg := config(anytime, func(c *Config) { c.Packs = packs })
 		g := game(t, cfg, "3C 7C 7C 7D 7H 7H", "4C 4D 4H 4S 4S")
 		wantErr(t, g.Declare(0), "no_four")
 		if len(g.Fours(0)) != 0 || len(g.Fours(1)) != 1 {
@@ -230,11 +234,11 @@ func TestFourSuits(t *testing.T) {
 		}
 	}
 
-	instant := config(func(c *Config) { c.Packs, c.FourKind = 2, FourInstant })
+	instant := config(anytime, func(c *Config) { c.Packs, c.FourKind = 2, FourInstant })
 	if game(t, instant, "3C 7C 7C 7D 7H", "4C 5C").Over() {
 		t.Error("menang saat dibagikan juga butuh simbol lengkap")
 	}
-	bomb := config(func(c *Config) { c.Packs, c.FourKind = 2, FourBomb })
+	bomb := config(anytime, func(c *Config) { c.Packs, c.FourKind = 2, FourBomb })
 	if _, ok := bomb.Identify(cards(t, "7C 7C 7D 7H")); ok {
 		t.Error("penggebuk juga butuh simbol lengkap")
 	}
@@ -592,7 +596,7 @@ func TestTwoAndJokerInPlay(t *testing.T) {
 }
 
 func TestFourDeclare(t *testing.T) {
-	g := game(t, config(), "3C 9C", "5C 5D 5H 5S 8H", "6C 7C")
+	g := game(t, config(anytime), "3C 9C", "5C 5D 5H 5S 8H", "6C 7C")
 	wantErr(t, g.Declare(1), "not_your_turn")
 	wantErr(t, g.Declare(0), "no_four")
 	play(t, g, 0, "3C")
@@ -712,7 +716,7 @@ func TestSingleOnlyBeatenBySameSuit(t *testing.T) {
 // KARTU JENDRAL: yang mengeluarkan menang, semua yang lain kalah tanpa
 // peringkat, berapa pun sisa kartunya.
 func TestJendralEndsGameEveryoneElseLoses(t *testing.T) {
-	g := game(t, config(), "3C 9C", "5C 5D 5H 5S 8H 9H TH", "6C", "7C JD QD")
+	g := game(t, config(anytime), "3C 9C", "5C 5D 5H 5S 8H 9H TH", "6C", "7C JD QD")
 	play(t, g, 0, "3C")
 	play(t, g, 1, "5S 5C 5H 5D") // memainkan keempat kartunya sama dengan Declare
 	if !g.Over() || g.Reason() != WinFourKind {
@@ -731,18 +735,18 @@ func TestJendralEndsGameEveryoneElseLoses(t *testing.T) {
 
 	// Mengalahkan apa pun di meja, termasuk Joker dan 3+2, dan boleh di langkah pertama.
 	for _, table := range []string{"JR", "8C 8D 8S 4C 4D"} {
-		g := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "3C 9C "+table, "5C 5D 5H 5S 8H")
+		g := game(t, config(anytime, func(c *Config) { c.OpeningMustPlay = false }), "3C 9C "+table, "5C 5D 5H 5S 8H")
 		play(t, g, 0, table)
 		play(t, g, 1, "5C 5D 5H 5S")
 		if g.Winner() != 1 {
 			t.Fatalf("Jendral di atas %s tidak menang", table)
 		}
 	}
-	first := game(t, config(), "3C 5C 5D 5H 5S", "4C 8H")
+	first := game(t, config(anytime), "3C 5C 5D 5H 5S", "4C 8H")
 	play(t, first, 0, "5C 5D 5H 5S")
 
 	// Yang sudah lebih dulu habis kartunya pun ikut kalah.
-	all := game(t, config(func(c *Config) { c.EndMode = EndRankAll }), "3C", "5C 5D 5H 5S 8H", "6C 7C")
+	all := game(t, config(anytime, func(c *Config) { c.EndMode = EndRankAll }), "3C", "5C 5D 5H 5S 8H", "6C 7C")
 	play(t, all, 0, "3C")
 	play(t, all, 1, "5C 5D 5H 5S")
 	if all.Winner() != 1 || all.Ranks()[0] != 2 {
@@ -751,7 +755,7 @@ func TestJendralEndsGameEveryoneElseLoses(t *testing.T) {
 }
 
 func TestJendralWithTwoSetsPlaysChosenOne(t *testing.T) {
-	g := game(t, config(), "3C 5C 5D 5H 5S 9C 9D 9H 9S", "4C 8H")
+	g := game(t, config(anytime), "3C 5C 5D 5H 5S 9C 9D 9H 9S", "4C 8H")
 	if n := len(g.Fours(0)); n != 2 {
 		t.Fatalf("%d set, mau 2", n)
 	}
@@ -781,6 +785,58 @@ func TestTripleAndFullInPlay(t *testing.T) {
 	}
 	play(t, f, 1, "6C 6D 6H 5C 5D")
 	play(t, f, 2, "8C 8D 8S 7C 7D")
+}
+
+// Aturan Edwin, 30 Desember 2026: KARTU JENDRAL hanya untuk membunuh Joker yang
+// ada di meja.
+func TestJendralOnlyKillsJoker(t *testing.T) {
+	const want = "KARTU JENDRAL hanya bisa dikeluarkan untuk membunuh Joker di meja."
+	refused := func(g *Game, seat int, when string) {
+		t.Helper()
+		for _, err := range []error{g.CheckDeclare(seat), g.Play(seat, cards(t, "5C 5D 5H 5S"))} {
+			wantErr(t, err, "four_not_now")
+			if err.Error() != want {
+				t.Fatalf("%s: %v", when, err)
+			}
+		}
+	}
+	g := game(t, config(), "3C 2C JR 9H 9S", "5C 5D 5H 5S 8C 8D", "6C 6D JB 7H")
+	play(t, g, 0, "3C")
+	refused(g, 1, "melawan satuan")
+	play(t, g, 1, "8C")
+	pass(t, g, 2)
+	play(t, g, 0, "2C")
+	refused(g, 1, "melawan 2")
+	pass(t, g, 1)
+	if g.Turn() != 0 {
+		t.Fatalf("giliran %d", g.Turn())
+	}
+	play(t, g, 0, "JR")
+	if g.CheckDeclare(1) != nil {
+		t.Fatal("Joker di meja harus bisa dibunuh")
+	}
+	pass(t, g, 1) // boleh juga tidak memakainya
+	pass(t, g, 2)
+	play(t, g, 0, "9H")
+	pass(t, g, 1)
+	pass(t, g, 2)
+
+	for _, joker := range []string{"JR", "JB"} {
+		g := game(t, config(func(c *Config) { c.OpeningMustPlay = false }), "3C 9H "+joker, "4C 4D", "5C 5D 5H 5S 8C")
+		play(t, g, 0, joker)
+		pass(t, g, 1)
+		play(t, g, 2, "5C 5D 5H 5S")
+		if g.Winner() != 2 || g.Reason() != WinFourKind {
+			t.Fatalf("KARTU JENDRAL di atas %s harus menang", joker)
+		}
+	}
+
+	lead := game(t, config(), "3C 5C 5D 5H 5S", "4C 8H")
+	refused(lead, 0, "langkah pertama")
+	play(t, lead, 0, "3C")
+	pass(t, lead, 1)
+	refused(lead, 0, "membuka putaran")
+	play(t, lead, 0, "5C 5D 5H") // keempatnya tetap kartu biasa
 }
 
 func TestFourWhen(t *testing.T) {
@@ -895,7 +951,7 @@ func randomConfig(r *rand.Rand) Config {
 		c.PassRule = pick(PassFree, PassStuck)
 		c.PassLocks = flip()
 		c.FourKind = pick(FourDeclare, FourInstant, FourBomb, FourOff)
-		c.FourWhen = pick(FourAnytime, FourOnLead, FourVsSingle)
+		c.FourWhen = pick(FourAnytime, FourOnLead, FourVsSingle, FourVsJoker)
 		c.EndMode = pick(EndFirstOut, EndRankAll)
 	})
 }

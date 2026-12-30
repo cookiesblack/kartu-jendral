@@ -33,8 +33,9 @@ const PAGES: { cards: CardCode[]; title: string; text: string | ((r?: RulesConfi
   {
     cards: ["QC", "QD", "QH", "QS"],
     title: "Awas KARTU JENDRAL",
-    text: "Empat kartu sama dengan simbol lengkap. Begitu keluar, permainan selesai: pemiliknya menang dan semua yang lain kalah.",
-    needs: (r) => r.four_kind === "declare",
+    text: (r) =>
+      `Empat kartu sama dengan simbol lengkap${r?.four_when === "vs_joker" ? ", hanya untuk membunuh Joker di meja" : ""}. Begitu keluar, permainan selesai: pemiliknya menang dan semua yang lain kalah.`,
+    needs: (r) => r.four_kind === "declare" && (r.four_when !== "vs_joker" || r.jokers > 0),
   },
   {
     cards: ["AC", "AD", "AH"],

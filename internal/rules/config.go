@@ -29,6 +29,7 @@ const (
 	FourAnytime  = "anytime"   // kapan saja pada giliran sendiri
 	FourOnLead   = "lead"      // hanya saat membuka putaran
 	FourVsSingle = "vs_single" // hanya saat melawan kartu satuan
+	FourVsJoker  = "vs_joker"  // hanya untuk membunuh Joker di meja
 
 	TieFirstDealt = "first_dealt" // kartu pembuka yang lebih dulu dibagikan
 	TieMost       = "most"        // pemegang kartu pembuka terbanyak
@@ -147,7 +148,7 @@ func DefaultConfig() Config {
 		PassRule:        PassFree,
 		PassLocks:       true,
 		FourKind:        FourDeclare,
-		FourWhen:        FourAnytime,
+		FourWhen:        FourVsJoker,
 		FourSuits:       true,
 		EndMode:         EndFirstOut,
 		TurnSeconds:     30,
@@ -199,7 +200,7 @@ func (c Config) Validate() error {
 	oneOf("next_starter", c.NextStarter, StartOpeningCard, StartWinner, StartLoser)
 	oneOf("pass_rule", c.PassRule, PassFree, PassStuck)
 	oneOf("four_kind", c.FourKind, FourDeclare, FourInstant, FourBomb, FourOff)
-	oneOf("four_when", c.FourWhen, FourAnytime, FourOnLead, FourVsSingle)
+	oneOf("four_when", c.FourWhen, FourAnytime, FourOnLead, FourVsSingle, FourVsJoker)
 	oneOf("end_mode", c.EndMode, EndFirstOut, EndRankAll)
 	return errors.Join(errs...)
 }

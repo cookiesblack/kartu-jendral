@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5 dan 11 ditegaskan lagi pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -17,7 +17,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5 dan
 6. Kartu bernilai sama hanya boleh dikeluarkan sebagai **tiga sama**, atau **tiga sama + pasangan** yang pasangannya lebih rendah. Pasangan saja tidak boleh.
 7. Tiga sama hanya dikalahkan tiga sama yang lebih tinggi.
 8. Tiga sama + pasangan hanya dikalahkan tiga sama + pasangan yang lebih tinggi.
-9. Empat kartu sama adalah **KARTU JENDRAL**. Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
+9. Empat kartu sama adalah **KARTU JENDRAL**. Keempatnya **hanya bisa dikeluarkan untuk membunuh Joker** yang baru dikeluarkan lawan, bukan saat membuka putaran atau melawan kartu lain (`four_when`, bisa dilonggarkan per room). Begitu dikeluarkan, permainan selesai: yang mengeluarkannya menang, dan semua yang lain kalah tanpa peringkat.
 10. KARTU JENDRAL harus **empat simbol lengkap** ♣ ♦ ♥ ♠, berapa pun jumlah packnya. Kartu kembar tidak dihitung.
 11. **Seri** ada di Manado, misalnya 5♠ 6♠ 7♠, dan **harus satu jenis** (`run_one_suit`). Seri hanya dikalahkan **seri sejenis** yang lebih tinggi (`run_same_suit`). Keduanya bisa dilonggarkan per room. Tiga sama dan pasangannya boleh campur jenis. Rincian lain, seperti panjang minimal, masih dugaan di bawah.
 
@@ -40,13 +40,14 @@ Contoh:
 | 6 6 6 3 3 | 8 8 8 5 5 | Sah |
 | 6 6 6 3 3 | 8 8 8 J J | Ditolak, pasangannya lebih tinggi dari 8 |
 | 8 8 8 7 7 | 9 9 9 3 3 | Sah, yang dibandingkan tiga samanya |
-| apa pun | Q♣ Q♦ Q♥ Q♠ | KARTU JENDRAL, permainan selesai |
-| apa pun | Q♣ Q♣ Q♦ Q♥ | Ditolak, kurang ♠ |
+| Joker | Q♣ Q♦ Q♥ Q♠ | KARTU JENDRAL, permainan selesai |
+| Joker | Q♣ Q♣ Q♦ Q♥ | Ditolak, kurang ♠ |
+| 2♠, 6 6 6, atau meja kosong | Q♣ Q♦ Q♥ Q♠ | Ditolak, hanya untuk membunuh Joker |
 
 Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 
 - "Lebih tinggi" pada tiga sama + pasangan dibaca sebagai membandingkan tiga samanya.
-- KARTU JENDRAL dikeluarkan pada giliran sendiri.
+- KARTU JENDRAL dikeluarkan pada giliran sendiri, setelah giliran pemain di antaranya lewat dan Joker itu masih yang teratas.
 - Kartu 2 juga harus sejenis.
 - Kedua Joker tidak saling mengalahkan. Joker yang dibuka hanya kalah oleh KARTU JENDRAL.
 
@@ -57,7 +58,7 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6; di room publik dipilih saat membuat room |
 | Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | 5 sampai 27, atau `0` untuk dibagi habis dengan batas 27 |
 | Jumlah pack kartu | 1 | `packs` | 2 sampai 4, dipilih saat membuat room atau di lobi. Lihat bagian di bawah |
-| Jumlah Joker | 2 di tiap pack | `jokers` | 0, atau 1 yaitu yang merah, sehingga 2♣ dan 2♠ tidak terkalahkan |
+| Jumlah Joker | 2 di tiap pack | `jokers` | 0, sehingga KARTU JENDRAL tidak bisa keluar, atau 1 yaitu yang merah, sehingga 2♣ dan 2♠ tidak terkalahkan |
 | Joker merah dan hitam | Tidak saling mengalahkan, karena beda warna | `joker_order`, hanya kalau `joker_color` dimatikan | `red_high`: merah lebih tinggi. `equal`: sama kuat |
 | Joker melawan apa | Kartu satuan saja | `joker_beats` | `any`: bentuk apa pun |
 | Jenis kartu (♣♦♥♠) kalau nilainya sama | Tidak menentukan. Untuk satuan tidak berpengaruh, karena sudah harus sejenis | `suits_matter`, `suit_order` | Jenis yang lebih kuat menang |
@@ -67,7 +68,6 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Seri satu jenis melawan seri campuran | Sama saja, dan hanya berlaku kalau `run_one_suit` dimatikan | `flush_run_higher` | Di atas seri campuran |
 | Pass | Boleh kapan saja, kecuali saat membuka putaran | `pass_rule` | `stuck`: hanya kalau tidak bisa melawan |
 | Setelah pass | Menunggu putaran berikutnya | `pass_locks` | Boleh ikut lagi |
-| Kapan KARTU JENDRAL boleh keluar | Setiap giliran sendiri, melawan apa pun | `four_when` | `lead`: hanya saat membuka putaran. `vs_single`: hanya saat melawan satuan |
 | Kalau menang tanpa KARTU JENDRAL | Selesai begitu ada pemenang | `end_mode` | `rank_all`: lanjut sampai semua dapat peringkat |
 | Yang memulai pertandingan ulang | Pemegang ♣3 lagi | `next_starter` | Pemenang, atau yang kalah |
 | Waktu per giliran | 30 detik | `turn_seconds` | `0` untuk tanpa batas, atau 5 sampai 300 |
@@ -105,7 +105,7 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
 ## Seberapa sering KARTU JENDRAL muncul
 
-Dihitung dari 40.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL (empat simbol lengkap), sehingga permainan bisa selesai di putaran pertama.
+Dihitung dari 40.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL (empat simbol lengkap). Sejak KARTU JENDRAL hanya bisa membunuh Joker, memegangnya tidak lagi berarti permainan langsung selesai: pemiliknya harus menunggu lawan mengeluarkan Joker.
 
 Paling banyak 18 kartu per pemain (bawaan):
 
@@ -127,7 +127,7 @@ Paling banyak 13 kartu per pemain (`max_hand`):
 
 Kalau kartu dibagi habis (`max_hand` 0), 2 pack mencapai 75% untuk 3 pemain dan 83% untuk 4 pemain. Kalau kartu kembar dibolehkan (`four_suits` false), 2 pack dengan 4 pemain naik dari 30% menjadi 76%.
 
-Pengaturan room menampilkan peringatan kalau peluangnya 70% ke atas. Dengan aturan bawaan, peringatan itu tidak muncul untuk jumlah pack mana pun.
+Kalau KARTU JENDRAL dibolehkan setiap giliran (`four_when`: `anytime`), pengaturan room menampilkan peringatan saat peluangnya 70% ke atas. Dengan aturan bawaan, peringatan itu tidak muncul untuk jumlah pack mana pun.
 
 ## Catatan dari internet, belum dipastikan
 

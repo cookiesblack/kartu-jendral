@@ -29,7 +29,6 @@ var (
 	ErrLeadPass    = &Error{"cannot_pass_lead", "Kamu yang membuka putaran, jadi harus mengeluarkan kartu."}
 	ErrMustPlay    = &Error{"must_play", "Kamu masih punya kartu yang bisa dimainkan, jadi belum boleh pass."}
 	ErrNoFour      = &Error{"no_four", "Kamu tidak punya Kartu Jendral, yaitu empat kartu bernilai sama."}
-	ErrFourNotNow  = &Error{"four_not_now", "Kartu Jendral belum boleh dikeluarkan sekarang."}
 	errOpeningCode = "opening_card_required"
 )
 
@@ -387,6 +386,10 @@ func (g *Game) Declare(seat int) error {
 	return nil
 }
 
+func errFourNotNow(when string) error {
+	return &Error{"four_not_now", "KARTU JENDRAL hanya bisa dikeluarkan " + when + "."}
+}
+
 // CheckDeclare memvalidasi Declare tanpa mengubah keadaan.
 func (g *Game) CheckDeclare(seat int) error {
 	if err := g.checkTurn(seat); err != nil {
@@ -395,9 +398,13 @@ func (g *Game) CheckDeclare(seat int) error {
 	if g.cfg.FourKind != FourDeclare || len(g.cfg.fourRanks(g.hands[seat])) == 0 {
 		return ErrNoFour
 	}
-	if g.cfg.FourWhen == FourOnLead && g.trick != nil ||
-		g.cfg.FourWhen == FourVsSingle && (g.trick == nil || g.trick.Combo.Kind != Single) {
-		return ErrFourNotNow
+	switch {
+	case g.cfg.FourWhen == FourOnLead && g.trick != nil:
+		return errFourNotNow("saat membuka putaran")
+	case g.cfg.FourWhen == FourVsSingle && (g.trick == nil || g.trick.Combo.Kind != Single):
+		return errFourNotNow("untuk melawan kartu satuan")
+	case g.cfg.FourWhen == FourVsJoker && (g.trick == nil || !g.trick.Combo.isJoker()):
+		return errFourNotNow("untuk membunuh Joker di meja")
 	}
 	return nil
 }

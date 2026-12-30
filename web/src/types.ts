@@ -32,7 +32,7 @@ export interface RulesConfig {
   pass_rule: "free" | "stuck";
   pass_locks: boolean;
   four_kind: "declare" | "instant" | "bomb" | "off";
-  four_when: "anytime" | "lead" | "vs_single";
+  four_when: "anytime" | "lead" | "vs_single" | "vs_joker";
   four_suits: boolean;
   end_mode: "first_out" | "rank_all";
   turn_seconds: number;

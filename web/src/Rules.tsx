@@ -38,6 +38,9 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
     anytime: "",
     lead: " Hanya boleh saat kamu membuka putaran.",
     vs_single: " Hanya boleh saat melawan kartu satuan.",
+    vs_joker: rules.jokers
+      ? " Hanya boleh untuk membunuh Joker yang baru dikeluarkan lawan."
+      : " Hanya boleh untuk membunuh Joker, jadi di room tanpa Joker ini tidak bisa keluar.",
   }[rules.four_when];
 
   return (
@@ -320,6 +323,7 @@ const groups: { title: string; fields: Field[] }[] = [
         label: "Kapan Jendral boleh keluar",
         show: (r) => r.four_kind === "declare",
         options: [
+          { value: "vs_joker", text: "Saat membunuh Joker" },
           { value: "anytime", text: "Setiap giliran sendiri" },
           { value: "lead", text: "Saat membuka putaran" },
           { value: "vs_single", text: "Saat melawan satuan" },
@@ -368,6 +372,11 @@ export function RulesForm({ value, onChange }: { value: RulesConfig; onChange: (
   return (
     <div className="rules-form">
       <JendralWarning rules={value} />
+      {value.jokers === 0 && value.four_kind === "declare" && value.four_when === "vs_joker" && (
+        <p className="warning" role="status">
+          Room ini tanpa Joker, jadi KARTU JENDRAL tidak akan pernah bisa keluar.
+        </p>
+      )}
       {groups.map((g) => (
         <fieldset key={g.title}>
           <legend>{g.title}</legend>

@@ -81,6 +81,7 @@ export interface Match {
     can_pass: boolean;
     can_declare: boolean;
   };
+  deal?: { first: number; watch: boolean }; // kartu masih dibagikan, giliran belum mulai
   result?: { reason: "empty_hand" | "four_kind"; ranks: number[] };
 }
 

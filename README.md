@@ -263,6 +263,10 @@ make test-db
 
 Server yang menentukan semuanya: mengacak dan membagi kartu, memeriksa langkah, dan mencatat hasil. Browser hanya menerima kartu miliknya sendiri dan kartu yang sudah dibuka di meja (`internal/room/view.go`). Tes `TestNoPayloadLeaksOtherHands` memeriksa setiap pesan sepanjang beberapa pertandingan.
 
+Dek dikocok ulang di setiap pertandingan, dengan benih 256 bit dari sumber acak sistem operasi (`SecureShuffle` di `internal/room/manager.go`). Tes `TestSecureShuffleIsFair` mengocok 200.000 kali dan memastikan setiap kartu sama seringnya jatuh di setiap posisi.
+
+Animasi kocok dan bagi di awal pertandingan (`web/src/Deal.tsx`) hanya pertunjukan: kartunya sudah terbagi di server dan terbang tertutup. Giliran pertama dan komputer menunggu sampai semua layar selesai atau dilewati, paling lama 7 detik (`DealLimit`).
+
 ## Yang perlu diketahui
 
 - Meja yang sedang berjalan disimpan di memori. Kalau server dimatikan, pertandingan itu tercatat batal.

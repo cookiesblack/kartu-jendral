@@ -276,6 +276,8 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.Rooms.SetRules(p, cfg)
 	case "start":
 		return s.Rooms.Start(p)
+	case "dealt": // animasi pembagian kartu selesai atau dilewati
+		return s.Rooms.Dealt(p, req.Turn.Match)
 	case "play":
 		return s.Rooms.Play(p, req.Turn, req.Cards)
 	case "pass":

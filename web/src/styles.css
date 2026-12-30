@@ -305,6 +305,22 @@ body:has(.tutorial) .toast { top: 42%; }
 .actions .primary { background: var(--kuningan); font-size: 17px; }
 .actions .declare { grid-column: 1 / -1; background: var(--krem); border-color: var(--kuningan); border-width: 3px; color: var(--merah); font-weight: 800; animation: beat .8s ease-in-out infinite alternate; }
 
+/* Kocok dan bagi kartu */
+.dealing nav { position: relative; z-index: 5; }
+.dealing .cards { visibility: hidden; }
+.dealt .slot .card { animation: flip .3s ease-out; }
+.deal { position: fixed; inset: 0; z-index: 4; width: 100%; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
+.deal:focus-visible { outline-offset: -4px; }
+.back {
+  position: absolute; width: var(--card); height: calc(var(--card) * 1.42); margin: calc(var(--card) * -.71) 0 0 calc(var(--card) * -.5);
+  border: 3px solid var(--krem); border-radius: calc(var(--card) * .08); box-shadow: 0 0 0 1px #0004, 0 1px 3px #0005;
+  background: repeating-conic-gradient(from 45deg, #3d4c85 0 25%, var(--nila) 0 50%) 50% / calc(var(--card) * .2) calc(var(--card) * .2);
+  will-change: transform;
+}
+.deal .note { position: absolute; z-index: var(--z); left: 0; right: 0; bottom: calc(84px + env(safe-area-inset-bottom)); display: grid; gap: 2px; text-shadow: 0 1px 4px var(--malam); pointer-events: none; }
+.deal .note b { font-size: 18px; color: var(--kuningan); }
+.deal .note small { font-size: 14px; color: var(--redup); }
+
 /* Akhir permainan */
 .finale {
   position: fixed; inset: 0; z-index: 5; width: 100%; padding: 0; border: 0; border-radius: 0; overflow: hidden;
@@ -388,6 +404,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 @keyframes shock { from { transform: scale(.1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 @keyframes shake { 0%, 100% { transform: none; } 15% { transform: translate(-12px, 5px); } 35% { transform: translate(11px, -6px); } 55% { transform: translate(-8px, -4px); } 75% { transform: translate(6px, 4px); } }
 @keyframes deal { from { transform: translateY(70vh) rotate(40deg); } }
+@keyframes flip { from { transform: rotateY(90deg); } }
 @keyframes toss { from { transform: translate(var(--from-x), var(--from-y)) rotate(calc(var(--tilt) * 6)) scale(.7); opacity: .2; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes beat { to { box-shadow: 0 0 0 4px #ffffff30; } }

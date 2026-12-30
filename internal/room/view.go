@@ -55,7 +55,15 @@ type MatchView struct {
 	Table      []Event  `json:"table"`  // kartu di putaran ini, terakhir paling atas
 	Recent     []Event  `json:"recent"` // kejadian terakhir untuk animasi dan suara
 	Mine       MineView `json:"mine"`
+	Deal       *Deal    `json:"deal,omitempty"` // ada selama kartu dibagikan
 	Result     *Result  `json:"result,omitempty"`
+}
+
+// Deal menahan giliran pertama selama animasi pembagian kartu. Isinya hanya
+// urutan kursi, bukan urutan kartu.
+type Deal struct {
+	First int  `json:"first"` // kursi penerima kartu pertama
+	Watch bool `json:"watch"` // false kalau tinggal menunggu layar pemain lain
 }
 
 // MineView hanya berisi hal milik penerima pesan.
@@ -111,6 +119,9 @@ func (r *Room) matchView(me int) *MatchView {
 		Counts: g.Counts(), Passed: g.Passed(),
 		Table: []Event{}, Recent: []Event{},
 		Mine: MineView{Hand: g.Hand(me), Playable: []rules.Card{}},
+	}
+	if r.dealing {
+		m.Deal = &Deal{First: r.dealFirst, Watch: r.seats[me].watching}
 	}
 	if !r.deadline.IsZero() {
 		m.TimeLeftMS = max(1, time.Until(r.deadline).Milliseconds())

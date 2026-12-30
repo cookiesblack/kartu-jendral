@@ -257,6 +257,7 @@ func newEnvWith(t *testing.T, set func(*Server), mut ...func(*room.Options)) *en
 		Recorder:        e.rec,
 		BotDelay:        func() time.Duration { return time.Millisecond },
 		DisconnectGrace: 50 * time.Millisecond,
+		DealLimit:       -1, // diuji di deal_test.go
 	}
 	for _, m := range mut {
 		m(&opts)
@@ -416,7 +417,7 @@ func (p *player) until(what string, ok func(*room.View) bool) {
 
 func (p *player) turn() room.Turn { return room.Turn{Match: p.room.Match.No, Seq: p.room.Match.Seq} }
 
-func myTurn(v *room.View) bool { return v.Match != nil && v.Match.Turn == v.You }
+func myTurn(v *room.View) bool { return dealt(v) && v.Match.Turn == v.You }
 func finished(v *room.View) bool {
 	return v.Status == room.StatusFinished
 }
@@ -487,7 +488,7 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			e := newEnv(t, dealLimit(20*time.Millisecond)) // pesan selama pembagian ikut diperiksa
 			const n, rounds = 3, 3
 			ps := table(e, n, tc.mut)
 			ps[0].must("start")

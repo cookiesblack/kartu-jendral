@@ -6,7 +6,7 @@ Mesin aturan ada di `internal/rules` dan tidak bergantung pada tampilan, jaringa
 
 ## Yang sudah pasti
 
-Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 13 ditegaskan atau diubah pada 30 Desember 2026.
+Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9, dan 11 sampai 14 ditegaskan atau diubah pada 30 Desember 2026.
 
 1. Memakai kartu remi, dan permainan pertama dimulai dari 3 keriting (♣3).
 2. Kartu yang melawan harus bernilai lebih tinggi dari kartu sebelumnya.
@@ -22,6 +22,7 @@ Sumbernya rencana game dan jawaban Edwin, 25 Desember 2026. Nomor 2 sampai 5, 9,
 11. **Seri** ada di Manado, misalnya 5♠ 6♠ 7♠, dan **harus satu jenis** (`run_one_suit`). Seri hanya dikalahkan **seri sejenis** yang lebih tinggi (`run_same_suit`). Keduanya bisa dilonggarkan per room. Tiga sama dan pasangannya boleh campur jenis. Rincian lain, seperti panjang minimal, masih dugaan di bawah.
 12. Permainan **tidak berhenti saat ada pemenang**. Yang pertama habis kartunya menang, lalu yang lain lanjut untuk peringkat 2, 3, dan seterusnya, sampai tersisa satu pemain yang kalah (`end_mode`, bisa diubah per room).
 13. **Pemenang mulai duluan di permainan berikutnya** (`next_starter`, bisa diubah per room).
+14. **Kartu dibagi habis** (`max_hand` 0, bisa dibatasi per room). Berdua dengan 1 pack berarti 27 kartu per orang. Batas 27 itu tetap berlaku supaya kartunya masih terbaca di HP, jadi dengan beberapa pack dan sedikit pemain ada kartu yang disisihkan.
 
 Contoh:
 
@@ -59,7 +60,6 @@ Beberapa hal di atas masih tafsiran dari kalimat Edwin:
 | Hal | Bawaan sekarang | Pengaturan | Pilihan lain |
 |---|---|---|---|
 | Jumlah pemain | 2 sampai 4 | `min_players`, `max_players` | sampai 6; di room publik dipilih saat membuat room |
-| Pembagian kartu | Dibagi habis, paling banyak 18 per orang | `max_hand` | 5 sampai 27, atau `0` untuk dibagi habis dengan batas 27 |
 | Jumlah pack kartu | 1 | `packs` | 2 sampai 4, dipilih saat membuat room atau di lobi. Lihat bagian di bawah |
 | Jumlah Joker | 2 di tiap pack | `jokers` | 0, sehingga KARTU JENDRAL tidak bisa keluar, atau 1 yaitu yang merah, sehingga 2♣ dan 2♠ tidak terkalahkan |
 | Joker merah dan hitam | Tidak saling mengalahkan, karena beda warna | `joker_order`, hanya kalau `joker_color` dimatikan | `red_high`: merah lebih tinggi. `equal`: sama kuat |
@@ -94,7 +94,7 @@ Yang berlaku tetap:
 
 Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
-- **♣3 tidak terbagi.** Bisa terjadi kalau ada sisa kartu, misalnya saat bermain berdua. Pemegang kartu terendah yang mulai, dan kartu itu wajib ikut di langkah pertama.
+- **♣3 tidak terbagi.** Bisa terjadi kalau ada sisa kartu, misalnya berdua dengan 2 pack. Pemegang kartu terendah yang mulai, dan kartu itu wajib ikut di langkah pertama.
 - **Langkah pertama pemenang.** Bebas dengan kartu apa saja, tidak harus ♣3.
 - **Pemenang sudah keluar dari room.** Permainan berikutnya dimulai pemegang ♣3 lagi. Kalau hanya pemain lain yang keluar atau masuk, pemenang tetap mulai.
 - **Pemenang sesudah KARTU JENDRAL.** Yang mulai adalah peringkat 1. Kalau sudah ada yang habis kartunya sebelum KARTU JENDRAL keluar, dialah peringkat 1.
@@ -113,7 +113,16 @@ Mesin butuh jawaban untuk hal-hal ini, jadi sementara diputuskan begini:
 
 Dihitung dari 40.000 pembagian acak untuk tiap gabungan, sisanya memakai aturan bawaan. Angkanya adalah peluang ada pemain yang langsung memegang KARTU JENDRAL (empat simbol lengkap). Sejak KARTU JENDRAL hanya bisa membunuh Joker, memegangnya tidak lagi berarti permainan langsung selesai: pemiliknya harus menunggu lawan mengeluarkan Joker.
 
-Paling banyak 18 kartu per pemain (bawaan):
+Dibagi habis, paling banyak 27 kartu per pemain (bawaan):
+
+| Pack | 2 pemain | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| 1 | 77% | 32% | 13% | 6% | 3% |
+| 2 | 60% | 74% | 83% | 61% | 42% |
+| 3 | 55% | 69% | 79% | 86% | 90% |
+| 4 | 52% | 67% | 77% | 84% | 89% |
+
+Paling banyak 18 kartu per pemain (`max_hand`):
 
 | Pack | 2 pemain | 3 | 4 | 5 | 6 |
 |---|---|---|---|---|---|
@@ -131,7 +140,7 @@ Paling banyak 13 kartu per pemain (`max_hand`):
 | 3 | 4% | 7% | 9% | 10% | 12% |
 | 4 | 4% | 7% | 8% | 10% | 12% |
 
-Kalau kartu dibagi habis (`max_hand` 0), 2 pack mencapai 75% untuk 3 pemain dan 83% untuk 4 pemain. Kalau kartu kembar dibolehkan (`four_suits` false), 2 pack dengan 4 pemain naik dari 30% menjadi 76%.
+Kalau kartu kembar dibolehkan (`four_suits` false), hampir semua permainan dengan 2 pack atau lebih punya pemegang KARTU JENDRAL.
 
 Kalau KARTU JENDRAL dibolehkan setiap giliran (`four_when`: `anytime`), pengaturan room menampilkan peringatan saat peluangnya 70% ke atas. Dengan aturan bawaan, peringatan itu tidak muncul untuk jumlah pack mana pun.
 

@@ -134,7 +134,7 @@ func DefaultConfig() Config {
 		JokerColor:      true,
 		JokerOrder:      JokerRedHigh,
 		JokerBeats:      JokerBeatsSingle,
-		MaxHand:         18,
+		MaxHand:         0, // dibagi habis
 		OpeningCard:     Card{Rank: Rank3, Suit: Clubs},
 		OpeningMustPlay: true,
 		OpeningTie:      TieFirstDealt,

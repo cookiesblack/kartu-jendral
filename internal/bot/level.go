@@ -71,7 +71,12 @@ func chooseHard(v View, r *rand.Rand) Decision {
 	}
 	unseen := v.unseen()
 	score := make([]float64, len(options))
-	for range hardSamples {
+	// Dengan kartu lebih dari satu pack, tebakannya dikurangi supaya tetap cepat.
+	cards := 0
+	for _, n := range v.Counts {
+		cards += n
+	}
+	for range hardSamples * 54 / max(54, cards) {
 		hands := v.guess(unseen, r)
 		for i, d := range options {
 			score[i] += v.playOut(hands, d)

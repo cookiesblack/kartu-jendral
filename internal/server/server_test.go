@@ -526,7 +526,7 @@ func TestNoPayloadLeaksOtherHands(t *testing.T) {
 					allowed := map[string]bool{}
 					deck, first := e.decks[no-1], (no-1)%n
 					for i, c := range deck {
-						if (first+i)%n == me && i < 18*n { // sisanya tidak dibagikan
+						if (first+i)%n == me && i < rules.HardMaxHand*n { // sisanya tidak dibagikan
 							allowed[c.String()] = true
 						}
 					}
@@ -665,8 +665,8 @@ func TestServerRejectsIllegalAndDoubleActions(t *testing.T) {
 	if r := a.ask("play", "turn", start, "cards", cards("3C")); r.Code != "stale_action" {
 		t.Fatalf("aksi ganda: %+v", r)
 	}
-	if n := a.room.Match.Counts[0]; n != 17 {
-		t.Fatalf("sisa kartu %d, mau 17", n)
+	if n := a.room.Match.Counts[0]; n != 26 {
+		t.Fatalf("sisa kartu %d, mau 26", n)
 	}
 }
 

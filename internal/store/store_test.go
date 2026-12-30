@@ -104,7 +104,7 @@ func TestSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Seed(ctx, false)
-	if presets, err = s.Presets(ctx); err != nil || presets[0].Config.Jokers != 1 || presets[0].Config.MaxHand != 18 {
+	if presets, err = s.Presets(ctx); err != nil || presets[0].Config.Jokers != 1 || presets[0].Config.TurnSeconds != 30 {
 		t.Fatalf("aturan sebagian harus dilengkapi bawaan: %+v %v", presets, err)
 	}
 	// Aturan ubahan yang tidak menyebut syarat simbol ikut bawaan; yang sengaja

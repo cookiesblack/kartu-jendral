@@ -54,7 +54,12 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
             <button onClick={() => (onClose(), setGuide("intro"))}>Lihat pengenalan</button>
           </div>
         )}
-        <p>Habiskan kartumu lebih dulu dari yang lain.</p>
+        <p>
+          Habiskan kartumu lebih dulu dari yang lain.{" "}
+          {rules.max_hand
+            ? `Setiap pemain mendapat paling banyak ${rules.max_hand} kartu.`
+            : `Semua kartu dibagi habis, paling banyak ${MAX_HAND} per pemain.`}
+        </p>
 
         <h3>Urutan kartu</h3>
         <div className="ladder" aria-label="Dari terendah: 3 sampai 10, J, Q, K, A, 2, lalu Joker">
@@ -226,7 +231,7 @@ const groups: { title: string; fields: Field[] }[] = [
         key: "max_hand",
         label: "Kartu per pemain",
         options: [
-          { value: 0, text: "Dibagi habis" },
+          { value: 0, text: "Dibagi habis (maks. 27)" },
           { value: 18, text: "Maks. 18" },
           { value: 13, text: "Maks. 13" },
           { value: 7, text: "Maks. 7" },

@@ -70,6 +70,11 @@ nav { display: flex; align-items: center; min-height: 48px; }
 /* Satu-satunya tombol yang disorot di beranda, supaya jelas mulai dari mana. */
 .panel.first { box-shadow: inset 0 0 0 2px var(--kuningan); }
 .panel.first > .primary { min-height: 60px; font-size: 20px; }
+.vs h2 { font-size: inherit; }
+.vs h2 button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.vs h2 svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.vs [aria-expanded="true"] svg { transform: scaleY(-1); }
+.vs .panel { margin-top: 8px; }
 .me { display: flex; align-items: center; gap: 10px; border: 0; padding: 0 8px 0 0; }
 .me .avatar { flex: none; width: 38px; }
 .me { min-width: 0; }

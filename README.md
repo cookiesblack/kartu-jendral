@@ -87,7 +87,7 @@ Room tetap ada selama pembaruan: kode, tautan, nama, PIN, aturan, pemain, dan pe
 
 ## Vs Komputer
 
-Panel di bawah **Main bersama teman**, yang paling atas di beranda. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
+Satu tombol di beranda, di bawah **Main bersama teman** dan daftar **Room publik**. Pilihannya baru muncul setelah tombolnya ditekan, supaya daftar room langsung terlihat. Pemain memilih tingkat, 1 sampai 3 lawan, dan 1 sampai 4 pack kartu, lalu langsung main dengan aturan bawaan. Hasilnya tidak masuk statistik. Untuk mengubah aturan lain, buat room privat dan isi kursinya dengan **Tambah komputer**.
 
 | Tingkat | Cara main |
 |---|---|

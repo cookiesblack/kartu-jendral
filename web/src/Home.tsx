@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { Account } from "./Google";
@@ -63,6 +63,13 @@ export function Home() {
   const [code, setCode] = useState("");
   const [open, setOpen] = useState<"" | "profile" | "help" | "create" | "terms">("");
   const [busy, setBusy] = useState(false);
+  const [solo, setSolo] = useState(false);
+  const vs = useRef<HTMLElement>(null);
+
+  // Tombolnya di bawah daftar room, jadi pilihannya bisa terbuka di luar layar.
+  useEffect(() => {
+    if (solo) vs.current?.scrollIntoView({ block: "nearest" });
+  }, [solo]);
 
   useEffect(() => {
     loadPresets().then(setPresets, (e) => notify(e.message));
@@ -124,47 +131,58 @@ export function Home() {
         </form>
       </section>
 
-      <section className="panel">
-        <h2>Vs Komputer</h2>
-        <div className="pick" role="radiogroup" aria-label="Tingkat">
-          <span>Tingkat</span>
-          <div className="choices wide">
-            {(Object.keys(LEVELS) as Level[]).map((l) => (
-              <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
-                {LEVELS[l]}
-              </button>
-            ))}
+      <PublicRooms disabled={off} onJoin={enter} />
+
+      <section className="vs" ref={vs}>
+        <h2>
+          <button aria-expanded={solo} aria-controls={solo ? "vs-options" : undefined} onClick={() => setSolo(!solo)}>
+            Vs Komputer
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </h2>
+        {solo && (
+          <div className="panel" id="vs-options">
+            <div className="pick" role="radiogroup" aria-label="Tingkat">
+              <span>Tingkat</span>
+              <div className="choices wide">
+                {(Object.keys(LEVELS) as Level[]).map((l) => (
+                  <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
+                    {LEVELS[l]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
+              <span>Lawan</span>
+              <div className="choices wide">
+                {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
+                  <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
+              <span>Pack kartu</span>
+              <div className="choices wide">
+                {PACKS.map((n) => (
+                  <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
+            <button disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
+              Mulai main
+            </button>
           </div>
-        </div>
-        <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
-          <span>Lawan</span>
-          <div className="choices wide">
-            {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
-              <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
-          <span>Pack kartu</span>
-          <div className="choices wide">
-            {PACKS.map((n) => (
-              <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
-                {n}
-              </button>
-            ))}
-          </div>
-        </div>
-        {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
-        <button disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
-          Lawan komputer
-        </button>
+        )}
       </section>
 
       <PeopleButtons />
-
-      <PublicRooms disabled={off} onJoin={enter} />
 
       <button className="link" onClick={() => setOpen("terms")}>
         Ketentuan penggunaan

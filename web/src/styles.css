@@ -286,6 +286,10 @@ body:has(.tutorial) .toast { top: 42%; }
   transition: transform .25s, opacity .25s, filter .25s;
   animation: toss .3s cubic-bezier(.2, .8, .3, 1);
 }
+/* Penonton: kartu terbang dari kursi pemainnya, lalu nama itu menyala sebentar. */
+.watch .play { animation: none; }
+.watch .play.fly { animation: fly .5s cubic-bezier(.3, .6, .3, 1); }
+.laid b { border-radius: 6px; background: var(--kuningan); color: #2b1503; box-shadow: 0 0 0 3px var(--kuningan); }
 @media (max-width: 759px) and (min-height: 700px) { .play { --big: 72px; } }
 @container (max-height: 190px) {
   .weave { display: none; }
@@ -457,6 +461,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 @keyframes deal { from { transform: translateY(70vh) rotate(40deg); } }
 @keyframes flip { from { transform: rotateY(90deg); } }
 @keyframes toss { from { transform: translate(var(--from-x), var(--from-y)) rotate(calc(var(--tilt) * 6)) scale(.7); opacity: .2; } }
+@keyframes fly { from { transform: translate(var(--from-x), var(--from-y)) scale(.4); } }
 @keyframes float { 0% { transform: scale(.3); opacity: 0; } 12% { transform: translate(0, -8cqh) scale(1.15); opacity: 1; } 65% { opacity: 1; } 100% { transform: translate(var(--sway), calc(48px - 100cqh)) scale(.9); opacity: 0; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes blink { to { background-color: #ffe3a1; border-color: #ffe3a1; color: #2b1503; box-shadow: 0 0 0 4px #f0b43c66; } }

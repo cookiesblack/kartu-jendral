@@ -1,9 +1,9 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Avatar } from "./Avatar";
 import { Floats } from "./Emotes";
-import { ask, enterRoom } from "./net";
+import { ask, enterRoom, useNet } from "./net";
 import { HowToPlay } from "./Rules";
-import { Opponent, Pile, Standings, Vote, useCue, useEffects } from "./Table";
+import { Opponent, Pile, Standings, Vote, useCue, useEffects, useStage } from "./Table";
 import { roomName, type Match, type Room } from "./types";
 import { Dialog, HelpButton, Score, SoundToggle } from "./ui";
 
@@ -37,18 +37,20 @@ function WatchTable({ room, match, receivedAt }: { room: Room; match: Match; rec
   useEffects(room, match);
   const cue = useCue(room, match);
   const [closed, setClosed] = useState(0); // hasil pertandingan ini sudah ditutup
-  const from = (seat: number): CSSProperties => ({ "--from-x": `${((seat / (n - 1)) * 2 - 1) * 38}vw`, "--from-y": "-26vh" }) as CSSProperties;
+  const [stage] = useStage(match); // hasilnya menunggu kartu terakhir sampai di meja
+  const list = useRef<HTMLUListElement>(null);
+  const laid = useLaid(match, list);
   const shown = match.deal ? { ...match, turn: -1 } : match; // giliran belum mulai
   const turn = match.turn >= 0 ? seats[match.turn].name : "";
   return (
     <>
-      <ul className={`opponents all n${n}`}>
+      <ul className={`opponents all n${n}`} ref={list}>
         {seats.map((s, i) => (
-          <Opponent key={s.id} room={room} match={shown} seat={i} receivedAt={receivedAt} plan={null} />
+          <Opponent key={s.id} room={room} match={shown} seat={i} receivedAt={receivedAt} plan={null} laid={laid?.seat === i} />
         ))}
       </ul>
       {match.vote && <Vote key={`vote-${match.vote.id}`} room={room} vote={match.vote} receivedAt={receivedAt} />}
-      <Pile room={room} match={match} from={from}>
+      <Pile room={room} match={match} from={() => ({ "--from-x": `${laid?.x ?? 0}px`, "--from-y": `${laid?.y ?? 0}px` }) as CSSProperties} fly={laid?.seq}>
         <Floats room={room} />
       </Pile>
       <div className="cue" aria-hidden="true">
@@ -70,7 +72,7 @@ function WatchTable({ room, match, receivedAt }: { room: Room; match: Match; rec
         </p>
         <small>Kamu menonton. Kartu di tangan pemain tidak terlihat.</small>
       </section>
-      {match.result && closed !== match.no && (
+      {match.result && stage !== "play" && closed !== match.no && (
         <Dialog
           title={`${seats[match.result.ranks.indexOf(1)].name} menang`}
           onClose={() => setClosed(match.no)}
@@ -89,6 +91,44 @@ function WatchTable({ room, match, receivedAt }: { room: Room; match: Match; rec
       )}
     </>
   );
+}
+
+const LAID_MS = 1600;
+
+/**
+ * Kartu yang baru saja dikeluarkan, beserta jarak kursi pemainnya dari tengah
+ * meja. Kartu yang sudah ada saat penonton datang atau tersambung lagi tidak
+ * dihitung, jadi tidak ada yang diputar ulang. Hanya yang terbaru yang terbang.
+ */
+function useLaid(match: Match, list: RefObject<HTMLUListElement | null>) {
+  const { status } = useNet();
+  const top = match.table.at(-1);
+  const id = top ? `${match.no}-${top.seq}` : "";
+  const seen = useRef(id);
+  const missed = useRef(false);
+  const [laid, setLaid] = useState<{ seq: number; seat: number; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (status !== "online") missed.current = true;
+  }, [status]);
+
+  useLayoutEffect(() => {
+    const fresh = !missed.current && id !== seen.current;
+    seen.current = id;
+    missed.current = false;
+    if (!fresh || !top) return;
+    const seat = list.current?.children[top.seat]?.querySelector(".ring")?.getBoundingClientRect();
+    const pile = list.current?.parentElement?.querySelector(".pile")?.getBoundingClientRect();
+    if (!seat || !pile) return;
+    setLaid({ seq: top.seq, seat: top.seat, x: seat.x + seat.width / 2 - pile.x - pile.width / 2, y: seat.y + seat.height / 2 - pile.y - pile.height / 2 });
+  }, [match]);
+
+  useEffect(() => {
+    if (!laid) return;
+    const t = setTimeout(() => setLaid(null), LAID_MS);
+    return () => clearTimeout(t);
+  }, [laid]);
+  return laid;
 }
 
 /** Lobi dari mata penonton. */

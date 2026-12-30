@@ -177,7 +177,7 @@ function useDrawn(match: Match, you: number): CardCode | null {
 }
 
 /** Setelah kartu terakhir mendarat: pesta dulu, baru papan hasil. */
-function useStage(match: Match) {
+export function useStage(match: Match) {
   const over = !!match.result;
   const [stage, setStage] = useState<"play" | "finale" | "result">(over ? "result" : "play");
   const was = useRef(over); // membuka ulang halaman tidak mengulang pestanya
@@ -330,7 +330,7 @@ function useTimeLeft(match: { time_left_ms: number }, receivedAt: number): numbe
   return limited ? Math.max(0, match.time_left_ms - Math.max(0, now - receivedAt)) : null;
 }
 
-export function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null }) {
+export function Opponent({ room, match, seat, receivedAt, plan, laid }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null; laid?: boolean }) {
   const s = room.seats[seat];
   const count = match.counts[seat];
   const turn = match.turn === seat;
@@ -356,7 +356,7 @@ export function Opponent({ room, match, seat, receivedAt, plan }: { room: Room; 
               ? "Terputus"
               : "";
   return (
-    <li className={[turn && "turn", match.passed[seat] && "passed", !s.connected && "offline"].filter(Boolean).join(" ")}>
+    <li className={[turn && "turn", match.passed[seat] && "passed", !s.connected && "offline", laid && "laid"].filter(Boolean).join(" ")}>
       <span className="ring" style={{ "--part": part } as CSSProperties}>
         <Avatar id={s.avatar} />
         <span className={`count ${count > 0 && count <= 3 ? "low" : ""}`} aria-label={`sisa ${count} kartu`}>
@@ -378,7 +378,8 @@ const STARTS: Record<NonNullable<Match["started_by"]>, string> = {
   loser: "kalah tadi, jadi mulai duluan",
 };
 
-export function Pile({ room, match, from, children }: { room: Room; match: Match; from: (seat: number) => CSSProperties; children?: ReactNode }) {
+/** fly adalah nomor kejadian yang kartunya sedang terbang di meja penonton. */
+export function Pile({ room, match, from, fly, children }: { room: Room; match: Match; from: (seat: number) => CSSProperties; fly?: number; children?: ReactNode }) {
   const plays = match.table.slice(-3);
   const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
   const top = plays.at(-1);
@@ -387,7 +388,7 @@ export function Pile({ room, match, from, children }: { room: Room; match: Match
     <section className="pile" aria-label="Kartu di meja">
       <div className="weave" aria-hidden="true" />
       {plays.map((p, i) => (
-        <Play key={`${match.no}-${p.seq}`} event={p} depth={plays.length - 1 - i} style={from(p.seat)} />
+        <Play key={`${match.no}-${p.seq}`} event={p} depth={plays.length - 1 - i} fly={p.seq === fly} style={from(p.seat)} />
       ))}
       <p className="caption">
         {top ? (
@@ -412,11 +413,11 @@ export function Pile({ room, match, from, children }: { room: Room; match: Match
   );
 }
 
-function Play({ event, depth, style }: { event: GameEvent; depth: number; style: CSSProperties }) {
+function Play({ event, depth, fly, style }: { event: GameEvent; depth: number; fly: boolean; style: CSSProperties }) {
   const cards = event.combo!.cards;
   const tilt = ((event.seq * 37) % 9) - 4;
   return (
-    <div className="play" data-depth={depth} style={{ ...style, "--tilt": `${tilt}deg`, "--n": cards.length } as CSSProperties}>
+    <div className={`play ${fly ? "fly" : ""}`} data-depth={depth} style={{ ...style, "--tilt": `${tilt}deg`, "--n": cards.length } as CSSProperties}>
       {cards.map((c, i) => (
         <Card key={i} code={c} />
       ))}

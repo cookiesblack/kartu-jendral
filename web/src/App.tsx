@@ -204,8 +204,10 @@ export function Wordmark() {
       <span className="stars" aria-hidden="true">
         ★★
       </span>
-      Jendral
-      <small>Kartu ala Manado</small>
+      <span>
+        main<b>jendral</b>.com
+      </span>
+      <small>Permainan kartu ala Manado</small>
     </h1>
   );
 }

@@ -51,6 +51,7 @@ type request struct {
 	Challenge  int          `json:"challenge"`
 	Accept     bool         `json:"accept"`
 	Vote       int          `json:"vote"`
+	Emoji      string       `json:"emoji"`
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
@@ -361,6 +362,8 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.Rooms.Declare(p, req.Turn)
 	case "draw": // tarik kartu sisa
 		return s.Rooms.Draw(p, req.Turn)
+	case "emote":
+		return s.Rooms.Emote(p, req.Emoji)
 	case "reshuffle": // usul kocok ulang
 		return s.Rooms.Reshuffle(p, req.Turn.Match)
 	case "vote":

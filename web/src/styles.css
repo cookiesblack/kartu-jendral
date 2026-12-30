@@ -293,6 +293,20 @@ body:has(.tutorial) .toast { top: 42%; }
 .caption { position: absolute; bottom: calc(4% + 20px); padding: 0 24px; text-align: center; font-size: 15px; text-shadow: 0 1px 4px var(--malam); }
 .pile > .caption:nth-child(2) { position: static; grid-area: 1 / 1; max-width: 84%; font-size: 17px; }
 
+/* Emotikon */
+.floats { position: absolute; z-index: 1; inset: 0 0 0 auto; width: 110px; pointer-events: none; }
+.float { position: absolute; right: calc(6px + var(--x)); bottom: 0; display: grid; justify-items: center; font-size: 34px; line-height: 1; animation: float 2.8s ease-out both; }
+.float small { max-width: 72px; margin-top: 2px; padding: 1px 6px; border-radius: 8px; background: #0009; font-size: 11px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emotes { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; }
+.emotes button { flex: 0 1 46px; min-width: 0; height: 44px; padding: 0; border: 0; background: none; font-size: 26px; line-height: 1; touch-action: manipulation; }
+.emotes button:active { transform: scale(1.3); }
+.emotes .own { border: 2px dashed var(--garis); border-radius: 10px; }
+.emotes .link { flex: none; padding: 0 4px; font-size: 14px; }
+.icon.emoji { font-size: 20px; }
+@media (max-width: 400px) { .table nav .icon { width: 37px; padding: 8px; } }
+.ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+.ideas button { min-height: 48px; padding: 0; font-size: 26px; }
+
 .cue { position: relative; z-index: 2; grid-area: 4 / 1; align-self: start; height: 0; pointer-events: none; }
 .cue + .mine { grid-area: 4 / 1; }
 .cue b { position: absolute; bottom: 6px; left: 50%; max-width: 94vw; padding: 8px 20px; translate: -50% 0; border-radius: 999px; background: var(--kuningan); color: #2b1503; font-size: 19px; font-weight: 800; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 18px #0008; animation: rise .25s ease-out; }
@@ -438,6 +452,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 @keyframes deal { from { transform: translateY(70vh) rotate(40deg); } }
 @keyframes flip { from { transform: rotateY(90deg); } }
 @keyframes toss { from { transform: translate(var(--from-x), var(--from-y)) rotate(calc(var(--tilt) * 6)) scale(.7); opacity: .2; } }
+@keyframes float { 0% { transform: scale(.3); opacity: 0; } 12% { transform: translate(0, -8cqh) scale(1.15); opacity: 1; } 65% { opacity: 1; } 100% { transform: translate(var(--sway), calc(48px - 100cqh)) scale(.9); opacity: 0; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @keyframes blink { to { background-color: #ffe3a1; border-color: #ffe3a1; color: #2b1503; box-shadow: 0 0 0 4px #f0b43c66; } }
 @keyframes beat { to { box-shadow: 0 0 0 4px #ffffff30; } }
@@ -489,6 +504,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 @media (prefers-reduced-motion: reduce) {
   .finale .pieces, .finale .shock { display: none; }
   .finale .rays { animation: none; }
+  .float { animation: none; bottom: calc(var(--x) * 2); }
   .actions .blink { box-shadow: 0 0 0 3px var(--kuningan); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

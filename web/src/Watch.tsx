@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Avatar } from "./Avatar";
+import { Floats } from "./Emotes";
 import { ask, enterRoom } from "./net";
 import { HowToPlay } from "./Rules";
 import { Opponent, Pile, Standings, Vote, useCue, useEffects } from "./Table";
@@ -47,7 +48,9 @@ function WatchTable({ room, match, receivedAt }: { room: Room; match: Match; rec
         ))}
       </ul>
       {match.vote && <Vote key={`vote-${match.vote.id}`} room={room} vote={match.vote} receivedAt={receivedAt} />}
-      <Pile room={room} match={match} from={from} />
+      <Pile room={room} match={match} from={from}>
+        <Floats room={room} />
+      </Pile>
       <div className="cue" aria-hidden="true">
         {cue && <b key={cue.key}>{cue.text}</b>}
       </div>

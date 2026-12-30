@@ -154,6 +154,8 @@ type seat struct {
 	proposeAt time.Time // kapan boleh mengusulkan kocok ulang lagi
 	watching  bool      // animasi pembagian kartu sedang tampil di layarnya
 	goneSince time.Time // kapan terputus, kalau client nil
+	emotes    float64   // sisa jatah emotikon waktu emotedAt
+	emotedAt  time.Time
 }
 
 func (s *seat) human() bool { return !s.bot && !s.left }

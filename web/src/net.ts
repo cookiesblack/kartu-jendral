@@ -111,6 +111,16 @@ export function notify(text: string) {
 
 export const dismissNotice = () => set({ notice: null });
 
+/** Emotikon dari server tidak disimpan di state, hanya diteruskan ke meja yang terbuka. */
+type Emote = { seat: number; emoji: string };
+const emoteListeners = new Set<(e: Emote) => void>();
+export function onEmote(f: (e: Emote) => void) {
+  emoteListeners.add(f);
+  return () => {
+    emoteListeners.delete(f);
+  };
+}
+
 let socket: WebSocket | null = null;
 let attempts = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
@@ -157,6 +167,8 @@ export function connect() {
     } else if (msg.type === "duel") {
       set({ duels: { incoming: msg.incoming, outgoing: msg.outgoing }, duelsAt: performance.now() });
       if (msg.reason && !state.room) notify(msg.reason);
+    } else if (msg.type === "emote") {
+      emoteListeners.forEach((f) => f(msg));
     } else if (msg.type === "people") {
       loadPeople();
       if (msg.message && state.room?.status !== "playing") notify(msg.message); // jangan menutupi meja

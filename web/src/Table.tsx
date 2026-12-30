@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Avatar } from "./Avatar";
 import { Card, SIGNS, almostFour, cardName, comboName, copies, isJoker, sortHand } from "./Card";
 import { Arriving, Deal, planDeal, type DealPlan } from "./Deal";
+import { EmoteBar, Floats } from "./Emotes";
 import { Finale } from "./Finale";
 import { ask, request } from "./net";
 import { HowToPlay } from "./Rules";
@@ -17,6 +18,7 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
   const { match, plan, flip, finish } = useDeal(live);
   const myTurn = match.turn === you;
   const [open, setOpen] = useState<"" | "help" | "leave" | "reshuffle">("");
+  const [emoting, setEmoting] = useState(false);
   const [stage, setStage] = useStage(match);
   useEffects(room, match);
   const cue = useCue(room, match);
@@ -35,20 +37,29 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
 
   return (
     <main className={`table ${plan ? "dealing" : flip ? "dealt" : ""}`} data-turn={myTurn || undefined}>
-      <nav>
-        <button className="link" onClick={() => setOpen("leave")}>
-          Keluar
-        </button>
-        <span className="spacer">
-          {room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}
-          {!!room.watchers && <small>{room.watchers} menonton</small>}
-        </span>
-        <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
-          Kocok ulang
-        </button>
-        <SoundToggle />
-        <HelpButton onClick={() => setOpen("help")} />
-      </nav>
+      {emoting ? (
+        <nav>
+          <EmoteBar onClose={() => setEmoting(false)} />
+        </nav>
+      ) : (
+        <nav>
+          <button className="link" onClick={() => setOpen("leave")}>
+            Keluar
+          </button>
+          <span className="spacer">
+            {room.mode === "practice" ? `Vs Komputer, ${LEVELS[room.level ?? "medium"].toLowerCase()}` : room.code}
+            {!!room.watchers && <small>{room.watchers} menonton</small>}
+          </span>
+          <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
+            Kocok ulang
+          </button>
+          <button className="icon emoji" onClick={() => setEmoting(true)} aria-label="Emotikon">
+            😂
+          </button>
+          <SoundToggle />
+          <HelpButton onClick={() => setOpen("help")} />
+        </nav>
+      )}
 
       <ul className={`opponents n${others.length}`}>
         {others.map((i) => (
@@ -57,7 +68,9 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
       </ul>
 
       {match.vote && <Vote key={`vote-${match.vote.id}`} room={room} vote={match.vote} receivedAt={receivedAt} />}
-      <Pile room={room} match={match} from={from} />
+      <Pile room={room} match={match} from={from}>
+        <Floats room={room} />
+      </Pile>
       <div className="cue" aria-hidden="true">
         {cue && <b key={cue.key}>{cue.text}</b>}
       </div>
@@ -365,7 +378,7 @@ const STARTS: Record<NonNullable<Match["started_by"]>, string> = {
   loser: "kalah tadi, jadi mulai duluan",
 };
 
-export function Pile({ room, match, from }: { room: Room; match: Match; from: (seat: number) => CSSProperties }) {
+export function Pile({ room, match, from, children }: { room: Room; match: Match; from: (seat: number) => CSSProperties; children?: ReactNode }) {
   const plays = match.table.slice(-3);
   const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
   const top = plays.at(-1);
@@ -394,6 +407,7 @@ export function Pile({ room, match, from }: { room: Room; match: Match; from: (s
           </>
         )}
       </p>
+      {children}
     </section>
   );
 }

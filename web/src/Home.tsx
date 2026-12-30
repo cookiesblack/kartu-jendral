@@ -267,7 +267,7 @@ function CreateRoom({
   const [open, setOpen] = useState(false);
   const [max, setMax] = useState(rules?.max_players ?? 4);
   const [packs, setPacks] = useState(rules?.packs ?? 1);
-  const [watch, setWatch] = useState(false);
+  const [watch, setWatch] = useState(rules?.watchable ?? true);
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const min = rules?.min_players ?? 2;
@@ -276,7 +276,7 @@ function CreateRoom({
       title="Buat room"
       onClose={onClose}
       footer={
-        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs, watchable: open && watch }, name, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
+        <button className="primary" disabled={disabled || (pin.length > 0 && pin.length < PIN_MIN)} onClick={() => onCreate({ rules: rules && { ...rules, packs, watchable: watch }, name, ...(pin && { pin }), ...(open && { public: true, max_players: max }) })}>
           {open ? "Buat room publik" : "Buat room privat"}
         </button>
       }

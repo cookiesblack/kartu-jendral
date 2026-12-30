@@ -170,6 +170,7 @@ func DefaultConfig() Config {
 		EndMode:         EndRankAll,
 		TurnSeconds:     30,
 		ShowScore:       true,
+		Watchable:       true,
 	}
 }
 

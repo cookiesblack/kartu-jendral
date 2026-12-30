@@ -263,3 +263,31 @@ func TestWatcherCanStartDuel(t *testing.T) {
 	w.until("duel berjalan", func(v *room.View) bool { return !v.Watching && v.Status == room.StatusPlaying })
 	host.until("ditinggal", func(v *room.View) bool { return v.Watchers == 0 })
 }
+
+// Room publik boleh ditonton sejak dibuat, juga room yang disimpan sebelum
+// pilihannya ada. Yang dimatikan pembuatnya tetap mati.
+func TestPublicRoomsAreWatchableByDefault(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.join("Edwin"), e.join("Meiske")
+	a.must("create", "public", true)
+	rule := rules.DefaultConfig()
+	rule.Watchable = false
+	b.must("create", "public", true, "rules", rule)
+	c := e.join("Privat")
+	c.must("create")
+	e.srv.Rooms.Shutdown()
+	rows := e.rows()
+	for i := range rows { // seperti disimpan versi sebelum pilihannya ada
+		rows[i].State = []byte(strings.Replace(string(rows[i].State), `"watchable":true,`, "", 1))
+	}
+	n, _ := e.revive(rows)
+	n.back(a, b, c)
+	w := n.join("Penonton")
+	w.must("watch", "code", a.room.Code)
+	w.must("leave")
+	for _, p := range []*player{b, c} {
+		if r := w.ask("watch", "code", p.room.Code); r.Code != "not_watchable" {
+			t.Fatalf("%+v", r)
+		}
+	}
+}

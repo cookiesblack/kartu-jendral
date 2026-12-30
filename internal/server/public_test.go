@@ -42,7 +42,7 @@ func TestPublicRoomListedAndJoined(t *testing.T) {
 	}
 	code := a.room.Code
 
-	want := room.Listing{Code: code, Host: room.Player{Name: "Edwin", Avatar: "yaki"}, Players: 1, Max: 3, Packs: 1, State: room.ListingOpen, CanJoin: true}
+	want := room.Listing{Code: code, Host: room.Player{Name: "Edwin", Avatar: "yaki"}, Players: 1, Max: 3, Packs: 1, State: room.ListingOpen, CanJoin: true, CanWatch: true}
 	if l := b.list(); len(l) != 1 || l[0] != want {
 		t.Fatalf("daftar %+v, mau %+v", l, want)
 	}

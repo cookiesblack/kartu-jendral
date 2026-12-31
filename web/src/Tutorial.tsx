@@ -92,10 +92,10 @@ function Dots({ at, of }: { at: number; of: number }) {
   );
 }
 
-function useRules() {
+export function useRules(onError: (e: Error) => void = () => {}) {
   const [rules, setRules] = useState<RulesConfig>();
   useEffect(() => {
-    loadPresets().then((p) => setRules(p[0]?.config), () => {});
+    loadPresets().then((p) => setRules(p[0]?.config), onError);
   }, []);
   return rules;
 }

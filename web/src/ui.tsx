@@ -57,11 +57,12 @@ export function Score({ seats, seat }: { seats: Seat[]; seat: Seat }) {
   );
 }
 
-export function SoundToggle() {
+/** label menuliskan nama tombol di bawah ikonnya. */
+export function SoundToggle({ label }: { label?: boolean }) {
   const [on, set] = useState(soundOn());
   return (
     <button
-      className="icon"
+      className={label ? "tool" : "icon"}
       aria-pressed={on}
       aria-label={on ? "Matikan suara" : "Nyalakan suara"}
       onClick={() => {
@@ -74,16 +75,18 @@ export function SoundToggle() {
         <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" />
         {on ? <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" /> : <path d="M16 9.5l5 5M21 9.5l-5 5" />}
       </svg>
+      {label && <span>Suara</span>}
     </button>
   );
 }
 
-export function HelpButton({ onClick }: { onClick: () => void }) {
+export function HelpButton({ onClick, label }: { onClick: () => void; label?: boolean }) {
   return (
-    <button className="icon" onClick={onClick} aria-label="Cara main">
+    <button className={label ? "tool" : "icon"} onClick={onClick} aria-label="Cara main">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18v.2" />
       </svg>
+      {label && <span>Cara main</span>}
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import "./theme";
 import "@fontsource-variable/saira/wdth.css";
 import "./styles.css";
 import { StrictMode } from "react";

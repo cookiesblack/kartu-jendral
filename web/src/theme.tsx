@@ -1,0 +1,52 @@
+import { useSyncExternalStore } from "react";
+
+// Dua tema dengan susunan yang sama. Warnanya ada di styles.css, dipilih lewat
+// atribut data-theme di <html>. Berkas ini diimpor paling awal di main.tsx.
+
+export type Theme = "teras" | "merah";
+const NAMES: Record<Theme, string> = { teras: "Teras Pantai", merah: "Kain Merah" };
+const BAR: Record<Theme, string> = { teras: "#f1e1cb", merah: "#2b0e14" }; // bilah browser di HP
+const KEY = "jendral.tema";
+
+const saved = (): Theme => (localStorage.getItem(KEY) === "merah" ? "merah" : "teras");
+let theme = saved();
+const listeners = new Set<() => void>();
+
+function apply(next: Theme) {
+  theme = next;
+  document.documentElement.dataset.theme = next;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[next]);
+  listeners.forEach((f) => f());
+}
+apply(theme);
+window.addEventListener("storage", (e) => e.key === KEY && apply(saved()));
+
+/** Pilihan tema, tersimpan di perangkat ini. */
+export function ThemePicker() {
+  const now = useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    () => theme,
+  );
+  return (
+    <div className="themes" role="radiogroup" aria-label="Tema tampilan">
+      {(Object.keys(NAMES) as Theme[]).map((t) => (
+        <button
+          type="button"
+          key={t}
+          role="radio"
+          aria-checked={t === now}
+          onClick={() => {
+            localStorage.setItem(KEY, t);
+            apply(t);
+          }}
+        >
+          <i className={t} aria-hidden="true" />
+          {NAMES[t]}
+        </button>
+      ))}
+    </div>
+  );
+}

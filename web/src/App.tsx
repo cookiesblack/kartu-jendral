@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { preloadCards } from "./Card";
 import { GoogleButton } from "./Google";
-import { Home, ProfileForm, RoomsPage } from "./Home";
-import type { ListName } from "./List";
+import { GuidePage, Home, ProfileForm, RoomsPage } from "./Home";
 import { Lobby } from "./Lobby";
 import { ask, cancelNewAccount, closeDoor, connect, enterRoom, notify, playEasy, setGuide, useNet } from "./net";
-import { DuelDialogs, PlayersPage } from "./People";
+import { Nav, type PageName } from "./Nav";
+import { DuelDialogs, FriendsPage, PlayersPage, TopPage } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
@@ -15,17 +15,17 @@ import { Watch } from "./Watch";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
-// Halaman daftar punya alamat sendiri, misalnya /pemain-aktif?hal=2.
-const LISTS: Record<ListName, string> = { rooms: "/room-publik", players: "/pemain-aktif" };
+// Setiap halaman menu punya alamat sendiri, misalnya /pemain-aktif?hal=2.
+const PAGES: Record<PageName, string> = { rooms: "/room-publik", players: "/pemain-aktif", friends: "/teman", top: "/papan-juara", guide: "/cara-main" };
 interface Place {
-  list?: ListName; // tidak ada berarti beranda
+  name?: PageName; // tidak ada berarti beranda
   page: number;
 }
 const placeInURL = (): Place => ({
-  list: (Object.keys(LISTS) as ListName[]).find((l) => LISTS[l] === location.pathname.replace(/\/$/, "")),
+  name: (Object.keys(PAGES) as PageName[]).find((l) => PAGES[l] === location.pathname.replace(/\/$/, "")),
   page: Math.min(9999, Math.max(1, parseInt(new URLSearchParams(location.search).get("hal") ?? "") || 1)),
 });
-const urlOf = ({ list, page }: Place) => (list ? LISTS[list] + (page > 1 ? `?hal=${page}` : "") : "/");
+const urlOf = ({ name, page }: Place) => (name ? PAGES[name] + (page > 1 ? `?hal=${page}` : "") : "/");
 
 export function App() {
   const net = useNet();
@@ -46,15 +46,18 @@ export function App() {
     return () => window.removeEventListener("popstate", moved);
   }, []);
 
-  const openList = (list: ListName) => {
-    const next = { list, page: 1 };
-    history.pushState({ fromHome: true }, "", urlOf(next));
-    setPlace(next);
+  // Dari beranda alamatnya bertambah satu, dan antar halaman menu hanya diganti,
+  // jadi sekali kembali selalu ke beranda.
+  const go = (name?: PageName) => {
     scrollTo(0, 0);
+    if (name === place.name) return place.page > 1 ? setPlace({ name, page: 1 }) : undefined;
+    if (!name) return history.state?.fromHome ? history.back() : setPlace({ page: 1 });
+    const next = { name, page: 1 };
+    if (place.name) history.replaceState(history.state, "", urlOf(next));
+    else history.pushState({ fromHome: true }, "", urlOf(next));
+    setPlace(next);
   };
-  // Nomor halaman mengganti alamat yang sama, jadi sekali kembali langsung ke beranda.
   const turnPage = (page: number) => setPlace({ ...place, page });
-  const goHome = () => (history.state?.fromHome ? history.back() : setPlace({ page: 1 }));
 
   // Tautan undangan langsung membawa pemain ke room begitu ia punya nama.
   useEffect(() => {
@@ -75,7 +78,7 @@ export function App() {
   const door = net.door && !net.door.watch ? net.door.code : null;
   const path = room && room.mode !== "practice" && !room.watching ? `/r/${room.code}` : invite || door ? `/r/${invite ?? door}` : urlOf(place);
   useEffect(() => {
-    const now = location.pathname + (place.list ? location.search : "");
+    const now = location.pathname + (place.name ? location.search : "");
     if (now !== path) history.replaceState(history.state, "", path);
   }, [path, place]);
 
@@ -143,10 +146,15 @@ export function App() {
       </main>
     );
   } else if (!room) {
-    const page = { page: place.page, onPage: turnPage, onBack: goHome };
-    if (place.list === "rooms") screen = <RoomsPage {...page} />;
-    else if (place.list === "players") screen = <PlayersPage {...page} />;
-    else screen = <Home onAll={openList} />;
+    const page = { page: place.page, onPage: turnPage };
+    const pages: Record<PageName, () => ReactNode> = {
+      rooms: () => <RoomsPage {...page} />,
+      players: () => <PlayersPage {...page} />,
+      friends: () => <FriendsPage />,
+      top: () => <TopPage />,
+      guide: () => <GuidePage />,
+    };
+    screen = <Nav value={{ at: place.name, go }}>{place.name ? pages[place.name]() : <Home />}</Nav>;
   } else if (room.watching) {
     screen = <Watch room={room} receivedAt={net.roomAt} />;
   } else if (room.status === "lobby" || !room.match) {
@@ -239,14 +247,16 @@ function Toast({ text }: { text: string }) {
   );
 }
 
-export function Wordmark() {
+/** small untuk halaman yang sudah punya judul sendiri. */
+export function Wordmark({ small }: { small?: boolean }) {
+  const Tag = small ? "div" : "h1";
   return (
-    <h1 className="wordmark">
+    <Tag className="wordmark">
       <img src={logo} alt="" width="64" height="61" />
       <span>
         main<b>jendral</b>.com
       </span>
       <small>Permainan kartu ala Manado</small>
-    </h1>
+    </Tag>
   );
 }

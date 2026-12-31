@@ -40,22 +40,29 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
         </nav>
       ) : (
         <nav>
-          <button className="link" onClick={() => setOpen("leave")}>
-            Keluar
+          <button className="tool" onClick={() => setOpen("leave")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M19 12H9" />
+            </svg>
+            <span>Keluar</span>
           </button>
           <span className="spacer">
             {room.mode === "practice" ? "Lawan Komputer" : room.code}
             {room.mode === "practice" && <small>Tingkat {LEVELS[room.level ?? "medium"].toLowerCase()}</small>}
             {!!room.watchers && <small>{room.watchers} menonton</small>}
           </span>
-          <button className="link" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
-            Kocok ulang
+          <button className="tool" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3.5 7H7l9.5 10h4M17.5 14l3 3-3 3M3.5 17H7l2.5-2.7M13.5 9.7 16.5 7h4M17.5 4l3 3-3 3" />
+            </svg>
+            <span>Kocok ulang</span>
           </button>
-          <button className="icon emoji" onClick={() => setEmoting(true)} aria-label="Emotikon">
-            😂
+          <button className="tool" onClick={() => setEmoting(true)}>
+            <i aria-hidden="true">😂</i>
+            <span>Emotikon</span>
           </button>
-          <SoundToggle />
-          <HelpButton onClick={() => setOpen("help")} />
+          <SoundToggle label />
+          <HelpButton label onClick={() => setOpen("help")} />
         </nav>
       )}
 

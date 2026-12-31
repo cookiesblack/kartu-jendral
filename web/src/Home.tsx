@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import { Wordmark } from "./App";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
-import { Account } from "./Google";
-import { InstallNotice } from "./Install";
-import { ListPage, PanelHead, type ListName, type PageProps } from "./List";
-import { ask, enterRoom, loadPresets, notify, saveProfile, useFresh, useNet } from "./net";
-import { ActivePlayers, PeopleButtons } from "./People";
-import { HowToPlay, JendralWarning, PACKS } from "./Rules";
+import { InstallButton, InstallNotice } from "./Install";
+import { ListPage, PanelHead, type PageProps } from "./List";
+import { Nav, Page } from "./Nav";
+import { ask, enterRoom, notify, saveProfile, setGuide, useFresh, useNet } from "./net";
+import { ActivePlayers } from "./People";
+import { HowTo, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import { roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
-import { BotMark, Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, RobotIcon, SoundToggle } from "./ui";
+import { ThemePicker } from "./theme";
+import { useRules } from "./Tutorial";
+import { roomName, type Level, type Listing, type RulesConfig } from "./types";
+import { BotMark, Dialog, LockIcon, NAME_MAX, PIN_MIN, PinInput, RobotIcon } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
   const { profile } = useNet();
@@ -56,14 +57,12 @@ export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () =>
   );
 }
 
-export function Home({ onAll }: { onAll: (list: ListName) => void }) {
-  const { profile, status, people, googleURL } = useNet();
-  const [presets, setPresets] = useState<Preset[]>([]);
+export function Home() {
+  const { status } = useNet();
+  const { go } = useContext(Nav);
   const [bots, setBots] = useState(3);
   const [packs, setPacks] = useState(1);
   const [level, setLevel] = useState<Level>("medium");
-  const [code, setCode] = useState("");
-  const [open, setOpen] = useState<"" | "profile" | "help" | "create" | "terms">("");
   const [busy, setBusy] = useState(false);
   const [solo, setSolo] = useState(false);
   const vs = useRef<HTMLElement>(null);
@@ -73,141 +72,156 @@ export function Home({ onAll }: { onAll: (list: ListName) => void }) {
     if (solo) vs.current?.scrollIntoView({ block: "nearest" });
   }, [solo]);
 
-  useEffect(() => {
-    loadPresets().then(setPresets, (e) => notify(e.message));
-  }, []);
-
-  const rules = presets[0]?.config;
+  const rules = useRules((e) => notify(e.message));
   const minBots = Math.max(1, (rules?.min_players ?? 2) - 1);
   const maxBots = (rules?.max_players ?? 4) - 1;
   const rivals = Math.min(maxBots, Math.max(minBots, bots));
-  const run = (type: string, extra?: object) => {
-    setBusy(true);
-    ask(type, extra).finally(() => setBusy(false));
-  };
-  const enter = (code: string) => {
-    setBusy(true);
-    enterRoom(code).finally(() => setBusy(false));
-  };
   const off = busy || status !== "online";
+  const start = () => {
+    setBusy(true);
+    ask("practice", { level, bots: rivals, rules: { ...rules, packs } }).finally(() => setBusy(false));
+  };
 
   return (
-    <main className="home">
-      <nav>
-        <button className="me" onClick={() => setOpen("profile")} aria-label="Ganti nama atau avatar">
-          <Avatar id={profile!.avatar} />
-          <span>{profile!.name}</span>
-        </button>
-        <span className="spacer" />
-        {googleURL && people && !people.member && (
-          <button className="link" onClick={() => setOpen("profile")}>
-            Login
-          </button>
-        )}
-        <SoundToggle />
-        <HelpButton onClick={() => setOpen("help")} />
-      </nav>
-      <Wordmark />
-      <section className="vs" ref={vs}>
+    <Page className="front">
+      <section className="hero">
         <h2>
-          <button aria-expanded={solo} aria-controls={solo ? "vs-options" : undefined} onClick={() => setSolo(!solo)}>
-            <RobotIcon />
-            <span>Lawan Komputer</span>
-            <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
+          Main kartu Jendral, <span>sama teman atau sendiri.</span>
         </h2>
-        {solo && (
-          <div className="panel" id="vs-options">
-            <div className="pick" role="radiogroup" aria-label="Tingkat">
-              <span>Tingkat</span>
-              <div className="choices wide">
-                {(Object.keys(LEVELS) as Level[]).map((l) => (
-                  <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
-                    {LEVELS[l]}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
-              <span>Lawan</span>
-              <div className="choices wide">
-                {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
-                  <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
-              <span>Pack kartu</span>
-              <div className="choices wide">
-                {PACKS.map((n) => (
-                  <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
-            <button disabled={off || !rules} onClick={() => run("practice", { level, bots: rivals, rules: { ...rules, packs } })}>
-              Mulai main
+        <p>Bukan judol, cuma main kartu.</p>
+      </section>
+      <div className="col">
+        <section className="vs" ref={vs}>
+          <h2>
+            <button aria-expanded={solo} aria-controls={solo ? "vs-options" : undefined} onClick={() => setSolo(!solo)}>
+              <RobotIcon />
+              <span>Lawan Komputer</span>
+              <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </button>
-          </div>
-        )}
+          </h2>
+          {solo && (
+            <div className="panel" id="vs-options">
+              <div className="pick" role="radiogroup" aria-label="Tingkat">
+                <span>Tingkat</span>
+                <div className="choices wide">
+                  {(Object.keys(LEVELS) as Level[]).map((l) => (
+                    <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
+                      {LEVELS[l]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
+                <span>Lawan</span>
+                <div className="choices wide">
+                  {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
+                    <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
+                <span>Pack kartu</span>
+                <div className="choices wide">
+                  {PACKS.map((n) => (
+                    <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
+              <button disabled={off || !rules} onClick={start}>
+                Mulai main
+              </button>
+            </div>
+          )}
+        </section>
+
+        <RoomDoor title="Main bersama teman" />
+
+        <section className="panel learn">
+          <h2>Baru pertama kali?</h2>
+          <p>Ikuti tutorial singkat, langsung dengan kartu sungguhan.</p>
+          <button onClick={() => setGuide("tutorial")}>Mulai tutorial</button>
+        </section>
+      </div>
+
+      <PublicRooms onAll={() => go("rooms")} />
+
+      <ActivePlayers onAll={() => go("players")} />
+
+      <section className="panel looks">
+        <h2>Tampilan</h2>
+        <ThemePicker />
       </section>
-
-      <section className="panel first">
-        <h2>Main bersama teman</h2>
-        <button className="primary" disabled={off} onClick={() => setOpen("create")}>
-          Buat room baru
-        </button>
-        <form
-          className="join"
-          onSubmit={(e) => {
-            e.preventDefault();
-            enter(code);
-          }}
-        >
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
-            placeholder="Kode room"
-            aria-label="Kode room"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button disabled={off || code.length !== 5}>Masuk</button>
-        </form>
-      </section>
-
-      <PublicRooms onAll={() => onAll("rooms")} />
-
-      <ActivePlayers onAll={() => onAll("players")} />
-
-      <PeopleButtons />
-
-      <button className="link" onClick={() => setOpen("terms")}>
-        Ketentuan penggunaan
-      </button>
       <InstallNotice />
+    </Page>
+  );
+}
 
-      {open === "terms" && (
-        <Dialog title="Ketentuan" onClose={() => setOpen("")}>
+/** Membuat room baru, atau masuk memakai kode. */
+function RoomDoor({ title }: { title: string }) {
+  const { profile, status } = useNet();
+  const rules = useRules();
+  const [code, setCode] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const off = busy || status !== "online";
+  const wait = (work: Promise<unknown>) => {
+    setBusy(true);
+    work.finally(() => setBusy(false));
+  };
+  return (
+    <section className="panel first">
+      <h2>{title}</h2>
+      <button className="primary" disabled={off} onClick={() => setOpen(true)}>
+        Buat room baru
+      </button>
+      <form
+        className="join"
+        onSubmit={(e) => {
+          e.preventDefault();
+          wait(enterRoom(code));
+        }}
+      >
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
+          placeholder="Kode room"
+          aria-label="Kode room"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <button disabled={off || code.length !== 5}>Masuk</button>
+      </form>
+      {open && <CreateRoom host={profile!.name} rules={rules} disabled={off} onCreate={(extra) => wait(ask("create", extra))} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Aturan, tutorial, pemasangan, dan ketentuan. */
+export function GuidePage() {
+  const rules = useRules();
+  const [open, setOpen] = useState(false);
+  return (
+    <Page title="Cara main">
+      <section className="panel">{rules ? <HowTo rules={rules} /> : <p className="quiet left">Memuat aturan…</p>}</section>
+      <section className="panel">
+        <h2>Lainnya</h2>
+        <InstallButton />
+        <button onClick={() => setOpen(true)}>Ketentuan penggunaan</button>
+      </section>
+      {open && (
+        <Dialog title="Ketentuan" onClose={() => setOpen(false)}>
           <TermsText />
         </Dialog>
       )}
-      {open === "profile" && (
-        <Dialog title="Profil" onClose={() => setOpen("")}>
-          <Account onDone={() => setOpen("")} />
-          <ProfileForm submit="Simpan" onDone={() => setOpen("")} />
-        </Dialog>
-      )}
-      {open === "create" && <CreateRoom host={profile!.name} rules={rules} disabled={off} onCreate={(extra) => run("create", extra)} onClose={() => setOpen("")} />}
-      {open === "help" && rules && <HowToPlay rules={rules} onClose={() => setOpen("")} />}
-    </main>
+    </Page>
   );
 }
 
@@ -223,11 +237,14 @@ function PublicRooms({ onAll }: { onAll: () => void }) {
 }
 
 /** Semua room publik, per halaman. */
-export function RoomsPage({ page, onPage, onBack }: PageProps) {
+export function RoomsPage({ page, onPage }: PageProps) {
   const list = useFresh("list", 2500, { page });
   return (
-    <ListPage title="Room publik" page={page} reply={list} onPage={onPage} onBack={onBack}>
-      <RoomList rooms={list && (list.rooms ?? [])} />
+    <ListPage title="Room" page={page} reply={list} onPage={onPage} head={<RoomDoor title="Buat atau masuk room" />}>
+      <section className="panel">
+        <h2>Room publik</h2>
+        <RoomList rooms={list && (list.rooms ?? [])} />
+      </section>
     </ListPage>
   );
 }
@@ -261,7 +278,7 @@ function RoomList({ rooms }: { rooms: Listing[] | null }) {
             </small>
           </span>
           {r.can_watch && (
-            <button disabled={off} onClick={() => enter(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>
+            <button className={r.can_join ? "watch-it also" : "watch-it"} disabled={off} onClick={() => enter(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>
               Tonton
             </button>
           )}

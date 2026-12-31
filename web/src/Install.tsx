@@ -15,6 +15,7 @@ const CLOSED = "jendral.pasang"; // kapan pemberitahuan terakhir ditutup
 const QUIET = 30 * 24 * 60 * 60 * 1000;
 
 let offer: InstallEvent | null = null;
+let quiet = false; // pemberitahuannya ditutup, tapi tombol di Cara main tetap ada
 const listeners = new Set<() => void>();
 function set(e: InstallEvent | null) {
   offer = e;
@@ -23,14 +24,15 @@ function set(e: InstallEvent | null) {
 
 function close() {
   localStorage.setItem(CLOSED, String(Date.now()));
-  set(null);
+  quiet = true;
+  set(offer);
 }
 
 if (/Android/i.test(navigator.userAgent)) {
   addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault(); // tawaran bawaan Chrome diganti pemberitahuan ini
-    const quiet = Date.now() - Number(localStorage.getItem(CLOSED) ?? 0) < QUIET;
-    if (!quiet && !matchMedia("(display-mode: standalone)").matches) set(e as InstallEvent);
+    quiet = Date.now() - Number(localStorage.getItem(CLOSED) ?? 0) < QUIET;
+    if (!matchMedia("(display-mode: standalone)").matches) set(e as InstallEvent);
   });
   addEventListener("appinstalled", () => {
     set(null);
@@ -40,27 +42,32 @@ if (/Android/i.test(navigator.userAgent)) {
   if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
 
+function useInstall<T>(read: () => T): T {
+  return useSyncExternalStore((f) => {
+    listeners.add(f);
+    return () => listeners.delete(f);
+  }, read);
+}
+
+async function install() {
+  const e = offer!;
+  set(null); // satu tawaran hanya bisa dipakai sekali
+  try {
+    await e.prompt();
+    if ((await e.userChoice).outcome === "dismissed") close();
+  } catch {
+    notify("Belum bisa dipasang. Coba lewat menu Chrome, lalu Tambahkan ke layar utama.");
+  }
+}
+
+/** Tombol pemasangan di halaman Cara main, selama Chrome menawarkannya. */
+export function InstallButton() {
+  return useInstall(() => !!offer) ? <button onClick={install}>Pasang di layar utama</button> : null;
+}
+
 /** Tampil di beranda saja, jadi tidak pernah menutupi kartu atau ketentuan. */
 export function InstallNotice() {
-  const e = useSyncExternalStore(
-    (f) => {
-      listeners.add(f);
-      return () => listeners.delete(f);
-    },
-    () => offer,
-  );
-  if (!e) return null;
-
-  async function install() {
-    set(null); // satu tawaran hanya bisa dipakai sekali
-    try {
-      await e!.prompt();
-      if ((await e!.userChoice).outcome === "dismissed") close();
-    } catch {
-      notify("Belum bisa dipasang. Coba lewat menu Chrome, lalu Tambahkan ke layar utama.");
-    }
-  }
-
+  if (!useInstall(() => !!offer && !quiet)) return null;
   return (
     <section className="install" aria-label="Pasang Jendral">
       <img src={logo} alt="" />

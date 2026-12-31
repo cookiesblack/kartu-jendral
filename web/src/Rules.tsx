@@ -6,8 +6,17 @@ import type { RulesConfig } from "./types";
 
 const suitNames: Record<string, string> = { C: "keriting", D: "wajik", H: "hati", S: "sekop" };
 
-/** Penjelasan aturan, disusun dari pengaturan yang sedang berlaku. */
+/** Penjelasan aturan dalam lembar, untuk dibuka dari room. */
 export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () => void }) {
+  return (
+    <Dialog title="Cara main" onClose={onClose}>
+      <HowTo rules={rules} onClose={onClose} />
+    </Dialog>
+  );
+}
+
+/** Penjelasan aturan, disusun dari pengaturan yang sedang berlaku. */
+export function HowTo({ rules, onClose }: { rules: RulesConfig; onClose?: () => void }) {
   const net = useNet();
   const combos = [
     { show: true, name: "Satuan", cards: ["8H"], note: rules.single_suit ? "Dikalahkan jenis yang sama dan lebih tinggi, misalnya 10♥." : "Satu kartu." },
@@ -46,126 +55,124 @@ export function HowToPlay({ rules, onClose }: { rules: RulesConfig; onClose: () 
   const answers = jokerAnswers(rules) === "" && rules.joker_answers;
 
   return (
-    <Dialog title="Cara main" onClose={onClose}>
-      <div className="howto">
-        {net.room?.status !== "playing" && (
-          <div className="guides">
-            <button className="primary" onClick={() => (onClose(), setGuide("tutorial"))}>
-              Mulai tutorial
-            </button>
-            <button onClick={() => (onClose(), setGuide("intro"))}>Lihat pengenalan</button>
-          </div>
-        )}
-        <p>
-          Habiskan kartumu lebih dulu dari yang lain.{" "}
-          {rules.max_hand
-            ? `Setiap pemain mendapat paling banyak ${rules.max_hand} kartu.`
-            : `Semua kartu dibagi habis, paling banyak ${MAX_HAND} per pemain.`}
-        </p>
-
-        <h3>Urutan kartu</h3>
-        <div className="ladder" aria-label="Dari terendah: 3 sampai 10, J, Q, K, A, 2, lalu Joker">
-          {["3C", "TD", "JS", "KH", "AS", "2D", ...(rules.jokers > 1 ? ["JB"] : []), ...(rules.jokers > 0 ? ["JR"] : [])].map((c) => (
-            <Card key={c} code={c} className="small" />
-          ))}
+    <div className="howto">
+      {net.room?.status !== "playing" && (
+        <div className="guides">
+          <button className="primary" onClick={() => (onClose?.(), setGuide("tutorial"))}>
+            Mulai tutorial
+          </button>
+          <button onClick={() => (onClose?.(), setGuide("intro"))}>Lihat pengenalan</button>
         </div>
-        <p>
-          Dari kiri paling rendah. Angka 2 di atas A
-          {rules.jokers > 0 && ", dan Joker di atas 2"}
-          {rules.jokers > 1 && !rules.joker_color && rules.joker_order === "red_high" && ". Joker merah mengalahkan Joker hitam"}.{" "}
-          {rules.suits_matter
-            ? `Kalau nilainya sama, jenis yang menentukan: ${[...rules.suit_order].map((s) => suitNames[s]).join(", ")}, dari yang terendah.`
-            : "Nilai yang sama tidak bisa saling mengalahkan."}
-        </p>
+      )}
+      <p>
+        Habiskan kartumu lebih dulu dari yang lain.{" "}
+        {rules.max_hand
+          ? `Setiap pemain mendapat paling banyak ${rules.max_hand} kartu.`
+          : `Semua kartu dibagi habis, paling banyak ${MAX_HAND} per pemain.`}
+      </p>
 
-        {rules.packs > 1 && (
-          <p>
-            Room ini memakai {rules.packs} pack, jadi ada kartu kembar. Kartu yang sama persis tidak bisa saling mengalahkan,
-            tapi boleh digabung menjadi tiga sama{rules.four_kind !== "off" && !rules.four_suits && " atau empat sama"}.
-          </p>
-        )}
-
-        <h3>Yang boleh dikeluarkan</h3>
-        {!rules.allow_pairs && rules.allow_full && <p>Pasangan saja tidak boleh, harus menyertai tiga kartu sama.</p>}
-        <ul className="combos">
-          {combos.map((c) => (
-            <li key={c.name}>
-              <span className="fan">
-                {c.cards.map((x) => (
-                  <Card key={x} code={x} className="small" />
-                ))}
-              </span>
-              <span>
-                <b>{c.name}</b>
-                {c.note}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <h3>Giliran</h3>
-        <ul className="plain">
-          <li>
-            {rules.next_starter === "opening_card" ? "Pemegang 3 keriting mulai" : "Di permainan pertama, pemegang 3 keriting mulai"}{rules.opening_must_play && ", dan kartu itu harus ikut di langkah pertama"}. Kalau 3
-            keriting tidak terbagi, pemegang kartu terendah yang mulai.
-            {rules.packs > 1 &&
-              (rules.opening_tie === "most"
-                ? " Kalau dipegang beberapa orang, yang punya paling banyak mulai."
-                : " Kalau dipegang beberapa orang, yang menerimanya lebih dulu mulai.")}
-          </li>
-          {rules.next_starter !== "opening_card" && (
-            <li>
-              Di permainan berikutnya, {rules.next_starter === "winner" ? "pemenang" : "yang kalah"} mulai duluan, bebas dengan kartu apa saja.
-              Kalau orangnya sudah keluar, kembali ke pemegang 3 keriting.
-            </li>
-          )}
-          <li>
-            Lawan kartu di meja dengan bentuk yang sama
-            {rules.allow_runs && !rules.run_longer_beats && " dan jumlah yang sama"}, tapi lebih tinggi.
-            {rules.single_suit && " Kartu satuan juga harus sejenis: 3♠ hanya bisa dilawan 4♠ ke atas."}
-            {rules.jokers > 0 &&
-              (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : ` Joker hanya melawan kartu satuan${rules.joker_color ? "" : ", jenis apa pun"}.`)}
-            {rules.jokers > 0 &&
-              rules.joker_color &&
-              ` ${rules.joker_beats === "any" ? "Untuk kartu satuan harus sewarna: " : ""}Joker merah melawan ♦ dan ♥${rules.jokers > 1 ? ", Joker hitam ♣ dan ♠. Keduanya tidak saling mengalahkan" : ""}.`}
-          </li>
-          <li>
-            {rules.pass_rule === "free" ? "Boleh pass kapan saja" : "Pass hanya boleh kalau tidak punya kartu yang bisa melawan"},
-            kecuali saat membuka putaran.
-            {rules.pass_locks ? " Yang pass menunggu sampai putaran berikutnya." : " Yang pass boleh ikut lagi saat gilirannya datang."}
-          </li>
-          {rules.draw_leftover && drawable(rules) > 0 && (
-            <li>
-              Kalau ada kartu sisa yang tidak dibagikan, kamu boleh menekan "Tarik" sebagai ganti mengeluarkan kartu. Kartunya baru bisa dipakai di
-              giliran berikutnya. Kamu masih ikut di putaran itu, kecuali kalau tidak ada lagi pemain lain yang bisa melawan: putarannya selesai. Kalau
-              kamu yang membuka putaran, pemain berikutnya yang membuka. Kartu di tangan paling banyak 27.
-            </li>
-          )}
-          <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir bebas membuka putaran baru dengan bentuk apa pun di atas.</li>
-        </ul>
-
-        <h3>Kartu Jendral</h3>
-        <p>
-          {four}
-          {rules.four_kind === "declare" && when}
-          {answers && " Kalau yang dibunuh adalah Joker dan pemiliknya masih punya Joker lain, ia boleh membalas dengan Joker itu, warna apa saja. KARTU JENDRAL-nya kalah, permainan lanjut, dan Joker balasan jadi kartu di meja. Kalau ia menyerah atau waktunya habis, KARTU JENDRAL menang."}
-          {rules.packs > 1 && rules.four_kind !== "off" && rules.four_suits && " Kartu kembar tidak dihitung, jadi 7♣ 7♣ 7♦ 7♥ belum cukup."}
-        </p>
-
-        <h3>Kocok ulang</h3>
-        <p>
-          Di tengah permainan, siapa pun boleh menekan "Kocok ulang" di atas meja. Kalau semua pemain setuju dalam 20 detik,
-          permainan itu batal tanpa pemenang dan kartunya dibagi lagi. Satu saja menolak, permainan lanjut. Komputer selalu setuju.
-        </p>
-
-        <h3>Akhir permainan</h3>
-        <p>
-          {rules.end_mode === "first_out"
-            ? "Begitu ada yang kartunya habis, permainan selesai. Yang lain diurutkan dari sisa kartu paling sedikit."
-            : "Yang pertama habis kartunya menang. Yang lain lanjut bermain untuk peringkat berikutnya, sampai tersisa satu pemain yang kalah."}
-        </p>
+      <h3>Urutan kartu</h3>
+      <div className="ladder" aria-label="Dari terendah: 3 sampai 10, J, Q, K, A, 2, lalu Joker">
+        {["3C", "TD", "JS", "KH", "AS", "2D", ...(rules.jokers > 1 ? ["JB"] : []), ...(rules.jokers > 0 ? ["JR"] : [])].map((c) => (
+          <Card key={c} code={c} className="small" />
+        ))}
       </div>
-    </Dialog>
+      <p>
+        Dari kiri paling rendah. Angka 2 di atas A
+        {rules.jokers > 0 && ", dan Joker di atas 2"}
+        {rules.jokers > 1 && !rules.joker_color && rules.joker_order === "red_high" && ". Joker merah mengalahkan Joker hitam"}.{" "}
+        {rules.suits_matter
+          ? `Kalau nilainya sama, jenis yang menentukan: ${[...rules.suit_order].map((s) => suitNames[s]).join(", ")}, dari yang terendah.`
+          : "Nilai yang sama tidak bisa saling mengalahkan."}
+      </p>
+
+      {rules.packs > 1 && (
+        <p>
+          Room ini memakai {rules.packs} pack, jadi ada kartu kembar. Kartu yang sama persis tidak bisa saling mengalahkan,
+          tapi boleh digabung menjadi tiga sama{rules.four_kind !== "off" && !rules.four_suits && " atau empat sama"}.
+        </p>
+      )}
+
+      <h3>Yang boleh dikeluarkan</h3>
+      {!rules.allow_pairs && rules.allow_full && <p>Pasangan saja tidak boleh, harus menyertai tiga kartu sama.</p>}
+      <ul className="combos">
+        {combos.map((c) => (
+          <li key={c.name}>
+            <span className="fan">
+              {c.cards.map((x) => (
+                <Card key={x} code={x} className="small" />
+              ))}
+            </span>
+            <span>
+              <b>{c.name}</b>
+              {c.note}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <h3>Giliran</h3>
+      <ul className="plain">
+        <li>
+          {rules.next_starter === "opening_card" ? "Pemegang 3 keriting mulai" : "Di permainan pertama, pemegang 3 keriting mulai"}{rules.opening_must_play && ", dan kartu itu harus ikut di langkah pertama"}. Kalau 3
+          keriting tidak terbagi, pemegang kartu terendah yang mulai.
+          {rules.packs > 1 &&
+            (rules.opening_tie === "most"
+              ? " Kalau dipegang beberapa orang, yang punya paling banyak mulai."
+              : " Kalau dipegang beberapa orang, yang menerimanya lebih dulu mulai.")}
+        </li>
+        {rules.next_starter !== "opening_card" && (
+          <li>
+            Di permainan berikutnya, {rules.next_starter === "winner" ? "pemenang" : "yang kalah"} mulai duluan, bebas dengan kartu apa saja.
+            Kalau orangnya sudah keluar, kembali ke pemegang 3 keriting.
+          </li>
+        )}
+        <li>
+          Lawan kartu di meja dengan bentuk yang sama
+          {rules.allow_runs && !rules.run_longer_beats && " dan jumlah yang sama"}, tapi lebih tinggi.
+          {rules.single_suit && " Kartu satuan juga harus sejenis: 3♠ hanya bisa dilawan 4♠ ke atas."}
+          {rules.jokers > 0 &&
+            (rules.joker_beats === "any" ? " Satu Joker boleh melawan bentuk apa pun." : ` Joker hanya melawan kartu satuan${rules.joker_color ? "" : ", jenis apa pun"}.`)}
+          {rules.jokers > 0 &&
+            rules.joker_color &&
+            ` ${rules.joker_beats === "any" ? "Untuk kartu satuan harus sewarna: " : ""}Joker merah melawan ♦ dan ♥${rules.jokers > 1 ? ", Joker hitam ♣ dan ♠. Keduanya tidak saling mengalahkan" : ""}.`}
+        </li>
+        <li>
+          {rules.pass_rule === "free" ? "Boleh pass kapan saja" : "Pass hanya boleh kalau tidak punya kartu yang bisa melawan"},
+          kecuali saat membuka putaran.
+          {rules.pass_locks ? " Yang pass menunggu sampai putaran berikutnya." : " Yang pass boleh ikut lagi saat gilirannya datang."}
+        </li>
+        {rules.draw_leftover && drawable(rules) > 0 && (
+          <li>
+            Kalau ada kartu sisa yang tidak dibagikan, kamu boleh menekan "Tarik" sebagai ganti mengeluarkan kartu. Kartunya baru bisa dipakai di
+            giliran berikutnya. Kamu masih ikut di putaran itu, kecuali kalau tidak ada lagi pemain lain yang bisa melawan: putarannya selesai. Kalau
+            kamu yang membuka putaran, pemain berikutnya yang membuka. Kartu di tangan paling banyak 27.
+          </li>
+        )}
+        <li>Kalau semua lawan pass, meja dibersihkan dan pemain terakhir bebas membuka putaran baru dengan bentuk apa pun di atas.</li>
+      </ul>
+
+      <h3>Kartu Jendral</h3>
+      <p>
+        {four}
+        {rules.four_kind === "declare" && when}
+        {answers && " Kalau yang dibunuh adalah Joker dan pemiliknya masih punya Joker lain, ia boleh membalas dengan Joker itu, warna apa saja. KARTU JENDRAL-nya kalah, permainan lanjut, dan Joker balasan jadi kartu di meja. Kalau ia menyerah atau waktunya habis, KARTU JENDRAL menang."}
+        {rules.packs > 1 && rules.four_kind !== "off" && rules.four_suits && " Kartu kembar tidak dihitung, jadi 7♣ 7♣ 7♦ 7♥ belum cukup."}
+      </p>
+
+      <h3>Kocok ulang</h3>
+      <p>
+        Di tengah permainan, siapa pun boleh menekan "Kocok ulang" di atas meja. Kalau semua pemain setuju dalam 20 detik,
+        permainan itu batal tanpa pemenang dan kartunya dibagi lagi. Satu saja menolak, permainan lanjut. Komputer selalu setuju.
+      </p>
+
+      <h3>Akhir permainan</h3>
+      <p>
+        {rules.end_mode === "first_out"
+          ? "Begitu ada yang kartunya habis, permainan selesai. Yang lain diurutkan dari sisa kartu paling sedikit."
+          : "Yang pertama habis kartunya menang. Yang lain lanjut bermain untuk peringkat berikutnya, sampai tersisa satu pemain yang kalah."}
+      </p>
+    </div>
   );
 }
 

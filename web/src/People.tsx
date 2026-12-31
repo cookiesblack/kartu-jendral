@@ -2,32 +2,11 @@ import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { LoginPrompt } from "./Google";
 import { ListPage, PanelHead, type PageProps } from "./List";
+import { Page, PeopleTabs } from "./Nav";
 import { ask, loadPeople, notify, useFresh, useNet } from "./net";
 import { sounds } from "./sound";
 import type { DuelOffer, People, Person } from "./types";
 import { Dialog } from "./ui";
-
-/** Tombol di beranda untuk papan juara dan teman. */
-export function PeopleButtons() {
-  const { people } = useNet();
-  const [open, setOpen] = useState<"" | "top" | "friends">("");
-  const waiting = people?.requests.length ?? 0;
-  return (
-    <div className="people-buttons">
-      <button onClick={() => setOpen("top")}>Papan juara</button>
-      <button onClick={() => setOpen("friends")}>
-        Teman
-        {waiting > 0 && (
-          <span className="badge" aria-label={`${waiting} permintaan`}>
-            {waiting}
-          </span>
-        )}
-      </button>
-      {open === "top" && <TopSheet onClose={() => setOpen("")} />}
-      {open === "friends" && <FriendsSheet onClose={() => setOpen("")} />}
-    </div>
-  );
-}
 
 const ACTIVE_STEP = 5;
 
@@ -55,12 +34,14 @@ export function ActivePlayers({ onAll }: { onAll: () => void }) {
 }
 
 /** Semua pemain yang bisa diajak duel, per halaman. */
-export function PlayersPage({ page, onPage, onBack }: PageProps) {
+export function PlayersPage({ page, onPage }: PageProps) {
   const seed = useSeed();
   const reply = useFresh("active", 4000, { seed, page });
   return (
-    <ListPage title="Pemain aktif" page={page} reply={reply} onPage={onPage} onBack={onBack}>
-      <PlayerList players={reply?.active?.players} />
+    <ListPage title="Pemain" page={page} reply={reply} onPage={onPage} head={<PeopleTabs />}>
+      <section className="panel">
+        <PlayerList players={reply?.active?.players} />
+      </section>
     </ListPage>
   );
 }
@@ -118,12 +99,14 @@ function useFreshPeople(): People | null {
   return people;
 }
 
-function TopSheet({ onClose }: { onClose: () => void }) {
+/** Papan juara. */
+export function TopPage() {
   const people = useFreshPeople();
   // Kode hanya perlu dilihat kalau ada nama yang sama.
   const twin = (p: Person) => people!.top.filter((x) => x.name.toLowerCase() === p.name.toLowerCase()).length > 1;
   return (
-    <Dialog title="Papan juara" onClose={onClose}>
+    <Page title="Papan juara">
+      <section className="panel">
       <p>10 pemain yang paling sering menang lawan orang lain. Menang lawan komputer saja tidak dihitung.</p>
       {!people ? (
         <p className="quiet left">Memuat daftar…</p>
@@ -157,7 +140,8 @@ function TopSheet({ onClose }: { onClose: () => void }) {
         </ol>
       )}
       {people && !people.member && <LoginPrompt text="Masuk supaya namamu bisa ada di papan ini, dan kamu bisa menantang mereka duel." />}
-    </Dialog>
+      </section>
+    </Page>
   );
 }
 
@@ -191,7 +175,19 @@ export function FriendButton({ person }: { person: Person }) {
   );
 }
 
-function FriendsSheet({ onClose }: { onClose: () => void }) {
+/** Teman, di menu Pemain. */
+export function FriendsPage() {
+  return (
+    <Page title="Pemain">
+      <PeopleTabs />
+      <section className="panel">
+        <Friends />
+      </section>
+    </Page>
+  );
+}
+
+function Friends() {
   const people = useFreshPeople();
   const [code, setCode] = useState("");
   const [removing, setRemoving] = useState(""); // kode teman yang akan dihapus
@@ -214,15 +210,13 @@ function FriendsSheet({ onClose }: { onClose: () => void }) {
 
   if (!people)
     return (
-      <Dialog title="Teman" onClose={onClose}>
-        <p className="quiet left">Memuat daftar…</p>
-      </Dialog>
+      <p className="quiet left">Memuat daftar…</p>
     );
   if (!people.member)
     return (
-      <Dialog title="Teman" onClose={onClose}>
+      <>
         <LoginPrompt text="Masuk untuk menambah teman dan menantang mereka duel. Teman yang sudah ada di sini ikut ke akunmu saat pertama kali masuk." />
-      </Dialog>
+      </>
     );
   const who = (p: Person, info: string) => (
     <>
@@ -237,7 +231,7 @@ function FriendsSheet({ onClose }: { onClose: () => void }) {
   const order = { online: 0, busy: 1, offline: 2 };
   const friends = [...people.friends].sort((a, b) => order[a.status!] - order[b.status!]);
   return (
-    <Dialog title="Teman" onClose={onClose}>
+    <>
       <div className="mycode">
         <span>
           <small>Kodemu</small>
@@ -327,7 +321,7 @@ function FriendsSheet({ onClose }: { onClose: () => void }) {
           </ul>
         </>
       )}
-    </Dialog>
+    </>
   );
 }
 

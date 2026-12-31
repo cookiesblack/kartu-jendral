@@ -166,25 +166,31 @@ func (h *Hub) Status(id int64) string {
 }
 
 // Ready mengembalikan paling banyak limit pemain selain id yang bisa ditantang,
-// dan apakah masih ada yang lain. Urutannya acak menurut seed: seed yang sama
+// dan apakah masih ada yang lain. Orang selalu di atas komputer, dan di
+// dalam tiap kelompok urutannya acak menurut seed: seed yang sama
 // selalu memberi urutan yang sama, jadi daftar yang disegarkan atau ditambah
 // panjangnya tidak teracak ulang.
 func (h *Hub) Ready(id int64, seed uint32, limit int) (list []Person, more bool) {
 	type entry struct {
-		key uint64
-		p   room.Player
+		computer int // 0 untuk orang
+		key      uint64
+		p        room.Player
 	}
 	h.mu.Lock()
 	h.refill()
 	all := make([]entry, 0, len(h.online))
 	for other, o := range h.online {
 		if other != id {
-			all = append(all, entry{rand.NewPCG(uint64(seed), uint64(other)).Uint64(), o.player})
+			e := entry{key: rand.NewPCG(uint64(seed), uint64(other)).Uint64(), p: o.player}
+			if o.computer != nil {
+				e.computer = 1
+			}
+			all = append(all, e)
 		}
 	}
 	h.mu.Unlock()
 	slices.SortFunc(all, func(a, b entry) int {
-		return cmp.Or(cmp.Compare(a.key, b.key), cmp.Compare(a.p.ID, b.p.ID))
+		return cmp.Or(cmp.Compare(a.computer, b.computer), cmp.Compare(a.key, b.key), cmp.Compare(a.p.ID, b.p.ID))
 	})
 	list = []Person{}
 	for _, e := range all {

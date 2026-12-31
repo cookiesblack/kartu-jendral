@@ -1,6 +1,7 @@
 package duel
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -80,5 +81,36 @@ func TestComputersComeAndGo(t *testing.T) {
 	computersOf(t, h)
 	if h.Status(old[0]) != Online || h.Status(old[1]) != Offline {
 		t.Fatal("hanya yang tidak sedang ditantang yang boleh pergi")
+	}
+}
+
+func TestPeopleListedBeforeComputers(t *testing.T) {
+	h, _, _, _ := filled(time.Minute)
+	for id := int64(4); id <= 8; id++ {
+		h.Join(room.Player{ID: id, Name: "P"}, &tab{})
+	}
+	const people = 7 // selain a
+	isPerson := func(p Person) bool { id, _ := room.PlayerID(p.Code); return id < 1000 }
+	top := map[string]bool{}
+	for seed := range uint32(200) {
+		all, more := h.Ready(a.ID, seed, 100)
+		if more || len(all) < people+fewest {
+			t.Fatal(len(all), more)
+		}
+		for i, p := range all {
+			if isPerson(p) != (i < people) {
+				t.Fatalf("seed %d: urutan ke-%d salah", seed, i+1)
+			}
+		}
+		for _, limit := range []int{5, 10} { // disegarkan, lalu Muat lagi
+			part, more := h.Ready(a.ID, seed, limit)
+			if !more && limit < len(all) || !slices.Equal(part, all[:min(limit, len(all))]) {
+				t.Fatalf("seed %d: urutan berubah di %d", seed, limit)
+			}
+		}
+		top[all[0].Code] = true
+	}
+	if len(top) != people {
+		t.Fatalf("hanya %d orang yang pernah paling atas", len(top))
 	}
 }

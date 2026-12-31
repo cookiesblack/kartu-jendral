@@ -52,6 +52,8 @@ type request struct {
 	Accept     bool         `json:"accept"`
 	Vote       int          `json:"vote"`
 	Emoji      string       `json:"emoji"`
+	Seed       uint32       `json:"seed"`  // active: urutan acak milik halaman itu
+	Limit      int          `json:"limit"` // active: berapa pemain yang ditampilkan
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
@@ -66,6 +68,7 @@ type reply struct {
 	Declare bool           `json:"declare,omitempty"` // jawaban hint
 	Rooms   []room.Listing `json:"rooms,omitempty"`   // jawaban list
 	People  *people        `json:"people,omitempty"`  // jawaban people
+	Active  *active        `json:"active,omitempty"`  // jawaban active
 }
 
 // hello adalah pesan pertama. Browser memuat ulang halamannya kalau build
@@ -386,6 +389,9 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		out, err := s.people(p)
 		res.People = out
 		return err
+	case "active":
+		res.Active = s.active(p, req.Seed, req.Limit)
+		return nil
 	case "challenge":
 		id, ok := room.PlayerID(req.Player)
 		if !ok {

@@ -256,6 +256,13 @@ func TestGuestsWatchOnly(t *testing.T) {
 	for _, kind := range []string{"challenge", "befriend", "accept_friend", "unfriend"} {
 		guest.refused("login_required", kind, "player", code)
 	}
+	// Di daftar pemain aktif tamu melihat yang sudah masuk, tidak sebaliknya.
+	if l := guest.must("active").Active.Players; len(l) != 1 || l[0].Code != code {
+		t.Fatalf("%+v", l)
+	}
+	if l := member.must("active").Active.Players; len(l) != 0 {
+		t.Fatalf("%+v", l)
+	}
 	if !member.people().Member {
 		t.Fatal("yang sudah masuk masih dianggap tamu")
 	}

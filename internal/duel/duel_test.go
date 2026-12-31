@@ -243,3 +243,54 @@ func TestConcurrentChallenges(t *testing.T) {
 		t.Fatalf("%d tantangan dan %d pemain tertinggal", len(h.challenges), len(h.online))
 	}
 }
+
+func TestReadyIsRandomButStable(t *testing.T) {
+	h, ar, _, tb, _ := setup(time.Minute, time.Minute)
+	for id := int64(4); id <= 13; id++ {
+		h.Join(room.Player{ID: id, Name: "P"}, &tab{})
+	}
+	ar.in[c.ID] = true // sedang di room
+	codes := func(l []Person) (out []string) {
+		for _, p := range l {
+			if p.Status != Online {
+				t.Fatalf("%+v", p)
+			}
+			out = append(out, p.Code)
+		}
+		return
+	}
+	first, more := h.Ready(a.ID, 7, 5)
+	if len(first) != 5 || !more {
+		t.Fatal(first, more)
+	}
+	// 13 online, dikurangi diri sendiri dan yang di room.
+	all, more := h.Ready(a.ID, 7, 11)
+	if len(all) != 11 || more {
+		t.Fatal(len(all), more)
+	}
+	if !slices.Equal(codes(all)[:5], codes(first)) {
+		t.Fatal("memuat lagi mengacak ulang")
+	}
+	seen := codes(all)
+	slices.Sort(seen)
+	if len(slices.Compact(seen)) != 11 || slices.Contains(seen, a.Code()) || slices.Contains(seen, c.Code()) {
+		t.Fatal(seen)
+	}
+	// Setiap pemain kebagian tampil di lima besar pada halaman yang berbeda.
+	times := map[string]int{}
+	for seed := range uint32(2200) {
+		l, _ := h.Ready(a.ID, seed, 5)
+		for _, code := range codes(l) {
+			times[code]++
+		}
+	}
+	for _, code := range codes(all) {
+		if n := times[code]; n < 850 || n > 1150 { // rata-rata 1000
+			t.Fatal(code, n)
+		}
+	}
+	h.Leave(b, tb)
+	if l, _ := h.Ready(a.ID, 7, 100); len(l) != 10 || slices.Contains(codes(l), b.Code()) {
+		t.Fatal(l)
+	}
+}

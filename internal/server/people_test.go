@@ -185,3 +185,32 @@ func TestIPsRecordedButNeverSent(t *testing.T) {
 		}
 	}
 }
+
+func TestActivePlayers(t *testing.T) {
+	e := newEnv(t)
+	a := e.join("Edwin")
+	if got := a.must("active", "seed", 1).Active; got == nil || got.Players == nil || len(got.Players) != 0 || got.More {
+		t.Fatalf("%+v", got)
+	}
+	others := map[string]*player{}
+	for _, name := range []string{"Ani", "Budi", "Cici", "Dedi", "Evi", "Fani", "Gani"} {
+		others[name] = e.join(name)
+	}
+	got := a.must("active", "seed", 1).Active
+	if len(got.Players) != 5 || !got.More || slices.Contains(names(got.Players), "Edwin") {
+		t.Fatalf("%+v", got)
+	}
+	all := a.must("active", "seed", 1, "limit", 10).Active
+	if len(all.Players) != 7 || all.More || !slices.Equal(names(all.Players)[:5], names(got.Players)) {
+		t.Fatalf("%+v", all)
+	}
+	// Yang masuk room hilang dari daftar, dan sisanya bisa langsung ditantang.
+	others["Ani"].must("create")
+	all = a.must("active", "seed", 1, "limit", 10).Active
+	if len(all.Players) != 6 || slices.Contains(names(all.Players), "Ani") {
+		t.Fatalf("%+v", all)
+	}
+	rival := others[all.Players[0].Name]
+	a.must("challenge", "player", all.Players[0].Code)
+	rival.untilDuel("tantangan", func(m duel.Message) bool { return len(m.Incoming) == 1 })
+}

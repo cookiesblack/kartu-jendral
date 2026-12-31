@@ -44,6 +44,9 @@ func (a arena) Start(p room.Player, pc room.Client, q room.Player, qc room.Clien
 
 const (
 	topSize = 10
+	// Pemain siap duel yang tampil per muatan, dan paling banyak seluruhnya.
+	activeStep = 5
+	activeMax  = 100
 	// Lama tantangan menunggu jawaban, dan jeda sebelum orang yang sama boleh
 	// ditantang lagi kalau tantangannya tidak jadi.
 	duelTimeout  = 30 * time.Second
@@ -99,6 +102,21 @@ func (s *Server) people(p room.Player) (*people, error) {
 		}
 	}
 	return out, nil
+}
+
+// active adalah pemain yang sedang bisa diajak duel, untuk beranda.
+type active struct {
+	Players []duel.Person `json:"players"`
+	More    bool          `json:"more"` // masih ada yang lain
+}
+
+func (s *Server) active(p room.Player, seed uint32, limit int) *active {
+	if limit <= 0 {
+		limit = activeStep
+	}
+	limit = min(limit, activeMax)
+	list, more := s.duels.Ready(p.ID, seed, limit)
+	return &active{Players: list, More: more && limit < activeMax}
 }
 
 func (s *Server) person(p room.Player) duel.Person {

@@ -142,7 +142,9 @@ Dibuka lewat dua tombol di beranda, di bawah daftar **Room publik**. Kalau login
 
 **Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang berarti peringkat 1, dan tetap dihitung walaupun semua orang keluar sebelum permainannya selesai. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
 
-**Duel** bisa dikirim ke pemain di papan juara atau teman yang sedang online, yaitu yang gamenya terbuka dan tersambung.
+**Pemain aktif** di beranda memuat pemain lain yang sedang online dan tidak sedang di room, urutannya acak dan berbeda setiap kali beranda dibuka. Yang tampil 5, ditambah 5 setiap menekan **Muat lagi**, paling banyak 100. Kalau login Google menyala, yang muncul hanya pemain yang sudah masuk; tamu bisa melihat daftarnya dan diminta masuk saat mengajak duel.
+
+**Duel** bisa dikirim ke pemain aktif di beranda, pemain di papan juara, atau teman yang sedang online, yaitu yang gamenya terbuka dan tersambung.
 
 - Yang ditantang punya 30 detik untuk menerima atau menolak. Kalau diterima, pertandingan berdua dengan aturan bawaan langsung mulai.
 - Pemain yang sedang di dalam room tidak bisa ditantang.

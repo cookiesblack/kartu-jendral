@@ -195,6 +195,7 @@ func TestActivePlayers(t *testing.T) {
 	others := map[string]*player{}
 	for _, name := range []string{"Ani", "Budi", "Cici", "Dedi", "Evi", "Fani", "Gani"} {
 		others[name] = e.join(name)
+		others[name].must("ping") // dijawab sesudah ia tercatat online
 	}
 	got := a.must("active", "seed", 1).Active
 	if len(got.Players) != 5 || !got.More || slices.Contains(names(got.Players), "Edwin") {

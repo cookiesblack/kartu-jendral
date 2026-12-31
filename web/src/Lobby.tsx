@@ -5,8 +5,8 @@ import { FriendButton } from "./People";
 import { sounds } from "./sound";
 import { useTimeLeft } from "./Table";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
-import { COMPUTERS_HERE, roomName, type Preset, type Room, type RulesConfig } from "./types";
-import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, Score, SoundToggle } from "./ui";
+import { roomName, type Preset, type Room, type RulesConfig } from "./types";
+import { BotMark, Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, Score, SoundToggle } from "./ui";
 
 export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) {
   const [presets, setPresets] = useState<Preset[]>([]);
@@ -38,7 +38,7 @@ export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) 
 
       {room.mode !== "practice" ? (
         <header className="invite">
-          <RoomName name={room.name ?? ""} host={seats[room.host]?.name} edit={host} />
+          <RoomName name={room.name ?? ""} host={seats[room.host]?.name} edit={host} bots={room.computers} />
           <p>{room.mode === "public" ? "Room publik, kode" : "Room privat, kode"}</p>
           <strong>{room.code}</strong>
           <InviteLink code={room.code} name={roomName(room.name, seats[room.host]?.name)} />
@@ -54,7 +54,6 @@ export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) 
         <h2>
           Pemain {seats.length}/{rules.max_players}
         </h2>
-        {room.computers && <p className="quiet left">{COMPUTERS_HERE}</p>}
         <ul className="seats">
           {seats.map((s, i) => (
             <li key={s.id} className={s.connected ? "" : "offline"}>
@@ -223,7 +222,7 @@ function InviteLink({ code, name }: { code: string; name: string }) {
 }
 
 /** Nama room, bisa diubah oleh pembuatnya selama di lobi. */
-function RoomName({ name, host, edit }: { name: string; host?: string; edit: boolean }) {
+function RoomName({ name, host, edit, bots }: { name: string; host?: string; edit: boolean; bots?: boolean }) {
   const [draft, setDraft] = useState<string | null>(null); // null berarti tidak sedang diubah
 
   if (draft !== null) {
@@ -246,6 +245,7 @@ function RoomName({ name, host, edit }: { name: string; host?: string; edit: boo
   return (
     <h1 className="room-name">
       <bdi>{roomName(name, host)}</bdi>
+      {bots && <BotMark />}
       {edit && (
         <button className="link" onClick={() => setDraft(name)}>
           Ganti nama

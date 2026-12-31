@@ -8,8 +8,8 @@ import { ActivePlayers, PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import { COMPUTERS_HERE, roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
-import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, SoundToggle } from "./ui";
+import { roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
+import { BotMark, Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, RobotIcon, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
   const { profile } = useNet();
@@ -110,11 +110,7 @@ export function Home() {
       <section className="vs" ref={vs}>
         <h2>
           <button aria-expanded={solo} aria-controls={solo ? "vs-options" : undefined} onClick={() => setSolo(!solo)}>
-            <svg className="robot" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 7V3.5M2.5 13v3M21.5 13v3M9 16.5h6" />
-              <rect x="5" y="7" width="14" height="13" rx="3.5" />
-              <path d="M9 12v.5M15 12v.5" />
-            </svg>
+            <RobotIcon />
             <span>Lawan Komputer</span>
             <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 9 6 6 6-6" />
@@ -251,6 +247,7 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
                 <b>
                   <span>{roomName(r.name, r.host.name)}</span>
                   {r.locked && <LockIcon />}
+                  {r.computers && <BotMark />}
                 </b>
                 <small>
                   {r.name && !r.permanent && `${r.host.name}, `}
@@ -258,7 +255,6 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                   {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
                 </small>
-                {r.computers && <small>{COMPUTERS_HERE}</small>}
               </span>
               {r.can_watch && (
                 <button disabled={disabled} onClick={() => onJoin(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>

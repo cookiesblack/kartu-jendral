@@ -104,9 +104,6 @@ export interface Match {
 /** Nama room yang ditampilkan. */
 export const roomName = (name: string | undefined, host: string | undefined) => name || `Room ${host ?? ""}`.trim();
 
-/** Pemberitahuan untuk room yang computers-nya menyala. */
-export const COMPUTERS_HERE = "Sebagian pemain di room ini komputer.";
-
 export type Level = "easy" | "medium" | "hard";
 
 export interface Room {
@@ -122,7 +119,7 @@ export interface Room {
   watching?: boolean; // ini kiriman untuk penonton
   watchers?: number; // jumlah penonton
   permanent?: boolean; // tanpa pemilik, mulai setelah semua menekan Siap
-  computers?: boolean; // sebagian pemainnya komputer yang tidak ditandai, wajib ditulis di layar
+  computers?: boolean; // sebagian pemainnya komputer yang tidak ditandai, wajib diberi BotMark
   start_in_ms?: number; // hitungan mundur sebelum mulai
   host: number;
   seats: Seat[];

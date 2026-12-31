@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { notify } from "./net";
 import { setSound, soundOn, sounds } from "./sound";
 import { leads, type Seat } from "./types";
 
@@ -114,5 +115,27 @@ export function LockIcon() {
       <path d="M7 11V8a5 5 0 0 1 10 0v3" />
       <rect x="5" y="11" width="14" height="10" rx="2" />
     </svg>
+  );
+}
+
+export function RobotIcon() {
+  return (
+    <svg className="robot" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 7V3.5M2.5 13v3M21.5 13v3M9 16.5h6" />
+      <rect x="5" y="7" width="14" height="13" rx="3.5" />
+      <path d="M9 12v.5M15 12v.5" />
+    </svg>
+  );
+}
+
+/**
+ * Penanda room yang computers-nya menyala. Botnya sendiri tidak ditandai, jadi
+ * ikon ini wajib ada di sebelah nama room, sebelum masuk dan di dalamnya.
+ */
+export function BotMark() {
+  return (
+    <button type="button" className="bot-mark" title="Ada bot" aria-label="Ada bot di room ini" onClick={() => notify("Ada bot di room ini.")}>
+      <RobotIcon />
+    </button>
   );
 }

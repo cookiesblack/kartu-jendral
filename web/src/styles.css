@@ -123,6 +123,8 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 .invite .join { width: 100%; grid-template-columns: 1fr auto auto; margin-top: 8px; }
 .pin:not(:placeholder-shown) { letter-spacing: .2em; font-weight: 700; }
 .lock { display: inline-block; width: 1em; height: 1em; margin: 0 4px; vertical-align: -.12em; fill: none; stroke: var(--kuningan); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.bot-mark { flex: none; display: inline-grid; place-items: center; width: 40px; min-height: 40px; margin: -10px 0; padding: 0; border: 0; background: none; vertical-align: middle; }
+.bot-mark .robot { width: 20px; height: 20px; fill: none; stroke: var(--kuningan); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 .locked { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin-top: 6px; }
 .locked b { margin: 0 6px; color: var(--krem); letter-spacing: .1em; user-select: all; }
 .seats { display: grid; gap: 8px; }

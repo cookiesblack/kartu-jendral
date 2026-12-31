@@ -1,11 +1,13 @@
 import { useEffect, type ReactNode } from "react";
 import { Page } from "./Nav";
+import { useTheme } from "./theme";
 import type { Reply } from "./types";
 
 /** Yang diterima setiap halaman daftar dari App. */
 export interface PageProps {
   page: number;
   onPage: (page: number) => void;
+  onBack: () => void;
 }
 
 /** Judul panel di beranda dengan tautan ke halaman lengkapnya. */
@@ -20,28 +22,48 @@ export function PanelHead({ title, onAll }: { title: string; onAll: () => void }
   );
 }
 
-/** Kerangka halaman daftar. Reply adalah jawaban server untuk halaman yang diminta, head tampil di atas daftarnya. */
-export function ListPage({ title, page, reply, onPage, head, children }: PageProps & { title: string; reply: Reply | null; head?: ReactNode; children: ReactNode }) {
+/** Kerangka halaman daftar. Reply adalah jawaban server untuk halaman yang diminta. menu dan head hanya tampil di Teras Pantai. */
+export function ListPage({ title, page, reply, onPage, onBack, menu, head, children }: PageProps & { title: string; reply: Reply | null; menu: string; head: ReactNode; children: ReactNode }) {
+  const theme = useTheme();
   // Daftarnya bisa memendek, lalu server mengirim halaman terakhir yang masih ada.
   const last = reply?.pages ?? page;
   useEffect(() => {
     if (page > last) onPage(last);
   }, [page, last]);
+  const pager = last > 1 && (
+    <Pager
+      page={Math.min(page, last)}
+      pages={last}
+      onPage={(n) => {
+        onPage(n);
+        scrollTo(0, 0);
+      }}
+    />
+  );
+  if (theme === "teras")
+    return (
+      <Page title={menu} className="all">
+        {head}
+        <section className="panel">
+          {menu !== title && <h2>{title}</h2>}
+          {children}
+        </section>
+        {pager}
+      </Page>
+    );
   return (
-    <Page title={title} className="list-page">
-      {head}
-      {children}
-      {last > 1 && (
-        <Pager
-          page={Math.min(page, last)}
-          pages={last}
-          onPage={(n) => {
-            onPage(n);
-            scrollTo(0, 0);
-          }}
-        />
-      )}
-    </Page>
+    <main className="home list-page">
+      <nav>
+        <button className="icon" onClick={onBack} aria-label="Kembali ke beranda">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </button>
+        <h1>{title}</h1>
+      </nav>
+      <section className="panel">{children}</section>
+      {pager}
+    </main>
   );
 }
 

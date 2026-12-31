@@ -8,6 +8,37 @@ import { sounds } from "./sound";
 import type { DuelOffer, People, Person } from "./types";
 import { Dialog } from "./ui";
 
+/** Papan juara dan teman di beranda Kain Merah. */
+export function PeopleButtons({ start = "", onClose }: { start?: "" | "top" | "friends"; onClose: () => void }) {
+  const { people } = useNet();
+  const [open, setOpen] = useState(start);
+  const close = () => (setOpen(""), onClose());
+  const waiting = people?.requests.length ?? 0;
+  return (
+    <div className="people-buttons">
+      <button onClick={() => setOpen("top")}>Papan juara</button>
+      <button onClick={() => setOpen("friends")}>
+        Teman
+        {waiting > 0 && (
+          <span className="badge" aria-label={`${waiting} permintaan`}>
+            {waiting}
+          </span>
+        )}
+      </button>
+      {open === "top" && (
+        <Dialog title="Papan juara" onClose={close}>
+          <Champions />
+        </Dialog>
+      )}
+      {open === "friends" && (
+        <Dialog title="Teman" onClose={close}>
+          <Friends />
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
 const ACTIVE_STEP = 5;
 
 /** Seed baru setiap kali daftarnya dibuka, supaya urutan acaknya tidak berubah saat disegarkan. */
@@ -34,14 +65,12 @@ export function ActivePlayers({ onAll }: { onAll: () => void }) {
 }
 
 /** Semua pemain yang bisa diajak duel, per halaman. */
-export function PlayersPage({ page, onPage }: PageProps) {
+export function PlayersPage({ page, onPage, onBack }: PageProps) {
   const seed = useSeed();
   const reply = useFresh("active", 4000, { seed, page });
   return (
-    <ListPage title="Pemain" page={page} reply={reply} onPage={onPage} head={<PeopleTabs />}>
-      <section className="panel">
-        <PlayerList players={reply?.active?.players} />
-      </section>
+    <ListPage title="Pemain aktif" menu="Pemain" page={page} reply={reply} onPage={onPage} onBack={onBack} head={<PeopleTabs />}>
+      <PlayerList players={reply?.active?.players} />
     </ListPage>
   );
 }
@@ -99,14 +128,24 @@ function useFreshPeople(): People | null {
   return people;
 }
 
-/** Papan juara. */
+/** Papan juara, menu Juara di Teras Pantai. */
 export function TopPage() {
+  return (
+    <Page title="Papan juara">
+      <section className="panel">
+        <Champions />
+      </section>
+    </Page>
+  );
+}
+
+/** Isi papan juara, dalam halaman atau lembar. */
+function Champions() {
   const people = useFreshPeople();
   // Kode hanya perlu dilihat kalau ada nama yang sama.
   const twin = (p: Person) => people!.top.filter((x) => x.name.toLowerCase() === p.name.toLowerCase()).length > 1;
   return (
-    <Page title="Papan juara">
-      <section className="panel">
+    <>
       <p>10 pemain yang paling sering menang lawan orang lain. Menang lawan komputer saja tidak dihitung.</p>
       {!people ? (
         <p className="quiet left">Memuat daftar…</p>
@@ -140,8 +179,7 @@ export function TopPage() {
         </ol>
       )}
       {people && !people.member && <LoginPrompt text="Masuk supaya namamu bisa ada di papan ini, dan kamu bisa menantang mereka duel." />}
-      </section>
-    </Page>
+    </>
   );
 }
 

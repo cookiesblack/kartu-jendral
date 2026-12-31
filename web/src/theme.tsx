@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-// Dua tema dengan susunan yang sama. Warnanya ada di styles.css, dipilih lewat
-// atribut data-theme di <html>. Berkas ini diimpor paling awal di main.tsx.
+// Dua tema. Kain Merah memakai susunan lama (Classic.tsx), Teras Pantai memakai
+// menu utama di Nav.tsx. Warnanya di styles.css, lewat data-theme di <html>.
+// Berkas ini diimpor paling awal di main.tsx.
 
 export type Theme = "teras" | "merah";
 const NAMES: Record<Theme, string> = { teras: "Teras Pantai", merah: "Kain Merah" };
@@ -21,15 +22,18 @@ function apply(next: Theme) {
 apply(theme);
 window.addEventListener("storage", (e) => e.key === KEY && apply(saved()));
 
-/** Pilihan tema, tersimpan di perangkat ini. */
-export function ThemePicker() {
-  const now = useSyncExternalStore(
+export const useTheme = () =>
+  useSyncExternalStore(
     (f) => {
       listeners.add(f);
       return () => listeners.delete(f);
     },
     () => theme,
   );
+
+/** Pilihan tema, tersimpan di perangkat ini. */
+export function ThemePicker() {
+  const now = useTheme();
   return (
     <div className="themes" role="radiogroup" aria-label="Tema tampilan">
       {(Object.keys(NAMES) as Theme[]).map((t) => (

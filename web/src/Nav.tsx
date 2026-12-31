@@ -54,14 +54,14 @@ function Tabs() {
   );
 }
 
-/** Kerangka beranda dan setiap halaman menu. */
+/** Kerangka beranda dan setiap halaman menu di Teras Pantai. */
 export function Page({ title, className = "", children }: { title?: string; className?: string; children: ReactNode }) {
   const { profile, people, googleURL } = useNet();
   const [open, setOpen] = useState(false);
   const guest = googleURL && people && !people.member;
   return (
     <main className={`home tabbed ${title ? "titled" : ""} ${className}`}>
-      <header className="top">
+      <header className="masthead">
         <Wordmark small={!!title} />
         {title && <h1 className="title">{title}</h1>}
         <Tabs />
@@ -72,15 +72,19 @@ export function Page({ title, className = "", children }: { title?: string; clas
         </button>
       </header>
       {children}
-      {open && (
-        <Dialog title="Profil" onClose={() => setOpen(false)}>
-          <Account onDone={() => setOpen(false)} />
-          <h3>Tampilan</h3>
-          <ThemePicker />
-          <ProfileForm submit="Simpan" onDone={() => setOpen(false)} />
-        </Dialog>
-      )}
+      {open && <ProfileSheet onClose={() => setOpen(false)} />}
     </main>
+  );
+}
+
+export function ProfileSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="Profil" onClose={onClose}>
+      <Account onDone={onClose} />
+      <ProfileForm submit="Simpan" onDone={onClose} />
+      <h3>Tampilan</h3>
+      <ThemePicker />
+    </Dialog>
   );
 }
 

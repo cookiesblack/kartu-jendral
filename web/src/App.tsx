@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { preloadCards } from "./Card";
+import { ClassicHome } from "./Classic";
 import { GoogleButton } from "./Google";
 import { GuidePage, Home, ProfileForm, RoomsPage } from "./Home";
 import { Lobby } from "./Lobby";
@@ -8,6 +9,7 @@ import { Nav, type PageName } from "./Nav";
 import { DuelDialogs, FriendsPage, PlayersPage, TopPage } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
+import { useTheme } from "./theme";
 import { Intro, Tutorial } from "./Tutorial";
 import { Dialog, PIN_MIN, PinInput } from "./ui";
 import logo from "./tarsius.svg";
@@ -29,6 +31,7 @@ const urlOf = ({ name, page }: Place) => (name ? PAGES[name] + (page > 1 ? `?hal
 
 export function App() {
   const net = useNet();
+  const theme = useTheme();
   const { room, profile, status, loaded } = net;
   const [invite, setInvite] = useState(codeInURL);
   const joining = useRef(false);
@@ -146,7 +149,7 @@ export function App() {
       </main>
     );
   } else if (!room) {
-    const page = { page: place.page, onPage: turnPage };
+    const page = { page: place.page, onPage: turnPage, onBack: () => go() };
     const pages: Record<PageName, () => ReactNode> = {
       rooms: () => <RoomsPage {...page} />,
       players: () => <PlayersPage {...page} />,
@@ -154,7 +157,9 @@ export function App() {
       top: () => <TopPage />,
       guide: () => <GuidePage />,
     };
-    screen = <Nav value={{ at: place.name, go }}>{place.name ? pages[place.name]() : <Home />}</Nav>;
+    // Kain Merah hanya punya halaman daftar. Yang lain terbuka sebagai lembar di berandanya.
+    const paged = place.name && (theme === "teras" || place.name === "rooms" || place.name === "players");
+    screen = <Nav value={{ at: place.name, go }}>{paged ? pages[place.name!]() : theme === "teras" ? <Home /> : <ClassicHome key={place.name} at={place.name} go={go} />}</Nav>;
   } else if (room.watching) {
     screen = <Watch room={room} receivedAt={net.roomAt} />;
   } else if (room.status === "lobby" || !room.match) {

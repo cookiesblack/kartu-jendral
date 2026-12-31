@@ -63,7 +63,7 @@ export function ActivePlayers() {
   return (
     <section className="panel">
       <h2>Pemain aktif</h2>
-      {active?.computers && <p className="quiet left">Sebagian pemain di daftar ini komputer.</p>}
+      {/* {active?.computers && <p className="quiet left">Sebagian pemain di daftar ini komputer.</p>} */}
       {!active ? (
         <p className="quiet left">Memuat daftar…</p>
       ) : list.length === 0 ? (

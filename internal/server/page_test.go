@@ -31,6 +31,7 @@ func TestPageOf(t *testing.T) {
 
 func TestPublicRoomPages(t *testing.T) {
 	e := newEnv(t, permanent(quick))
+	e.srv.signups.max = 100
 	var hosts []*player
 	for i := range 52 {
 		p := e.join(fmt.Sprintf("Pemain %d", i))
@@ -73,6 +74,7 @@ func TestPublicRoomPages(t *testing.T) {
 
 func TestActivePlayerPages(t *testing.T) {
 	e := newEnvWith(t, func(s *Server) { s.Computers = true })
+	e.srv.signups.max = 100
 	a := e.join("Edwin")
 	for i := range 25 {
 		p := e.join(fmt.Sprintf("Pemain %d", i))

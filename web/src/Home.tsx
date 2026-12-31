@@ -4,7 +4,7 @@ import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { Account } from "./Google";
 import { InstallNotice } from "./Install";
 import { ask, enterRoom, loadPresets, notify, request, saveProfile, useNet } from "./net";
-import { PeopleButtons } from "./People";
+import { ActivePlayers, PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
@@ -187,6 +187,8 @@ export function Home() {
       </section>
 
       <PublicRooms disabled={off} onJoin={enter} />
+
+      <ActivePlayers />
 
       <PeopleButtons />
 

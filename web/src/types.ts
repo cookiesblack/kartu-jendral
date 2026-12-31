@@ -149,11 +149,18 @@ export interface Reply {
   declare?: boolean;
   rooms?: Listing[];
   people?: People;
+  active?: Active;
 }
 
 export interface Person extends Profile {
   code: string;
   status?: "offline" | "online" | "busy";
+}
+
+/** Pemain yang bisa diajak duel sekarang, urutannya acak. */
+export interface Active {
+  players: Person[];
+  more: boolean;
 }
 
 export interface People {

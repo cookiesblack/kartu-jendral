@@ -188,7 +188,7 @@ func TestPermanentRoomRows(t *testing.T) {
 	}
 	m.Leave(a)
 	m.Leave(b)
-	if l := m.PublicRooms(a); len(l) != 2 || l[0].Players != 0 || !l[0].CanJoin {
+	if l := m.PublicRooms(a); len(l) != 3 || l[0].Players != 0 || !l[0].CanJoin {
 		t.Fatalf("%+v", l)
 	}
 	m.Shutdown()

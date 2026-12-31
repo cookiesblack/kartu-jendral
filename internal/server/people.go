@@ -42,6 +42,10 @@ func (a arena) Start(p room.Player, pc room.Client, q room.Player, qc room.Clien
 	return a.s.Rooms.Duel(p, pc, q, qc, a.s.Presets[0].Config)
 }
 
+func (a arena) StartComputer(p room.Player, pc room.Client, q room.Computer) error {
+	return a.s.Rooms.DuelComputer(p, pc, q, a.s.Presets[0].Config)
+}
+
 const (
 	topSize = 10
 	// Pemain siap duel yang tampil per muatan, dan paling banyak seluruhnya.
@@ -108,6 +112,8 @@ func (s *Server) people(p room.Player) (*people, error) {
 type active struct {
 	Players []duel.Person `json:"players"`
 	More    bool          `json:"more"` // masih ada yang lain
+	// Computers berarti sebagian isinya komputer yang tidak ditandai.
+	Computers bool `json:"computers,omitempty"`
 }
 
 func (s *Server) active(p room.Player, seed uint32, limit int) *active {
@@ -116,7 +122,7 @@ func (s *Server) active(p room.Player, seed uint32, limit int) *active {
 	}
 	limit = min(limit, activeMax)
 	list, more := s.duels.Ready(p.ID, seed, limit)
-	return &active{Players: list, More: more && limit < activeMax}
+	return &active{Players: list, More: more && limit < activeMax, Computers: s.duels.Filled()}
 }
 
 func (s *Server) person(p room.Player) duel.Person {

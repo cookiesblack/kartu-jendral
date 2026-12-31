@@ -5,7 +5,7 @@ import { FriendButton } from "./People";
 import { sounds } from "./sound";
 import { useTimeLeft } from "./Table";
 import { HowToPlay, JendralWarning, RulesForm } from "./Rules";
-import { roomName, type Preset, type Room, type RulesConfig } from "./types";
+import { COMPUTERS_HERE, roomName, type Preset, type Room, type RulesConfig } from "./types";
 import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, Score, SoundToggle } from "./ui";
 
 export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) {
@@ -54,6 +54,7 @@ export function Lobby({ room, receivedAt }: { room: Room; receivedAt: number }) 
         <h2>
           Pemain {seats.length}/{rules.max_players}
         </h2>
+        {room.computers && <p className="quiet left">{COMPUTERS_HERE}</p>}
         <ul className="seats">
           {seats.map((s, i) => (
             <li key={s.id} className={s.connected ? "" : "offline"}>
@@ -184,9 +185,11 @@ export function ReadyNote({ room, receivedAt }: { room: Room; receivedAt: number
     <p role="status">
       {missing > 0
         ? `Butuh ${missing} pemain lagi. Permainan mulai setelah semua siap.`
-        : me && !me.wants_next
-          ? "Tekan Siap. Permainan mulai setelah semua siap."
-          : `Menunggu ${waiting.join(", ")} menekan Siap.`}
+        : !me && room.computers
+          ? "Permainan mulai setelah semua siap."
+          : me && !me.wants_next
+            ? "Tekan Siap. Permainan mulai setelah semua siap."
+            : `Menunggu ${waiting.join(", ")} menekan Siap.`}
     </p>
   );
 }

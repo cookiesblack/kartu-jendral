@@ -468,3 +468,17 @@ type clientFunc func(any)
 
 func (f clientFunc) Send(m any) { f(m) }
 func (clientFunc) Replaced()    {}
+
+func TestUsedNames(t *testing.T) {
+	s := open(t)
+	for _, n := range []string{"michael", "Edwin", "TTTT"} {
+		if _, _, err := s.CreatePlayer(t.Context(), n, "yaki", "1", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.UsedNames(t.Context(), room.ComputerNames())
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, []string{"TTTT", "michael"}) {
+		t.Fatal(got, err)
+	}
+}

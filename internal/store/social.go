@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/cookiesblack/kartu-jendral/internal/room"
 )
@@ -145,4 +146,28 @@ func (s *Store) oneLink(ctx context.Context, query string, args ...any) error {
 		return errors.Join(err, ErrNotFound)
 	}
 	return nil
+}
+
+// UsedNames memilih nama yang sedang dipakai pemain. Huruf besar kecil dianggap
+// sama.
+func (s *Store) UsedNames(ctx context.Context, names []string) ([]string, error) {
+	args := make([]any, len(names))
+	for i, n := range names {
+		args[i] = n
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT display_name FROM players WHERE display_name IN (?`+strings.Repeat(", ?", len(names)-1)+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
 }

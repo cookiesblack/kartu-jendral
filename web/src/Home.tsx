@@ -8,7 +8,7 @@ import { ActivePlayers, PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import { roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
+import { COMPUTERS_HERE, roomName, type Level, type Listing, type Preset, type RulesConfig } from "./types";
 import { Dialog, HelpButton, LockIcon, NAME_MAX, PIN_MIN, PinInput, SoundToggle } from "./ui";
 
 export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () => void }) {
@@ -258,6 +258,7 @@ function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: s
                   {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
                   {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
                 </small>
+                {r.computers && <small>{COMPUTERS_HERE}</small>}
               </span>
               {r.can_watch && (
                 <button disabled={disabled} onClick={() => onJoin(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>

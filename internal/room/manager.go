@@ -23,6 +23,14 @@ type Options struct {
 	Shuffle func([]rules.Card)
 	// BotDelay adalah jeda sebelum bot melangkah.
 	BotDelay func() time.Duration
+	// ThinkDelay dan ReadyDelay adalah jeda komputer bernama orang sebelum
+	// melangkah dan sebelum menekan Siap.
+	ThinkDelay, ReadyDelay func() time.Duration
+	// EmoteChance mengalikan peluang mereka mengirim emotikon, bawaannya 1.
+	// Negatif berarti tidak pernah.
+	EmoteChance float64
+	// TakenNames adalah nama yang tidak boleh mereka pakai.
+	TakenNames []string
 	// DealLimit adalah waktu paling lama menunggu animasi pembagian kartu di
 	// layar pemain. Negatif berarti tidak menunggu.
 	DealLimit time.Duration
@@ -55,7 +63,8 @@ type Options struct {
 	MaxRooms int
 	Log      func(msg string, args ...any)
 
-	thinking chan struct{} // jatah berpikir tingkat sulit
+	thinking  chan struct{} // jatah berpikir tingkat sulit
+	computers *computers
 }
 
 // DefaultBots adalah lawan komputer bawaan, memakai panggilan akrab Manado.
@@ -102,6 +111,15 @@ func NewManager(o Options) *Manager {
 	if o.BotDelay == nil {
 		o.BotDelay = func() time.Duration { return time.Duration(900+rand.IntN(900)) * time.Millisecond }
 	}
+	if o.ThinkDelay == nil {
+		o.ThinkDelay = thinkDelay
+	}
+	if o.ReadyDelay == nil {
+		o.ReadyDelay = func() time.Duration { return 1500*time.Millisecond + rand.N(4*time.Second) }
+	}
+	if o.EmoteChance == 0 {
+		o.EmoteChance = 1
+	}
 	if o.DealLimit == 0 {
 		o.DealLimit = 7 * time.Second // animasinya sendiri paling lama 5 detik
 	}
@@ -144,13 +162,14 @@ func NewManager(o Options) *Manager {
 	if o.MaxRooms == 0 {
 		o.MaxRooms = 2000
 	}
+	o.computers = newComputers(o.TakenNames)
 	o.thinking = make(chan struct{}, runtime.GOMAXPROCS(0))
 	if o.Log == nil {
 		o.Log = slog.Warn
 	}
 	m := &Manager{opts: o, rooms: map[string]*Room{}, byPlayer: map[int64]*Room{}, watching: map[int64]*Room{}, stop: make(chan struct{})}
 	for i := range o.Permanent {
-		m.rooms[o.Permanent[i].Code] = m.emptyPermanent(&m.opts.Permanent[i])
+		m.rooms[o.Permanent[i].Code] = m.emptyPermanent(&m.opts.Permanent[i], nil)
 	}
 	go m.janitor()
 	go m.saver()
@@ -495,13 +514,25 @@ func (m *Manager) InRoom(playerID int64) bool { return m.roomOf(playerID) != nil
 // Duel membuat room privat untuk a dan b saja, lalu langsung memulai
 // pertandingannya. Keduanya harus sedang tidak di room lain.
 func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Config) error {
+	return m.duel(a, ca, cfg, func(r *Room) error {
+		if m.byPlayer[b.ID] != nil {
+			return ErrDuelBusy
+		}
+		r.addSeat(b, false, cb)
+		return nil
+	})
+}
+
+// duel mendudukkan a, lalu lawannya lewat rival yang dipanggil dengan
+// Manager.mu dipegang.
+func (m *Manager) duel(a Player, ca Client, cfg rules.Config, rival func(*Room) error) error {
 	cfg.MinPlayers, cfg.MaxPlayers = 2, 2
 	if err := cfg.Validate(); err != nil {
 		return &Error{"bad_rules", "Aturan tidak bisa dipakai: " + err.Error()}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.byPlayer[a.ID] != nil || m.byPlayer[b.ID] != nil {
+	if m.byPlayer[a.ID] != nil {
 		return ErrDuelBusy
 	}
 	r, err := m.newRoom(a, ModePrivate, cfg)
@@ -509,7 +540,9 @@ func (m *Manager) Duel(a Player, ca Client, b Player, cb Client, cfg rules.Confi
 		return err
 	}
 	r.addSeat(a, false, ca)
-	r.addSeat(b, false, cb)
+	if err := rival(r); err != nil {
+		return err
+	}
 	return m.openFor(r)
 }
 
@@ -554,7 +587,7 @@ func (m *Manager) Join(p Player, c Client, code, pin, ip string) error {
 		return err
 	}
 	m.unwatch(p.ID, r, c)
-	if r.permanent != nil && len(r.seats) == 0 {
+	if r.permanent != nil && r.humans() == 0 {
 		// Baru sekarang room permanen dicatat, atas nama orang pertama yang duduk.
 		m.opts.Recorder.RoomOpened(RoomRecord{ID: r.id, Code: r.code, Mode: r.mode, HostID: p.ID, At: time.Now()})
 	}
@@ -589,6 +622,8 @@ type Listing struct {
 	Locked   bool `json:"locked"` // PIN akan diminta
 	// Permanent berarti room ini selalu ada dan tidak punya pemilik.
 	Permanent bool `json:"permanent,omitempty"`
+	// Computers berarti sebagian pemainnya komputer yang tidak ditandai.
+	Computers bool `json:"computers,omitempty"`
 }
 
 const maxListings = 50
@@ -638,7 +673,7 @@ func (r *Room) listing(p Player) (Listing, bool) {
 	if r.kicked[p.ID] || r.online() == 0 && r.permanent == nil {
 		return Listing{}, false
 	}
-	l := Listing{Code: r.code, Name: r.name, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen, Permanent: r.permanent != nil}
+	l := Listing{Code: r.code, Name: r.name, Max: r.rules.MaxPlayers, Packs: r.rules.Packs, State: ListingOpen, Permanent: r.permanent != nil, Computers: r.permanent != nil && r.permanent.Computers}
 	for _, s := range r.seats {
 		if !s.left || r.status == StatusPlaying { // kursi yang ditinggal dimainkan bot
 			l.Players++

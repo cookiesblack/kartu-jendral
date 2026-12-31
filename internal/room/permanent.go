@@ -13,20 +13,24 @@ import (
 // Yang permanen hanya kode, nama, dan aturannya. Begitu orang terakhir pergi,
 // Room lama ditutup dan diganti Room baru yang kosong, jadi kursi, skor, dan
 // catatannya selalu mulai dari awal. Room kosong tidak punya baris di database.
+// Yang ada komputernya dianggap kosong selama belum ada orang yang duduk.
 
 // Permanent adalah satu room permanen. Kodenya memuat huruf O, yang tidak
 // pernah dipakai newCode, jadi tidak bisa sama dengan room buatan pemain.
 type Permanent struct {
 	Code, Name string
 	Rules      rules.Config
+	// Computers berarti selalu ada 2 atau 3 komputer yang duduk di sana.
+	Computers bool
 }
 
 // DefaultPermanent adalah room permanen game ini, memakai aturan bawaan cfg.
 func DefaultPermanent(cfg rules.Config) []Permanent {
 	cfg.MaxPlayers, cfg.Watchable = rules.HardMaxPlayers, true
 	return []Permanent{
-		{"BREBO", "Room Brenebon", cfg},
-		{"GORAK", "Room Goraka", cfg},
+		{Code: "BREBO", Name: "Room Brenebon", Rules: cfg},
+		{Code: "GORAK", Name: "Room Goraka", Rules: cfg},
+		{Code: "ROPAN", Name: "Room Panada", Rules: cfg, Computers: true},
 	}
 }
 
@@ -40,11 +44,15 @@ var (
 	ErrRoomResult = &Error{"room_result", "Permainan di room ini baru selesai. Coba lagi beberapa detik lagi."}
 )
 
-func (m *Manager) emptyPermanent(p *Permanent) *Room {
-	return &Room{
+// emptyPermanent membuat room p tanpa orang. old adalah kursi room yang
+// digantikannya, kalau ada.
+func (m *Manager) emptyPermanent(p *Permanent, old []*seat) *Room {
+	r := &Room{
 		opts: &m.opts, id: newID(), code: p.Code, name: p.Name, mode: ModePublic,
 		rules: p.Rules, status: StatusLobby, permanent: p,
 	}
+	r.seatResidents(old)
+	return r
 }
 
 // permanentOf mencari room permanen dengan kode itu.
@@ -60,7 +68,7 @@ func (m *Manager) permanentOf(code string) *Permanent {
 // reopen mengganti room permanen yang baru ditutup dengan yang kosong.
 // Penontonnya tetap menonton. Dipanggil closeRoom dengan kedua kunci dipegang.
 func (m *Manager) reopen(old *Room) {
-	r := m.emptyPermanent(old.permanent)
+	r := m.emptyPermanent(old.permanent, old.seats)
 	r.watchers, old.watchers = old.watchers, nil
 	for id := range r.watchers {
 		m.watching[id] = r
@@ -111,36 +119,43 @@ func (r *Room) readyChanged() {
 	if r.permanent == nil || r.status == StatusPlaying || r.closed {
 		return
 	}
-	ready, waiting, here := 0, 0, 0 // here: belum siap, tapi tersambung
+	// people: orang yang siap. here: orang yang belum siap, tapi tersambung.
+	ready, waiting, people, here := 0, 0, 0, 0
 	for _, s := range r.seats {
 		switch {
-		case !s.human():
+		case s.left:
+		case s.bot && s.wantsNext:
+			ready++
+		case s.bot:
+			waiting++
 		case s.client == nil:
 			s.wantsNext = false
 			waiting++
 		case s.wantsNext:
 			ready++
+			people++
 		default:
 			waiting++
 			here++
 		}
 	}
 	if r.status == StatusFinished {
-		if ready == 0 || here > 0 || r.returning {
+		if people == 0 || here > 0 || r.returning {
 			return
 		}
 		r.toLobby()
 	}
+	r.residentsReady()
 	// Yang siap sudah bisa main tanpa yang belum, atau tinggal menunggu satu orang.
-	late := waiting > 0 && (ready >= r.rules.MinPlayers || ready > 0 && waiting == 1)
+	late := people > 0 && waiting > 0 && (ready >= r.rules.MinPlayers || waiting == 1)
 	for _, s := range r.seats {
-		if !late || s.wantsNext {
+		if !late || s.wantsNext || s.bot {
 			s.lateSince = time.Time{}
 		} else if s.lateSince.IsZero() {
 			s.lateSince = time.Now()
 		}
 	}
-	if waiting > 0 || ready < r.rules.MinPlayers {
+	if people == 0 || waiting > 0 || ready < r.rules.MinPlayers {
 		return
 	}
 	r.startAt = time.Now().Add(r.opts.Countdown)
@@ -173,6 +188,9 @@ func (r *Room) stopCountdown() {
 // sendiri, dan yang tidak menekan Siap berpindah jadi penonton. Dipanggil dengan
 // kedua kunci dipegang.
 func (m *Manager) sweepPermanent(r *Room) {
+	if r.permanent.Computers {
+		r.changeResidents()
+	}
 	if r.status == StatusFinished {
 		if r.returning || time.Since(r.finishedAt) < m.opts.ResultTime {
 			return

@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"mime"
 	"net"
 	"net/http"
@@ -51,9 +52,6 @@ type Players interface {
 	RemoveFriend(ctx context.Context, id, other int64) error
 }
 
-// Avatars adalah avatar yang digambar di frontend.
-var Avatars = []string{"tarsius", "yaki", "maleo", "anoa", "babirusa", "penyu"}
-
 type Server struct {
 	Players    Players
 	Rooms      *room.Manager
@@ -62,6 +60,11 @@ type Server struct {
 	Static     fs.FS // hasil build frontend
 	TrustProxy bool
 	Google     *google.Client // nil berarti semua pemain adalah tamu
+	// Computers mengisi daftar pemain aktif dengan komputer.
+	Computers bool
+	// AnswerDelay adalah lama komputer itu menjawab tantangan, bawaannya 2
+	// sampai 7 detik.
+	AnswerDelay func() time.Duration
 	// MessageRate adalah batas pesan per detik per sambungan, bawaannya 15.
 	MessageRate float64
 
@@ -87,6 +90,12 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.asks = limiter{max: 20, window: time.Minute}
 	s.duels = duel.New(arena{s}, duelTimeout, duelCooldown)
+	if s.Computers {
+		if s.AnswerDelay == nil {
+			s.AnswerDelay = func() time.Duration { return 2*time.Second + rand.N(5*time.Second) }
+		}
+		s.duels.Fill(s.Rooms.NewComputer, s.AnswerDelay)
+	}
 	s.zipped = zipFiles(s.Static)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok\n") })
@@ -138,7 +147,7 @@ func (p *profile) clean() error {
 			return errors.New("Nama memuat karakter yang tidak didukung.")
 		}
 	}
-	if !slices.Contains(Avatars, p.Avatar) {
+	if !slices.Contains(room.Avatars, p.Avatar) {
 		return errors.New("Avatar tidak dikenal.")
 	}
 	return nil

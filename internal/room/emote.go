@@ -43,17 +43,22 @@ func (m *Manager) Emote(p Player, emoji string) error {
 			return ErrEmoteFast
 		}
 		s.emotes--
-		msg := EmoteMessage{Type: "emote", Seat: s.id, Emoji: emoji}
-		for _, x := range r.seats {
-			if x.client != nil {
-				x.client.Send(msg)
-			}
-		}
-		for _, c := range r.watchers {
-			c.Send(msg)
-		}
+		r.sendEmote(s, emoji)
+		r.maybeEmote(emoteBack)
 		return nil
 	})
+}
+
+func (r *Room) sendEmote(s *seat, emoji string) {
+	msg := EmoteMessage{Type: "emote", Seat: s.id, Emoji: emoji}
+	for _, x := range r.seats {
+		if x.client != nil {
+			x.client.Send(msg)
+		}
+	}
+	for _, c := range r.watchers {
+		c.Send(msg)
+	}
 }
 
 const (

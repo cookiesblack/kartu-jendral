@@ -5,7 +5,7 @@ import { ask, enterRoom } from "./net";
 import { HowToPlay } from "./Rules";
 import { ReadyNote } from "./Lobby";
 import { Opponent, Pile, Standings, Vote, useCue, useEffects, useLaid, useStage } from "./Table";
-import { roomName, type Match, type Room } from "./types";
+import { COMPUTERS_HERE, roomName, type Match, type Room } from "./types";
 import { Dialog, HelpButton, Score, SoundToggle } from "./ui";
 
 /** Meja dari mata penonton: hanya yang juga terlihat semua orang di meja. */
@@ -71,7 +71,7 @@ function WatchTable({ root, room, match, receivedAt }: { root: RefObject<HTMLEle
                     ? `Menunggu jawaban ${turn}`
                     : `Giliran ${turn}`}
         </p>
-        <small>Kamu menonton. Kartu di tangan pemain tidak terlihat.</small>
+        <small>Kamu menonton. Kartu di tangan pemain tidak terlihat.{room.computers && ` ${COMPUTERS_HERE}`}</small>
       </section>
       {match.result && stage !== "play" && closed !== match.no && (
         <Dialog
@@ -108,6 +108,7 @@ function Waiting({ room, receivedAt }: { room: Room; receivedAt: number }) {
         <h2>
           Pemain {seats.length}/{rules.max_players}
         </h2>
+        {room.computers && <p className="quiet left">{COMPUTERS_HERE}</p>}
         <ul className="seats">
           {seats.map((s, i) => (
             <li key={s.id} className={s.connected ? "" : "offline"}>

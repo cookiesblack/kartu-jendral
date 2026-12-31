@@ -104,6 +104,9 @@ export interface Match {
 /** Nama room yang ditampilkan. */
 export const roomName = (name: string | undefined, host: string | undefined) => name || `Room ${host ?? ""}`.trim();
 
+/** Pemberitahuan untuk room yang computers-nya menyala. */
+export const COMPUTERS_HERE = "Sebagian pemain di room ini komputer.";
+
 export type Level = "easy" | "medium" | "hard";
 
 export interface Room {
@@ -119,6 +122,7 @@ export interface Room {
   watching?: boolean; // ini kiriman untuk penonton
   watchers?: number; // jumlah penonton
   permanent?: boolean; // tanpa pemilik, mulai setelah semua menekan Siap
+  computers?: boolean; // sebagian pemainnya komputer yang tidak ditandai, wajib ditulis di layar
   start_in_ms?: number; // hitungan mundur sebelum mulai
   host: number;
   seats: Seat[];
@@ -137,6 +141,7 @@ export interface Listing {
   can_watch: boolean;
   locked: boolean; // PIN akan diminta
   permanent?: boolean; // selalu ada, tanpa pemilik
+  computers?: boolean; // sama seperti di Room
 }
 
 export interface Reply {
@@ -161,6 +166,7 @@ export interface Person extends Profile {
 export interface Active {
   players: Person[];
   more: boolean;
+  computers?: boolean; // sebagian isinya komputer yang tidak ditandai
 }
 
 export interface People {

@@ -146,6 +146,10 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 	if len(presets) == 0 || len(bots) == 0 {
 		return errors.New("aturan atau lawan komputer masih kosong, jalankan dulu: jendral seed")
 	}
+	taken, err := db.UsedNames(ctx, room.ComputerNames())
+	if err != nil {
+		return err
+	}
 	// Alamatnya dipakai dulu, supaya server kedua yang tidak sengaja dijalankan
 	// berhenti di sini dan tidak mengambil room dari server yang sedang jalan.
 	listener, err := net.Listen("tcp", cfg.Addr)
@@ -159,13 +163,13 @@ func serve(ctx context.Context, cfg config.Config, db *store.Store) error {
 	}
 
 	recorder := store.NewRecorder(db)
-	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots, Secret: []byte(cfg.DBPassword), Permanent: room.DefaultPermanent(presets[0].Config)})
+	rooms := room.NewManager(room.Options{Recorder: recorder, Bots: bots, Secret: []byte(cfg.DBPassword), TakenNames: taken, Permanent: room.DefaultPermanent(presets[0].Config)})
 	kept := rooms.Restore(saved)
 	if err := db.CloseOthers(ctx, kept); err != nil {
 		return err
 	}
 	slog.Info("room diteruskan", "room", len(kept.Rooms), "sedang main", len(kept.Matches), "dilewati", len(saved)-len(kept.Rooms))
-	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy, Google: login}
+	app := &server.Server{Players: db, Rooms: rooms, Presets: presets, Terms: terms.Current(), Static: web.Dist(), TrustProxy: cfg.TrustProxy, Google: login, Computers: true}
 	srv := &http.Server{Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
 	failed := make(chan error, 1)

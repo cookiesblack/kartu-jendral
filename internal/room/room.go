@@ -4,6 +4,7 @@
 package room
 
 import (
+	"cmp"
 	"crypto/rand"
 	"fmt"
 	mrand "math/rand/v2"
@@ -147,9 +148,11 @@ type seat struct {
 	id        int // tetap selama di room, dipakai UI sebagai kunci
 	player    Player
 	bot       bool
-	client    Client // nil kalau bot atau terputus
-	left      bool   // keluar di tengah pertandingan, dimainkan bot
-	placed    bool   // hasilnya sudah pasti waktu ia keluar
+	level     bot.Level // hanya untuk komputer bernama orang, lihat unmarked
+	thinking  bool      // sebentar lagi menekan Siap sendiri
+	client    Client    // nil kalau bot atau terputus
+	left      bool      // keluar di tengah pertandingan, dimainkan bot
+	placed    bool      // hasilnya sudah pasti waktu ia keluar
 	wantsNext bool
 	proposeAt time.Time // kapan boleh mengusulkan kocok ulang lagi
 	watching  bool      // animasi pembagian kartu sedang tampil di layarnya
@@ -198,10 +201,11 @@ type Room struct {
 	vote        *vote // usulan kocok ulang yang sedang berjalan
 	voteID      int
 
-	permanent  *Permanent  // nil untuk room buatan pemain
-	finishedAt time.Time   // kapan pertandingan terakhir selesai
-	startAt    time.Time   // akhir hitungan mundur, kosong kalau tidak berjalan
-	countdown  *time.Timer // hitungan mundur sesudah semua siap
+	permanent      *Permanent  // nil untuk room buatan pemain
+	residentsUntil time.Time   // kapan penghuni room permanen yang sepi diganti
+	finishedAt     time.Time   // kapan pertandingan terakhir selesai
+	startAt        time.Time   // akhir hitungan mundur, kosong kalau tidak berjalan
+	countdown      *time.Timer // hitungan mundur sesudah semua siap
 
 	emptySince time.Time // kapan pemain terakhir terputus
 	dirty      bool      // berubah sejak terakhir disimpan
@@ -439,6 +443,7 @@ func (r *Room) record() MatchRecord {
 
 // afterMove menjadwalkan giliran berikutnya atau menutup pertandingan.
 func (r *Room) afterMove() {
+	r.maybeEmote(emoteAfterMove)
 	if !r.game.Over() {
 		r.turnStarted = time.Now()
 		r.schedule()
@@ -480,6 +485,13 @@ func (r *Room) schedule() {
 
 	if s.bot || s.left {
 		delay := r.opts.BotDelay()
+		if s.unmarked() {
+			delay = r.opts.ThinkDelay()
+			if r.rules.TurnSeconds > 0 { // jamnya tampil seperti giliran lain
+				limit := time.Duration(r.rules.TurnSeconds) * time.Second
+				delay, r.deadline = min(delay, limit/2), r.turnStarted.Add(limit)
+			}
+		}
 		if !r.playersLeft() {
 			delay /= 4 // semua orang tinggal menonton
 		}
@@ -525,7 +537,7 @@ func (r *Room) autoMove(match, seq int, asBot bool) {
 		err = r.game.Pass(turn)
 	} else {
 		view.CanDeclare = view.CanDeclare && asBot // kemenangan harus dipilih pemainnya sendiri
-		err = r.apply(turn, r.choose(view, asBot && r.seats[turn].bot))
+		err = r.apply(turn, r.choose(view, r.levelOf(r.seats[turn], asBot)))
 	}
 	if err != nil {
 		// Tidak seharusnya terjadi: pilihan bot selalu diambil dari langkah sah.
@@ -536,13 +548,21 @@ func (r *Room) autoMove(match, seq int, asBot bool) {
 	r.broadcast()
 }
 
-// choose memakai tingkat room untuk lawan komputer. Pengganti pemain yang
-// keluar atau kehabisan waktu selalu bermain sedang.
-func (r *Room) choose(v bot.View, computer bool) bot.Decision {
-	if !computer || r.level == "" || r.level == bot.Medium {
+// levelOf adalah tingkat permainan kursi s: miliknya sendiri, atau milik room
+// untuk lawan komputer. Pengganti pemain yang keluar atau kehabisan waktu selalu
+// bermain sedang.
+func (r *Room) levelOf(s *seat, asBot bool) bot.Level {
+	if !asBot || !s.bot {
+		return bot.Medium
+	}
+	return cmp.Or(s.level, r.level, bot.Medium)
+}
+
+func (r *Room) choose(v bot.View, level bot.Level) bot.Decision {
+	if level == bot.Medium {
 		return bot.Choose(v)
 	}
-	if r.level == bot.Hard {
+	if level == bot.Hard {
 		// Tingkat sulit berpikir belasan milidetik. Kalau semua prosesor sudah
 		// terpakai, langkah ini dimainkan sedang supaya room lain tidak menunggu.
 		select {
@@ -552,7 +572,7 @@ func (r *Room) choose(v bot.View, computer bool) bot.Decision {
 			return bot.Choose(v)
 		}
 	}
-	return bot.ChooseLevel(v, r.level, mrand.New(mrand.NewPCG(mrand.Uint64(), mrand.Uint64())))
+	return bot.ChooseLevel(v, level, mrand.New(mrand.NewPCG(mrand.Uint64(), mrand.Uint64())))
 }
 
 func (r *Room) apply(turn int, d bot.Decision) error {

@@ -20,6 +20,8 @@ type Arena interface {
 	InRoom(playerID int64) bool
 	// Start memulai pertandingan a lawan b, masing-masing di sambungannya.
 	Start(a room.Player, ca room.Client, b room.Player, cb room.Client) error
+	// StartComputer memulai pertandingan a lawan komputer b.
+	StartComputer(a room.Player, ca room.Client, b room.Computer) error
 }
 
 // Keadaan seorang pemain di mata pemain lain.
@@ -65,6 +67,9 @@ var (
 type presence struct {
 	player  room.Player
 	clients map[room.Client]bool // satu per tab atau perangkat
+	// computer diisi kalau ini komputer, yang tetap di daftar sampai until.
+	computer *room.Computer
+	until    time.Time
 }
 
 type challenge struct {
@@ -88,6 +93,8 @@ type Hub struct {
 	challenges []*challenge // urut waktu
 	nextID     int
 	retryAt    map[[2]int64]time.Time // penantang dan yang ditantang
+	arrive     func() room.Computer   // nil kalau tanpa komputer, lihat Fill
+	thinking   func() time.Duration   // lama komputer menjawab tantangan
 }
 
 func New(arena Arena, timeout, cooldown time.Duration) *Hub {
@@ -168,6 +175,7 @@ func (h *Hub) Ready(id int64, seed uint32, limit int) (list []Person, more bool)
 		p   room.Player
 	}
 	h.mu.Lock()
+	h.refill()
 	all := make([]entry, 0, len(h.online))
 	for other, o := range h.online {
 		if other != id {
@@ -249,6 +257,15 @@ func (h *Hub) Challenge(p room.Player, c room.Client, to int64) error {
 		h.end(x, x.to.Name+" tidak menjawab.", "")
 	})
 	h.challenges = append(h.challenges, x)
+	if rival.computer != nil {
+		time.AfterFunc(h.thinking(), func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if slices.Contains(h.challenges, x) {
+				h.start(x, rival.player, nil) // yang gagal sudah dikabarkan ke penantangnya
+			}
+		})
+	}
 	h.push(p.ID, "")
 	h.push(to, "")
 	return nil
@@ -304,7 +321,14 @@ func (h *Hub) clear(id int64) {
 
 // start memulai duel dari tantangan x yang diterima by di sambungan c.
 func (h *Hub) start(x *challenge, by room.Player, c room.Client) error {
-	if err := h.arena.Start(x.from, x.client, by, c); err != nil {
+	var err error
+	rival := h.online[by.ID]
+	if rival != nil && rival.computer != nil {
+		err = h.arena.StartComputer(x.from, x.client, *rival.computer)
+	} else {
+		err = h.arena.Start(x.from, x.client, by, c)
+	}
+	if err != nil {
 		h.end(x, "Duel tidak jadi dimulai.", "")
 		return err
 	}
@@ -312,6 +336,9 @@ func (h *Hub) start(x *challenge, by room.Player, c room.Client) error {
 	delete(h.retryAt, [2]int64{x.from.ID, x.to.ID}) // selesai duel boleh langsung menantang lagi
 	h.clear(x.from.ID)
 	h.clear(by.ID)
+	if rival != nil && rival.computer != nil {
+		delete(h.online, by.ID) // penggantinya datang lewat refill
+	}
 	return nil
 }
 

@@ -42,6 +42,7 @@ type savedSeat struct {
 	Placed    bool      `json:"placed,omitempty"`
 	WantsNext bool      `json:"wants_next,omitempty"`
 	ProposeAt time.Time `json:"propose_at,omitzero"`
+	Level     bot.Level `json:"level,omitempty"` // komputer bernama orang
 }
 
 type savedRoom struct {
@@ -71,13 +72,13 @@ type savedRoom struct {
 }
 
 func (s *seat) saved() savedSeat {
-	return savedSeat{s.id, s.player.ID, s.player.Name, s.player.Avatar, s.player.Member, s.bot, s.left, s.placed, s.wantsNext, s.proposeAt}
+	return savedSeat{s.id, s.player.ID, s.player.Name, s.player.Avatar, s.player.Member, s.bot, s.left, s.placed, s.wantsNext, s.proposeAt, s.level}
 }
 
 func (s savedSeat) seat() *seat {
 	return &seat{
 		id: s.ID, player: Player{ID: s.PlayerID, Name: s.Name, Avatar: s.Avatar, Member: s.Member},
-		bot: s.Bot, left: s.Left, placed: s.Placed, wantsNext: s.WantsNext, proposeAt: s.ProposeAt,
+		bot: s.Bot, left: s.Left, placed: s.Placed, wantsNext: s.WantsNext, proposeAt: s.ProposeAt, level: s.Level,
 	}
 }
 
@@ -111,7 +112,7 @@ func (r *Room) snapshot() ([]byte, error) {
 
 // save menyerahkan keadaan room ke Recorder. false berarti harus dicoba lagi.
 func (r *Room) save() bool {
-	if r.permanent != nil && len(r.seats) == 0 {
+	if r.permanent != nil && r.humans() == 0 {
 		r.dirty = false
 		return true // room permanen yang kosong dibuat lagi dari pengaturan
 	}
@@ -193,7 +194,7 @@ func (m *Manager) restore(row SavedRoom) (r *Room, err error) {
 		return nil, fmt.Errorf("versi %d tidak dikenal", s.Version)
 	}
 	old, permanent := m.rooms[s.Code], m.permanentOf(s.Code)
-	if permanent != nil && old != nil && len(old.seats) == 0 && s.Mode == ModePublic {
+	if permanent != nil && old != nil && old.humans() == 0 && s.Mode == ModePublic {
 		old = nil // yang kosong digantikan
 	}
 	if len(s.Code) != 5 || old != nil || !slices.Contains([]string{ModePrivate, ModePublic, ModePractice}, s.Mode) ||

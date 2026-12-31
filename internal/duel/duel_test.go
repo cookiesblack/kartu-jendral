@@ -34,6 +34,10 @@ func (a *fakeArena) Start(p room.Player, pc room.Client, q room.Player, qc room.
 	return nil
 }
 
+func (a *fakeArena) StartComputer(p room.Player, pc room.Client, q room.Computer) error {
+	return a.Start(p, pc, q.Player, nil)
+}
+
 type tab struct {
 	mu   sync.Mutex
 	last Message

@@ -38,6 +38,8 @@ type View struct {
 	PIN      string     `json:"pin,omitempty"` // hanya untuk pembuat room
 	// Permanent berarti room ini tidak punya pemilik dan mulai setelah semua siap.
 	Permanent bool `json:"permanent,omitempty"`
+	// Computers berarti sebagian pemainnya komputer yang tidak ditandai.
+	Computers bool `json:"computers,omitempty"`
 	// StartInMS adalah sisa hitungan mundur sebelum permainan mulai.
 	StartInMS int64 `json:"start_in_ms,omitempty"`
 }
@@ -105,11 +107,11 @@ type Result struct {
 const recentEvents = 8
 
 func (r *Room) view(me int) *View {
-	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != "", Watching: me == watcherSeat, Watchers: len(r.watchers), Permanent: r.permanent != nil, StartInMS: left(r.startAt), Seats: []SeatView{}}
+	v := &View{Code: r.code, Name: r.name, Mode: r.mode, Level: r.level, Status: r.status, Rules: r.rules, You: me, Host: -1, Locked: r.pin != "", Watching: me == watcherSeat, Watchers: len(r.watchers), Permanent: r.permanent != nil, Computers: r.permanent != nil && r.permanent.Computers, StartInMS: left(r.startAt), Seats: []SeatView{}}
 	for i, s := range r.seats {
 		seat := SeatView{
 			ID: s.id, Name: s.player.Name, Avatar: s.player.Avatar,
-			Bot: s.bot, Connected: s.bot || s.client != nil, Left: s.left,
+			Bot: s.bot && !s.unmarked(), Connected: s.bot || s.client != nil, Left: s.left,
 			WantsNext: s.wantsNext, Score: r.score(s),
 		}
 		if !s.lateSince.IsZero() {

@@ -192,6 +192,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request) {
 	c.Send(hello{Type: "hello", Build: s.build})
 
 	s.seen(r, player.ID)
+	s.Rooms.ReserveName(player.Name)
 	s.Rooms.Connect(player, c)
 	defer s.Rooms.Disconnect(player, c)
 	if player.Member { // tamu tidak bisa ditantang, jadi tidak perlu terlihat online

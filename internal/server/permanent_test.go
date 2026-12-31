@@ -48,7 +48,7 @@ func TestPermanentRoomsListedFirst(t *testing.T) {
 	a := e.join("Edwin")
 	l := a.list()
 	want := room.Listing{Code: brene, Name: "Room Brenebon", Max: 6, Packs: 1, State: room.ListingOpen, CanJoin: true, CanWatch: true, Permanent: true}
-	if len(l) != 2 || l[0] != want || l[1].Name != "Room Goraka" || l[1].Code != gorak {
+	if len(l) != 3 || l[0] != want || l[1].Name != "Room Goraka" || l[1].Code != gorak {
 		t.Fatalf("%+v", l)
 	}
 	publicTable(e, 2, watchable) // room permanen tidak memakai jatah MaxRooms
@@ -57,7 +57,7 @@ func TestPermanentRoomsListedFirst(t *testing.T) {
 	ps[1].ready(true)
 	ps[0].until("mulai", dealt)
 	l = a.list()
-	if len(l) != 3 || l[0].Code != brene || l[0].CanJoin || !l[0].CanWatch || l[0].State != room.ListingPlaying || l[1].Code != gorak || l[2].Permanent {
+	if len(l) != 4 || l[0].Code != brene || l[0].CanJoin || !l[0].CanWatch || l[0].State != room.ListingPlaying || l[1].Code != gorak || l[3].Permanent {
 		t.Fatalf("%+v", l)
 	}
 	if r := a.ask("join", "code", brene); r.Code != "room_playing" {
@@ -324,7 +324,7 @@ func TestPermanentSurvivesRestart(t *testing.T) {
 	if v := lobby[0].room; v.Code != gorak || v.Rules.Packs != 2 || v.Seats[0].WantsNext || len(v.Seats) != 2 {
 		t.Fatalf("%+v", v)
 	}
-	if l := e.join("Pemain E").list(); len(l) != 2 {
+	if l := e.join("Pemain E").list(); len(l) != 3 {
 		t.Fatalf("%+v", l)
 	}
 	ps[0].until("lanjut", func(v *room.View) bool { return !v.Match.Paused })
@@ -343,7 +343,7 @@ func TestPermanentSurvivesRestart(t *testing.T) {
 	if len(kept.Rooms) != 0 {
 		t.Fatalf("%+v", kept)
 	}
-	if l := e.join("Pemain F").list(); len(l) != 2 || l[0].Players != 0 {
+	if l := e.join("Pemain F").list(); len(l) != 3 || l[0].Players != 0 {
 		t.Fatalf("%+v", l)
 	}
 }

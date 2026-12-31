@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Avatar } from "./Avatar";
 import { Card, SIGNS, almostFour, cardName, comboName, copies, isJoker, sortHand } from "./Card";
 import { Arriving, Deal, planDeal, type DealPlan } from "./Deal";
 import { EmoteBar, Floats } from "./Emotes";
 import { Finale } from "./Finale";
-import { ask, request } from "./net";
+import { ask, request, useNet } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
 import { standing, type CardCode, type GameEvent, type Level, type Match, type Reply, type Room } from "./types";
@@ -29,14 +29,11 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
 
   // Lawan diurutkan menurut giliran, mulai dari pemain sesudah kita.
   const others = seats.map((_, i) => (you + 1 + i) % seats.length).slice(0, -1);
-  const from = (seat: number): CSSProperties => {
-    const i = others.indexOf(seat);
-    const x = i < 0 ? 0 : others.length === 1 ? 0 : (i / (others.length - 1)) * 2 - 1;
-    return { "--from-x": `${x * 38}vw`, "--from-y": i < 0 ? "32vh" : "-26vh" } as CSSProperties;
-  };
+  const table = useRef<HTMLElement>(null);
+  const laid = useLaid(match, table, others, you);
 
   return (
-    <main className={`table ${plan ? "dealing" : flip ? "dealt" : ""}`} data-turn={myTurn || undefined}>
+    <main ref={table} className={`table ${plan ? "dealing" : flip ? "dealt" : ""}`} data-turn={myTurn || undefined}>
       {emoting ? (
         <nav>
           <EmoteBar onClose={() => setEmoting(false)} />
@@ -64,12 +61,12 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
 
       <ul className={`opponents n${others.length}`}>
         {others.map((i) => (
-          <Opponent key={seats[i].id} room={room} match={match} seat={i} receivedAt={receivedAt} plan={plan} />
+          <Opponent key={seats[i].id} room={room} match={match} seat={i} receivedAt={receivedAt} plan={plan} laid={laid?.seat === i} />
         ))}
       </ul>
 
       {match.vote && <Vote key={`vote-${match.vote.id}`} room={room} vote={match.vote} receivedAt={receivedAt} />}
-      <Pile room={room} match={match} from={from}>
+      <Pile room={room} match={match} laid={laid}>
         <Floats room={room} />
       </Pile>
       <div className="cue" aria-hidden="true">
@@ -379,8 +376,84 @@ const STARTS: Record<NonNullable<Match["started_by"]>, string> = {
   loser: "kalah tadi, jadi mulai duluan",
 };
 
-/** fly adalah nomor kejadian yang kartunya sedang terbang di meja penonton. */
-export function Pile({ room, match, from, fly, children }: { room: Room; match: Match; from: (seat: number) => CSSProperties; fly?: number; children?: ReactNode }) {
+/** Kartu yang sedang terbang ke tengah meja, dengan letak dan ukuran asalnya. */
+interface Laid {
+  seq: number;
+  seat: number;
+  x: number; // dari tengah meja
+  y: number;
+  scale: number;
+}
+
+const LAID_MS = 1600;
+
+const middle = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+};
+
+/** Letak kartu yang baru dikeluarkan di tangan sendiri, sebelum dicabut dari sana. */
+function inHand(root: Element | null, cards: CardCode[]) {
+  const slots = [...(root?.querySelectorAll<HTMLElement>(".mine .slot") ?? [])];
+  slots.sort((a, b) => Number(b.ariaPressed === "true") - Number(a.ariaPressed === "true")); // kartu kembar: yang dipilih dulu
+  const from = cards.flatMap((c) => {
+    const i = slots.findIndex((el) => el.dataset.code === c);
+    return i < 0 ? [] : slots.splice(i, 1);
+  });
+  if (!from.length) return null;
+  const spots = from.map((el) => middle(el.firstElementChild!));
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+  return { x: mean(spots.map((p) => p.x)), y: mean(spots.map((p) => p.y)), width: (from[0].firstElementChild as HTMLElement).offsetWidth };
+}
+
+/**
+ * Kartu yang baru saja dikeluarkan: dari kursi pemainnya, atau dari tangan
+ * sendiri. Kartu yang sudah ada saat meja dibuka atau tersambung lagi tidak
+ * dihitung, jadi tidak ada yang diputar ulang. Hanya yang terbaru yang terbang.
+ * order adalah kursi menurut urutan tampilnya di atas meja.
+ */
+export function useLaid(match: Match, root: RefObject<HTMLElement | null>, order: number[], you = -1): Laid | null {
+  const { status } = useNet();
+  const top = match.table.at(-1);
+  const id = top ? `${match.no}-${top.seq}` : "";
+  const seen = useRef(id);
+  const missed = useRef(false);
+  const mine = useRef<ReturnType<typeof inHand>>(null);
+  const [laid, setLaid] = useState<Laid | null>(null);
+
+  // Dibaca saat render, karena sesudahnya kartunya sudah tidak ada di tangan.
+  if (top && top.seat === you && id !== seen.current) mine.current = inHand(root.current, top.combo!.cards);
+
+  useEffect(() => {
+    if (status !== "online") missed.current = true;
+  }, [status]);
+
+  useLayoutEffect(() => {
+    const fresh = !missed.current && id !== seen.current;
+    seen.current = id;
+    missed.current = false;
+    const pile = root.current?.querySelector(".pile");
+    if (!fresh || !top || !pile) return;
+    const own = top.seat === you;
+    const seat = root.current!.querySelectorAll(".opponents .ring")[order.indexOf(top.seat)] ?? root.current!.querySelector(".mine .cards");
+    const from = (own && mine.current) || (seat && middle(seat));
+    if (!from) return;
+    const to = middle(pile);
+    const width = pile.querySelector<HTMLElement>(".play[data-depth='0'] .card")?.offsetWidth;
+    const scale = !own ? 0.4 : mine.current && width ? mine.current.width / width : 1;
+    setLaid({ seq: top.seq, seat: top.seat, x: from.x - to.x, y: from.y - to.y, scale });
+  }, [match]);
+
+  useEffect(() => {
+    if (!laid) return;
+    const t = setTimeout(() => setLaid(null), LAID_MS);
+    return () => clearTimeout(t);
+  }, [laid]);
+  return laid;
+}
+
+/** from hanya untuk tutorial, yang mejanya tidak punya kursi lawan. */
+export function Pile({ room, match, from, laid, children }: { room: Room; match: Match; from?: (seat: number) => CSSProperties; laid?: Laid | null; children?: ReactNode }) {
   const plays = match.table.slice(-3);
   const name = (seat: number) => (seat === room.you ? "Kamu" : room.seats[seat].name);
   const top = plays.at(-1);
@@ -389,7 +462,7 @@ export function Pile({ room, match, from, fly, children }: { room: Room; match: 
     <section className="pile" aria-label="Kartu di meja">
       <div className="weave" aria-hidden="true" />
       {plays.map((p, i) => (
-        <Play key={`${match.no}-${p.seq}`} event={p} depth={plays.length - 1 - i} fly={p.seq === fly} style={from(p.seat)} />
+        <Play key={`${match.no}-${p.seq}`} event={p} depth={plays.length - 1 - i} fly={p.seq === laid?.seq} style={from?.(p.seat) ?? (laid ? ({ "--from-x": `${laid.x}px`, "--from-y": `${laid.y}px`, "--from-scale": laid.scale } as CSSProperties) : {})} />
       ))}
       <p className="caption">
         {top ? (
@@ -575,6 +648,7 @@ export function Hand({
               return (
                 <button
                   key={id}
+                  data-code={code}
                   className={`slot ${id === fresh ? "fresh" : ""}`}
                   aria-pressed={on}
                   aria-label={id === fresh ? `${cardName(code)}, baru ditarik` : cardName(code)}

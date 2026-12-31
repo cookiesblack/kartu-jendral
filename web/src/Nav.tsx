@@ -68,7 +68,7 @@ export function Page({ title, className = "", children }: { title?: string; clas
         <SoundToggle label />
         <button className="tool" onClick={() => setOpen(true)} aria-label={guest ? "Login, profil, dan tema" : "Profil dan tema"}>
           <Avatar id={profile!.avatar} />
-          <span>{guest ? "Login" : profile!.name}</span>
+          <span className={guest ? "" : "name"}>{guest ? "Login" : profile!.name}</span>
         </button>
       </header>
       {children}

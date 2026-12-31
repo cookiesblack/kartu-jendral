@@ -8,7 +8,7 @@ import { ask, request, useNet } from "./net";
 import { HowToPlay } from "./Rules";
 import { sounds } from "./sound";
 import { useTheme } from "./theme";
-import { standing, type CardCode, type GameEvent, type Level, type Match, type Reply, type Room } from "./types";
+import { roomName, standing, type CardCode, type GameEvent, type Level, type Match, type Reply, type Room } from "./types";
 import { Dialog, HelpButton, Score, SoundToggle } from "./ui";
 
 /** Nama tingkat lawan komputer. */
@@ -19,7 +19,7 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
   const { match, plan, flip, finish } = useDeal(live);
   const myTurn = match.turn === you;
   const classic = useTheme() === "merah"; // hanya mengubah kepala meja, keadaan meja tetap
-  const [open, setOpen] = useState<"" | "help" | "leave" | "reshuffle">("");
+  const [open, setOpen] = useState<"" | "menu" | "help" | "leave" | "reshuffle">("");
   const [emoting, setEmoting] = useState(false);
   const [stage, setStage] = useStage(match);
   useEffects(room, match);
@@ -47,16 +47,16 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
               Keluar
             </button>
           ) : (
-            <button className="tool" onClick={() => setOpen("leave")}>
+            <button className="icon" onClick={() => setOpen("leave")} aria-label="Keluar">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M19 12H9" />
               </svg>
-              <span>Keluar</span>
             </button>
           )}
           <span className="spacer">
-            {room.mode === "practice" ? "Lawan Komputer" : room.code}
+            {room.mode === "practice" ? "Lawan Komputer" : classic ? room.code : roomName(room.name, seats[room.host]?.name)}
             {room.mode === "practice" && <small>Tingkat {LEVELS[room.level ?? "medium"].toLowerCase()}</small>}
+            {!classic && room.mode !== "practice" && <small>Kode {room.code}</small>}
             {!!room.watchers && <small>{room.watchers} menonton</small>}
           </span>
           {classic ? (
@@ -72,18 +72,17 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
             </>
           ) : (
             <>
-              <button className="tool" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
+              <button className="icon" onClick={() => setEmoting(true)} aria-label="Emotikon">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M3.5 7H7l9.5 10h4M17.5 14l3 3-3 3M3.5 17H7l2.5-2.7M13.5 9.7 16.5 7h4M17.5 4l3 3-3 3" />
+                  <circle cx="12" cy="12" r="8.5" />
+                  <path d="M8.3 14.2c1.7 2.6 5.7 2.6 7.4 0M9 9.5v.3M15 9.5v.3" />
                 </svg>
-                <span>Kocok ulang</span>
               </button>
-              <button className="tool" onClick={() => setEmoting(true)}>
-                <i aria-hidden="true">😂</i>
-                <span>Emotikon</span>
+              <button className="icon" onClick={() => setOpen("menu")} aria-label="Menu meja" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5.5v.01M12 12v.01M12 18.5v.01" strokeWidth="3.4" />
+                </svg>
               </button>
-              <SoundToggle label />
-              <HelpButton label onClick={() => setOpen("help")} />
             </>
           )}
         </nav>
@@ -105,6 +104,20 @@ export function Table({ room, match: live, receivedAt }: { room: Room; match: Ma
       <Hand key={`tangan-${match.no}`} room={room} match={match} receivedAt={receivedAt} />
       {plan && <Deal key={`bagi-${match.no}`} plan={plan} you={you} onDone={finish} />}
 
+      {open === "menu" && (
+        <Dialog title="Menu meja" onClose={() => setOpen("")}>
+          <div className="menu">
+            <button className="tool" disabled={!!match.deal || !!match.result || !!match.vote} onClick={() => setOpen("reshuffle")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3.5 7H7l9.5 10h4M17.5 14l3 3-3 3M3.5 17H7l2.5-2.7M13.5 9.7 16.5 7h4M17.5 4l3 3-3 3" />
+              </svg>
+              <span>Kocok ulang</span>
+            </button>
+            <SoundToggle label />
+            <HelpButton label onClick={() => setOpen("help")} />
+          </div>
+        </Dialog>
+      )}
       {open === "help" && <HowToPlay rules={room.rules} onClose={() => setOpen("")} />}
       {open === "leave" && (
         <Dialog
@@ -360,6 +373,8 @@ export function useTimeLeft(match: { time_left_ms: number }, receivedAt: number)
 
 export function Opponent({ room, match, seat, receivedAt, plan, laid }: { room: Room; match: Match; seat: number; receivedAt: number; plan: DealPlan | null; laid?: boolean }) {
   const s = room.seats[seat];
+  const teras = useTheme() === "teras";
+  const roomy = teras && room.seats.length <= 4; // skor muat di sebelah nama
   const count = match.counts[seat];
   const turn = match.turn === seat;
   const left = useTimeLeft(match, receivedAt);
@@ -383,6 +398,7 @@ export function Opponent({ room, match, seat, receivedAt, plan, laid }: { room: 
             : !s.connected
               ? "Terputus"
               : "";
+  const over = teras && tag === "Pass"; // ditulis di atas avatarnya
   return (
     <li className={[turn && "turn", match.passed[seat] && "passed", !s.connected && "offline", laid && "laid"].filter(Boolean).join(" ")}>
       <span className="ring" style={{ "--part": part } as CSSProperties}>
@@ -390,10 +406,18 @@ export function Opponent({ room, match, seat, receivedAt, plan, laid }: { room: 
         <span className={`count ${count > 0 && count <= 3 ? "low" : ""}`} aria-label={`sisa ${count} kartu`}>
           {plan ? <Arriving plan={plan} seat={seat} /> : count}
         </span>
-        <Score seats={room.seats} seat={s} />
+        {!roomy && <Score seats={room.seats} seat={s} />}
+        {over && <em>Pass</em>}
       </span>
-      <b>{s.name}</b>
-      <small>{tag || (turn ? "Berpikir…" : count > 0 && count <= 3 ? `Sisa ${count}!` : " ")}</small>
+      {teras ? (
+        <b>
+          <span>{s.name}</span>
+          {roomy && <Score seats={room.seats} seat={s} />}
+        </b>
+      ) : (
+        <b>{s.name}</b>
+      )}
+      <small>{over ? "" : tag || (turn ? "Berpikir…" : count > 0 && count <= 3 ? `Sisa ${count}!` : teras ? "" : " ")}</small>
     </li>
   );
 }
@@ -601,6 +625,7 @@ export function Hand({
   const held = !!match.vote; // menunggu jawaban kocok ulang
   const busy = acting || held;
   const wide = useWide();
+  const teras = useTheme() === "teras";
   const left = useTimeLeft(match, receivedAt);
 
   const nudge = useNudge(blink && myTurn && mine.can_pass && !match.answering && !busy && !picked.length, `${match.no}-${match.seq}`, left);
@@ -725,7 +750,7 @@ export function Hand({
               </button>
             )}
             <button className="primary" disabled={!myTurn || busy || !chosen.length || verdict?.ok === false} onClick={() => act("play", chosen.map((c) => c.code))}>
-              Keluarkan
+              Keluarkan{teras && chosen.length > 1 && ` ${chosen.length} kartu`}
             </button>
           </>
         ))}

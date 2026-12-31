@@ -8,7 +8,7 @@ import { ActivePlayers } from "./People";
 import { HowTo, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
 import { TermsText } from "./Terms";
-import { ThemePicker } from "./theme";
+import { ThemePicker, useTheme } from "./theme";
 import { useRules } from "./Tutorial";
 import { roomName, type Level, type Listing, type RulesConfig } from "./types";
 import { BotMark, Dialog, LockIcon, NAME_MAX, PIN_MIN, PinInput, RobotIcon } from "./ui";
@@ -57,7 +57,7 @@ export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () =>
   );
 }
 
-/** Beranda Teras Pantai. Yang Kain Merah ada di Classic.tsx. */
+/** Beranda Teras Pantai. Yang Kain Merah ada di Classic.tsx. Gambarnya jadi latar di styles.css. */
 export function Home() {
   const { go } = useContext(Nav);
   return (
@@ -66,28 +66,30 @@ export function Home() {
         <h2>
           Main kartu Jendral, <span>sama teman atau sendiri.</span>
         </h2>
-        <p>Bukan judol, cuma main kartu.</p>
       </section>
-      <div className="col">
+      <div className="play-box">
         <Solo />
-
-        <RoomDoor title="Main bersama teman" />
-
-        <section className="panel learn">
-          <h2>Baru pertama kali?</h2>
-          <p>Ikuti tutorial singkat, langsung dengan kartu sungguhan.</p>
-          <button onClick={() => setGuide("tutorial")}>Mulai tutorial</button>
-        </section>
+        <RoomDoor />
       </div>
 
       <PublicRooms onAll={() => go("rooms")} />
 
       <ActivePlayers onAll={() => go("players")} />
 
-      <section className="panel looks">
-        <h2>Tampilan</h2>
-        <ThemePicker />
-      </section>
+      <div className="side">
+        <section className="learn">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 6.5C10 5 7 4.5 3.5 4.5V18c3.5 0 6.5.5 8.5 2 2-1.5 5-2 8.5-2V4.5C17 4.5 14 5 12 6.5ZM12 6.5V20" />
+          </svg>
+          <h2>Baru pertama kali?</h2>
+          <p>Tutorial singkat dengan kartu</p>
+          <button onClick={() => setGuide("tutorial")}>Mulai</button>
+        </section>
+        <section className="looks">
+          <h2>Tampilan</h2>
+          <ThemePicker />
+        </section>
+      </div>
       <InstallNotice />
     </Page>
   );
@@ -171,8 +173,8 @@ export function Solo() {
   );
 }
 
-/** Membuat room baru, atau masuk memakai kode. */
-export function RoomDoor({ title }: { title: string }) {
+/** Membuat room baru, atau masuk memakai kode. Tanpa title: bentuk ringkas di beranda Teras Pantai. */
+export function RoomDoor({ title }: { title?: string }) {
   const { profile, status } = useNet();
   const rules = useRules();
   const [code, setCode] = useState("");
@@ -186,9 +188,10 @@ export function RoomDoor({ title }: { title: string }) {
   return (
     <>
       <section className="panel first">
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         <button className="primary" disabled={off} onClick={() => setOpen(true)}>
           Buat room baru
+          {!title && <small>Main bersama teman</small>}
         </button>
         <form
           className="join"
@@ -197,6 +200,7 @@ export function RoomDoor({ title }: { title: string }) {
             wait(enterRoom(code));
           }}
         >
+          {!title && <span aria-hidden="true">Punya kode?</span>}
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5))}
@@ -258,6 +262,7 @@ export function RoomsPage({ page, onPage, onBack }: PageProps) {
 
 function RoomList({ rooms }: { rooms: Listing[] | null }) {
   const { status } = useNet();
+  const theme = useTheme();
   const [busy, setBusy] = useState(false);
   const off = busy || status !== "online";
   const enter = (code: string, watch: boolean) => {
@@ -266,6 +271,14 @@ function RoomList({ rooms }: { rooms: Listing[] | null }) {
   };
   if (!rooms) return <p className="quiet left">Memuat daftar…</p>;
   if (rooms.length === 0) return <p className="quiet left">Belum ada room publik. Buat satu supaya orang lain bisa masuk.</p>;
+  if (theme === "teras")
+    return (
+      <ul className="tables">
+        {rooms.map((r) => (
+          <RoomCard key={r.code} room={r} off={off} enter={enter} />
+        ))}
+      </ul>
+    );
   return (
     <ul className="rooms">
       {rooms.map((r) => (
@@ -299,6 +312,54 @@ function RoomList({ rooms }: { rooms: Listing[] | null }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Kartu room di Teras Pantai: mejanya dari atas, dengan kursi yang terisi dan yang masih kosong. */
+function RoomCard({ room: r, off, enter }: { room: Listing; off: boolean; enter: (code: string, watch: boolean) => void }) {
+  const name = roomName(r.name, r.host.name);
+  const far = Math.ceil(r.max / 2); // kursi di sisi atas meja
+  const chairs = Array.from({ length: r.max }, (_, i) => (
+    <i key={i} className={i < r.players ? "taken" : ""}>
+      {i === 0 && r.players > 0 && !r.permanent && <Avatar id={r.host.avatar} />}
+    </i>
+  ));
+  return (
+    <li>
+      <div className="seating" aria-hidden="true">
+        <div>{chairs.slice(0, far)}</div>
+        <span>
+          <u />
+          <u />
+          <u />
+        </span>
+        <div>{chairs.slice(far)}</div>
+      </div>
+      <b>
+        <span>{name}</span>
+        {r.locked && <LockIcon />}
+        {r.computers && <BotMark />}
+      </b>
+      <small>
+        {r.players} dari {r.max}
+        {r.can_join || !r.can_watch ? " pemain" : r.state === "full" ? ", penuh" : ", sedang main"}
+        {r.packs > 1 && `, ${r.packs} pack`}
+      </small>
+      {r.name && !r.permanent && <small className="also">Dibuat {r.host.name}</small>}
+      <div className="doors">
+        {r.can_join && (
+          <button disabled={off} onClick={() => enter(r.code, false)} aria-label={`Masuk ${name}`}>
+            {r.state === "open" ? "Masuk" : "Kembali"}
+          </button>
+        )}
+        {r.can_watch && (
+          <button className={r.can_join ? "watch-it also" : "watch-it"} disabled={off} onClick={() => enter(r.code, true)} aria-label={`Tonton ${name}`}>
+            Tonton
+          </button>
+        )}
+        {!r.can_join && !r.can_watch && <button disabled>{r.state === "full" ? "Penuh" : "Sedang main"}</button>}
+      </div>
+    </li>
   );
 }
 

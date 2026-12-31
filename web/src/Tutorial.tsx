@@ -5,6 +5,7 @@ import { dismissNotice, loadLessons, loadPresets, notify, playEasy, setGuide, tr
 import { sounds } from "./sound";
 import { Hand, Pile, type Dealer } from "./Table";
 import type { CardCode, GameEvent, Lesson, Match, Room, RulesConfig } from "./types";
+import { useTheme } from "./theme";
 import { SoundToggle } from "./ui";
 
 function Fan({ cards }: { cards: CardCode[] }) {
@@ -144,8 +145,9 @@ function Closing({ title, text, children, cards = ["KC", "AH", "2S", "JR"] }: { 
 
 function Finished({ onRepeat }: { onRepeat: () => void }) {
   const { room } = useNet();
+  const classic = useTheme() === "merah";
   return (
-    <Closing title="Kamu siap main!" text="Cara mainnya bisa dibuka lagi kapan saja lewat tanda tanya di atas.">
+    <Closing title="Kamu siap main!" text={`Cara mainnya bisa dibuka lagi kapan saja lewat ${classic ? "tanda tanya di atas" : "menu Cara main"}.`}>
       {room ? (
         <button className="primary" onClick={() => setGuide("")}>
           Kembali ke room

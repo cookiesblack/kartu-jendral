@@ -5,6 +5,7 @@ import { ListPage, PanelHead, type PageProps } from "./List";
 import { Page, PeopleTabs } from "./Nav";
 import { ask, loadPeople, notify, useFresh, useNet } from "./net";
 import { sounds } from "./sound";
+import { useTheme } from "./theme";
 import type { DuelOffer, People, Person } from "./types";
 import { Dialog } from "./ui";
 
@@ -47,6 +48,7 @@ const useSeed = () => useState(() => Math.floor(Math.random() * 2 ** 32))[0];
 /** Pemain yang bisa diajak duel, disegarkan selama beranda terbuka. */
 export function ActivePlayers({ onAll }: { onAll: () => void }) {
   const { status } = useNet();
+  const row = useTheme() === "teras";
   const seed = useSeed();
   const [limit, setLimit] = useState(ACTIVE_STEP);
   const active = useFresh("active", 4000, { seed, limit })?.active;
@@ -54,7 +56,7 @@ export function ActivePlayers({ onAll }: { onAll: () => void }) {
     <section className="panel">
       <PanelHead title="Pemain aktif" onAll={onAll} />
       {/* {active?.computers && <p className="quiet left">Sebagian pemain di daftar ini komputer.</p>} */}
-      <PlayerList players={active?.players} />
+      <PlayerList players={active?.players} row={row} />
       {active?.more && (
         <button disabled={status !== "online" || active.players.length < limit} onClick={() => setLimit(limit + ACTIVE_STEP)}>
           Muat lagi
@@ -75,7 +77,8 @@ export function PlayersPage({ page, onPage, onBack }: PageProps) {
   );
 }
 
-function PlayerList({ players }: { players?: Person[] }) {
+/** row: berjajar sebagai avatar, di beranda Teras Pantai. */
+function PlayerList({ players, row }: { players?: Person[]; row?: boolean }) {
   const { status, people, googleURL } = useNet();
   const [login, setLogin] = useState<Person | null>(null); // yang ingin ditantang tamu
   // Kode hanya perlu dilihat kalau ada nama yang sama.
@@ -87,21 +90,21 @@ function PlayerList({ players }: { players?: Person[] }) {
       ) : players.length === 0 ? (
         <p className="quiet left">Belum ada pemain lain yang siap duel.{googleURL && " Yang tampil di sini pemain yang sudah login Google."}</p>
       ) : (
-        <ul className="people">
+        <ul className={row ? "faces" : "people"}>
           {players.map((p) => (
             <li key={p.code}>
               <Avatar id={p.avatar} />
               <span className="who">
                 <b>{p.name}</b>
-                <small>{twin(p) ? p.code : "Siap duel"}</small>
+                {(!row || twin(p)) && <small>{twin(p) ? p.code : "Siap duel"}</small>}
               </span>
               {people && !people.member ? (
                 <button onClick={() => setLogin(p)} aria-label={`Ajak ${p.name} duel`}>
-                  Ajak duel
+                  {row ? "Duel" : "Ajak duel"}
                 </button>
               ) : (
                 <button disabled={status !== "online"} onClick={() => ask("challenge", { player: p.code })} aria-label={`Ajak ${p.name} duel`}>
-                  Ajak duel
+                  {row ? "Duel" : "Ajak duel"}
                 </button>
               )}
             </li>

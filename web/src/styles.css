@@ -574,7 +574,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 .themes .merah { background: linear-gradient(135deg, #6b2530 50%, #f0b43c 0); }
 
 /*
- * Susunan Teras Pantai: kepala, menu utama, dan beranda tiga kolom. Kelas di
+ * Susunan Teras Pantai: kepala, menu utama, beranda, dan meja. Kelas di
  * bagian ini hanya dipakai komponen tema itu, jadi tidak menyentuh Kain Merah.
  */
 /* Kepala dan menu utama. Di HP menunya menempel di bawah layar. */
@@ -585,6 +585,9 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 .masthead { display: flex; align-items: center; gap: 4px; min-height: 60px; }
 .masthead .avatar { width: 30px; height: 30px; }
 .masthead .tool span { max-width: 58px; overflow: hidden; text-overflow: ellipsis; }
+.masthead .tool:has(.name) .avatar { width: 38px; height: 38px; }
+.masthead .tool:is([aria-pressed], :has(.name)) { min-width: 44px; }
+.masthead .tool[aria-pressed] span, .masthead .name { display: none; }
 .home .masthead .wordmark { flex: 1; min-width: 0; grid-template-columns: 46px auto; justify-content: start; column-gap: 8px; margin: 0; font-size: min(25px, calc((100vw - 194px) / 6.35)); }
 .masthead .wordmark img { width: 46px; }
 .masthead .wordmark small { margin-top: 3px; font-size: min(13px, 3.4vw); }
@@ -607,41 +610,107 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 .tabbed .install { bottom: calc(80px + env(safe-area-inset-bottom)); }
 .tabbed:has(.install) { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
 
-/* Beranda. Di HP kolom pertama melebur, supaya ajakan tutorial turun ke bawah daftar. */
-.hero { margin: 0 -16px; }
-.hero h2, .hero p { display: none; }
-.col { display: contents; }
-.learn, .looks { order: 1; }
-@media (max-width: 999px) { .front .also { display: none; } }
+/*
+ * Beranda. Gambar teras memenuhi lebar layar di belakang kepala, --laut
+ * tingginya. Panel main menutupi tepi bawahnya, jadi .hero hanya memberi jarak.
+ */
+.front { --laut: min(70vw, 330px); --tepi: max(16px, calc(50% - 204px)); position: relative; isolation: isolate; max-width: none; padding-inline: var(--tepi); overflow-x: clip; }
+.front::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: calc(var(--laut) + env(safe-area-inset-top)); }
+.hero { height: calc(var(--laut) - 116px); }
+.hero h2 { display: none; }
+.play-box { position: relative; display: grid; gap: 8px; padding: 12px; border-radius: 26px; background: var(--marun); }
+.play-box .panel.first { gap: 10px; padding: 0; border: 0; background: none; box-shadow: none; }
+.play-box .primary { min-height: 62px; line-height: 1.15; }
+.play-box .primary::before { content: "+ "; }
+.play-box .primary small { display: block; font-size: 13px; font-weight: 500; }
+.play-box .join { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0; }
+.play-box .join > span { padding: 0 12px 0 6px; font-weight: 600; white-space: nowrap; }
+.play-box .join input { min-width: 0; min-height: 44px; padding-right: 4px; border-right: 0; border-radius: 14px 0 0 14px; font-size: 16px; }
+.play-box .join button { min-height: 44px; border-left: 0; border-radius: 0 14px 14px 0; background: var(--isian); }
+.play-box .join:focus-within input { outline-offset: -2px; }
+.front > .panel { min-width: 0; padding: 8px 0 0; border-radius: 0; background: none; }
+.front > .panel h2 { font-size: 21px; font-weight: 800; }
+.front > .panel > button { justify-self: center; padding: 0 20px; border: 0; }
+.side { display: grid; gap: 16px; }
+.learn { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; padding: 14px; border-radius: 20px; }
+.learn svg { grid-row: 1 / 3; width: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.learn h2 { align-self: end; font-size: 18px; line-height: 1.25; font-weight: 800; }
+.learn p { grid-column: 2; align-self: start; font-size: 14px; line-height: 1.3; }
+.learn button { grid-area: 1 / 3 / 3; }
+.looks { display: grid; grid-template-columns: auto minmax(0, 270px); justify-content: space-between; align-items: center; gap: 14px; }
+.looks h2 { font-size: 17px; }
+.looks .themes { gap: 4px; padding: 4px; border-radius: 15px; }
+.looks .themes button { min-height: 40px; padding: 0 4px; border: 0; border-radius: 11px; font-size: 15px; }
+.looks .themes i { display: none; }
+
+/* Kartu room: meja kayu dari atas dengan kursinya */
+.tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 12px; }
+.tables li { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 16px 10px 10px; border-radius: 20px; background: var(--marun); text-align: center; }
+.tables b { display: flex; align-items: center; justify-content: center; max-width: 100%; min-height: 24px; margin-top: 10px; font-size: 16px; line-height: 1.25; }
+.tables b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+.tables b > .lock { flex: none; }
+.tables b > .bot-mark { margin: -10px -10px -10px -6px; }
+.tables small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--redup); }
+.seating { display: grid; justify-items: center; gap: 2px; }
+.seating > div { display: flex; gap: 8px; min-height: 22px; }
+.seating i { width: 22px; height: 22px; border: 1.5px dashed var(--garis); border-radius: 50%; overflow: hidden; }
+.seating .taken { border: 0; }
+.seating > span { display: flex; justify-content: center; align-items: center; min-width: 64px; width: calc(100% + 18px); height: 32px; border-radius: 11px; }
+.seating u { width: 11px; height: 15px; margin: 0 -1.5px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 .5px #0003; }
+.doors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; width: 100%; margin-top: auto; padding-top: 10px; }
+.doors button { min-width: 0; min-height: 40px; padding: 0 4px; border-radius: 12px; font-size: 15px; }
+.front .tables .also { display: none; }
+/* Di HP kartu room digeser ke samping, sampai ke tepi layar. */
+@media (max-width: 999px) {
+  .front .tables { display: flex; margin: -4px calc(var(--geser) * -1) -8px; padding: 4px var(--geser) 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--geser); scrollbar-width: none; --geser: max(16px, calc(50vw - 204px)); }
+  .front .tables li { flex: 0 0 142px; scroll-snap-align: start; }
+}
+@media (min-width: 600px) and (max-width: 999px) { .front { --tepi: max(16px, calc(50% - 284px)); } .front .tables { --geser: max(16px, calc(50vw - 284px)); } }
+/* Layar lebar menampilkan dua baris, sisanya di Lihat semua. */
+@media (min-width: 1000px) { .front .tables li:nth-child(n + 13) { display: none; } }
+
+/* Pemain aktif di beranda */
+.faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 8px; }
+.faces li { display: grid; justify-items: center; align-content: start; min-width: 0; text-align: center; }
+.faces .avatar { width: min(54px, 100%); }
+.faces .who { display: grid; width: 100%; margin: 4px 0 6px; line-height: 1.25; }
+.faces b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.faces small { font-size: 12px; color: var(--redup); }
+.faces button { width: 100%; max-width: 76px; min-height: 38px; margin-top: auto; padding: 0; border-radius: 12px; font-size: 15px; }
+@media (min-width: 600px) { .faces { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); } }
+
+/* Menu meja, dan nama lawan dengan skornya */
+.menu { display: grid; gap: 8px; }
+.menu .tool { grid-template-columns: 28px 1fr; justify-items: start; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border-radius: 16px; font-size: 17px; }
 
 @media (min-width: 760px) { .tabbed { justify-content: flex-start; } }
-/* Layar lebar: menu pindah ke baris atas, beranda jadi tiga kolom. */
+/* Layar lebar: menu pindah ke baris atas, gambar teras di kanan panel main. */
 @media (min-width: 1000px) {
-  .tabbed { max-width: 1240px; padding: 8px 24px 32px; }
+  .tabbed { max-width: 1240px; padding: 12px 24px 32px; }
   .titled > :not(.masthead), .titled .title { width: 100%; max-width: 712px; margin-inline: auto; }
   .masthead { flex-wrap: wrap; gap: 8px; }
   .masthead .wordmark, .titled .wordmark { display: grid; }
   .home .masthead .wordmark { flex: none; font-size: 24px; }
+  .masthead .name { display: inline; }
+  .masthead .tool { grid-auto-flow: column; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px 0 8px; font-size: 16px; }
+  .masthead .tool[aria-pressed] { padding: 0 11px; }
+  .masthead .tool span { max-width: 130px; }
   .titled .title { order: 1; flex: 1 0 100%; }
-  .tabs { position: static; display: flex; justify-content: center; flex: 1; padding: 0; background: none; box-shadow: none; }
-  .tabs button { grid-auto-flow: column; align-items: center; gap: 0; min-height: 44px; padding: 0 14px 0 2px; border-radius: 22px; font-size: 16px; white-space: nowrap; }
+  .tabs { position: static; display: flex; margin-inline: auto; padding: 5px; border-radius: 28px; }
+  .tabs button { grid-auto-flow: column; align-items: center; gap: 0; min-height: 42px; padding: 0 14px 0 2px; border-radius: 21px; font-size: 16px; white-space: nowrap; }
   .tabs span { width: 40px; }
   .tabs [aria-current] { background: var(--kain); }
-  .front { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; align-items: start; gap: 20px; }
-  .front > .masthead, .front > .hero, .front > .looks { grid-column: 1 / -1; }
-  .col { display: grid; gap: 16px; }
-  .learn { order: 0; }
-  .hero { display: grid; align-content: center; gap: 10px; margin: 0; border-radius: 24px; }
-  .hero h2, .hero p { display: block; }
-  .hero h2 { font-size: 40px; line-height: 1.15; font-weight: 800; }
+  .front { --laut: 470px; --tepi: max(24px, calc(50% - 596px)); max-width: none; padding-inline: var(--tepi); display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-content: start; gap: 20px 40px; }
+  .front > :not(.panel ~ .panel, .side) { grid-column: 1 / -1; }
+  .hero { height: auto; margin-top: 16px; }
+  .hero h2 { display: block; font-size: clamp(29px, 2.6vw, 37px); line-height: 1.25; font-weight: 800; }
   .hero h2 span { display: block; }
-  .hero p { font-size: 18px; color: var(--redup); }
-  .looks { grid-template-columns: 1fr 380px; align-items: center; }
-  .front .rooms { max-height: 356px; }
+  .play-box { width: min(430px, 38vw); margin-bottom: 20px; }
+  .side { align-content: start; }
 }
 /* Satu kolom cukup lebar untuk tablet tegak */
 @media (min-width: 600px) and (max-width: 999px) { .tabbed { max-width: 600px; } }
-@media (max-height: 520px) and (min-width: 600px) { .table .tool span { display: none; } }
+@media (max-height: 520px) and (max-width: 999px) { .front { --laut: 220px; } }
 
 /*
  * Teras Pantai: warna logo dan banner. Laut dan pasir yang terang, meja kayu
@@ -683,8 +752,28 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 /* Baloo 2 lebih lebar dari Saira yang dirapatkan. */
 [data-theme="teras"] .wordmark { font-size: min(44px, calc((100vw - 108px) / 7.8)); }
 [data-theme="teras"] .home .masthead .wordmark { font-size: min(24px, calc((100vw - 174px) / 7.8)); }
-[data-theme="teras"] .hero { height: min(41vw, 210px); background: linear-gradient(#f1e1cb, #f1e1cb00 26px), url("./suasana.webp") 50% 30% / cover; }
-[data-theme="teras"] .hero + .col .vs { position: relative; margin-top: -38px; }
+[data-theme="teras"] .front .masthead { background: none; }
+[data-theme="teras"] .front::before { background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), url("./suasana.webp") 50% 70% / cover; }
+[data-theme="teras"] .play-box { box-shadow: 0 6px 24px #17324d24; }
+[data-theme="teras"] .play-box .primary { border-radius: 16px; }
+[data-theme="teras"] .play-box .join :is(input, button) { border-color: #d3e4df; }
+[data-theme="teras"] .play-box .join button { color: #1b5f61; opacity: 1; }
+[data-theme="teras"] .play-box .join button:disabled { color: var(--redup); }
+[data-theme="teras"] .front > .panel { border: 0; box-shadow: none; }
+[data-theme="teras"] .front > .panel > button { color: #1b5f61; }
+[data-theme="teras"] .learn { background: #f1e1cb; }
+[data-theme="teras"] .learn button { border-color: #17324d; border-radius: 13px; background: #17324d; color: #fff; }
+[data-theme="teras"] .looks .themes { background: #d5e6e2; }
+[data-theme="teras"] .looks .themes button { color: var(--redup); }
+[data-theme="teras"] .looks .themes [aria-checked="true"] { background: #fff; color: #1b5f61; }
+[data-theme="teras"] .tables li { box-shadow: 0 2px 10px #17324d1a; }
+[data-theme="teras"] .panel:not(.front > *) .tables li { border: 1px solid #d3e4df; box-shadow: none; }
+[data-theme="teras"] .seating > span { background: linear-gradient(#d9a36b, #c48a52); box-shadow: 0 2px 0 #8a5a33; }
+[data-theme="teras"] .seating .taken { background: radial-gradient(circle at 50% 39%, #1f7a75 0 4px, #0000 4.6px), radial-gradient(circle at 50% 104%, #1f7a75 0 8px, #0000 8.6px), #bfe0da; }
+[data-theme="teras"] .doors button:not(.watch-it) { border-color: transparent; background: #dceeea; color: #1b5f61; }
+[data-theme="teras"] .doors .watch-it { border-radius: 12px; }
+[data-theme="teras"] .faces button { background: #fff; color: #1b5f61; }
+[data-theme="teras"] .menu .tool { background: #eef6f4; color: #17324d; }
 [data-theme="teras"] .vs h2 button { min-height: 56px; border-color: #b93f2a; border-radius: 16px; background: #c4432d; color: #fff; font-size: 18px; }
 [data-theme="teras"] .vs h2 .robot { color: #fff; }
 [data-theme="teras"] .tabs { box-shadow: 0 -2px 16px #17324d24; }
@@ -702,13 +791,31 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .cover { background: #e9f3f0f5; }
 [data-theme="teras"] .coach.done { background: #1f6b4a; }
 
-/* Meja kayu bundar, tikar anyam, dan kartu sendiri di alas putih */
-[data-theme="teras"] .table { background: repeating-linear-gradient(#cbe3dd 0 60px, #d5e9e4 60px 120px); }
-[data-theme="teras"] .table > nav { background: #fff; box-shadow: 0 1px 6px #17324d24; }
-[data-theme="teras"] .opponents { position: relative; z-index: 2; }
-[data-theme="teras"] .opponents b { padding: 0 10px; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px #0002; }
+/*
+ * Pemain duduk di meja kayu besar: tepi jauhnya setinggi kursi lawan (--tepi),
+ * kartu sendiri di atas kayu, tombolnya di alas putih.
+ */
+[data-theme="teras"] .table { --turun: clamp(0px, calc((100dvh - 700px) * .25), 30px); --tepi: calc(90px + var(--turun)); position: relative; isolation: isolate; padding-bottom: 0; background: repeating-linear-gradient(#cbe3dd 0 58px, #bfd9d3 58px 60px); }
+[data-theme="teras"] .table::before { content: ""; position: absolute; z-index: -1; top: calc(var(--tepi) + env(safe-area-inset-top)); left: 50%; width: 190vw; height: max(190vw, 100%); translate: -50% 0; border-radius: 50%; background: repeating-linear-gradient(#0000 0 56px, #8a5a2f33 56px 57px), linear-gradient(#d9a36b, #c48a52); box-shadow: inset 0 0 0 8px #d9a36b, inset 0 0 0 10px #f3d3a566, 0 -3px 12px #5a341833; }
+[data-theme="teras"] .table > nav { gap: 8px; padding: 6px 12px; }
+[data-theme="teras"] .table > nav:has(.emotes) { background: #fff; box-shadow: 0 1px 6px #17324d24; }
+[data-theme="teras"] .table > nav > :is(.icon, .link) { flex: none; min-height: 44px; border-radius: 14px; background: #fff; color: #17324d; box-shadow: 0 2px 6px #17324d24; }
+[data-theme="teras"] .table > nav > .icon { width: 44px; padding: 10px; }
+[data-theme="teras"] .table > nav > .link { padding: 0 12px; }
+[data-theme="teras"] .table .spacer { color: #17324d; font-family: "Baloo 2", system-ui, sans-serif; font-size: 17px; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
+[data-theme="teras"] .table .spacer small { display: inline; font-family: system-ui, sans-serif; }
+[data-theme="teras"] .table .spacer small:first-of-type::before { content: "\A"; white-space: pre; }
+[data-theme="teras"] .table .spacer small + small::before { content: ", "; white-space: normal; }
+[data-theme="teras"] .opponents { position: relative; z-index: 2; margin-top: var(--turun); }
+[data-theme="teras"] .opponents b { display: flex; align-items: center; gap: 5px; padding: 1px 10px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px #0002; }
+[data-theme="teras"] .opponents b > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+[data-theme="teras"] .opponents b .score { min-width: 0; padding: 0; background: none; color: #1b5f61; box-shadow: none; line-height: 20px; }
+[data-theme="teras"] .opponents b .score.top { padding: 0 6px; margin-right: -6px; background: var(--kuningan); color: #fff; }
+[data-theme="teras"] .opponents .laid b .score { background: none; color: #fff; }
+[data-theme="teras"] .ring em { position: absolute; inset: 0; display: grid; place-items: center; font: 700 15px "Baloo 2", system-ui, sans-serif; color: #fff; }
 [data-theme="teras"] .opponents .laid b { background: var(--kuningan); box-shadow: 0 0 0 3px var(--kuningan); }
-[data-theme="teras"] .opponents small { padding: 1px 8px; border-radius: 8px; color: #33495f; }
+[data-theme="teras"] .opponents small { margin-top: 3px; padding: 1px 8px; border-radius: 9px; background: #fff; color: #33495f; }
+[data-theme="teras"] .opponents small:empty { visibility: hidden; }
 [data-theme="teras"] .opponents .turn small { color: #8f2c1a; font-weight: 700; }
 [data-theme="teras"] .ring { background: #fff; box-shadow: 0 2px 6px #0002; }
 [data-theme="teras"] .turn .ring { background: conic-gradient(var(--merah) calc(var(--part) * 360deg), #fff 0); }
@@ -717,15 +824,20 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .score.top { background: var(--kuningan); color: #fff; }
 [data-theme="teras"] .clock { background: var(--redam); }
 [data-theme="teras"] .clock.low { background: var(--merah); }
-[data-theme="teras"] .pile::before { content: ""; position: absolute; inset: -30px 2% 6px; max-width: 900px; margin: 0 auto; border-radius: 50% / 46%; background: repeating-linear-gradient(#0000 0 43px, #8a5a2f40 43px 44px), linear-gradient(#d9a36b, #c48a52); box-shadow: 0 7px 0 #7e4f2c; }
-[data-theme="teras"] .weave { --anyam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M6 1l5 5-5 5-5-5z' fill='%231f7a75'/%3E%3Cpath d='M6 4l2 2-2 2-2-2z' fill='%23fbf1de'/%3E%3C/svg%3E"); inset: 9% 9% 7%; max-width: 620px; border: 0; border-radius: 20px; opacity: 1; background: var(--anyam) 50% 7px / 12px 12px round no-repeat, var(--anyam) 50% calc(100% - 7px) / 12px 12px round no-repeat, #fbf1de; box-shadow: 0 3px 8px #5a341855; }
+[data-theme="teras"] .weave { --anyam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M6 1l5 5-5 5-5-5z' fill='%231f7a75'/%3E%3Cpath d='M6 4l2 2-2 2-2-2z' fill='%23fbf1de'/%3E%3C/svg%3E"); inset: 3% 9%; max-width: 620px; border: 0; border-radius: 26px; opacity: 1; background: var(--anyam) 50% 9px / 12px 12px round no-repeat, var(--anyam) 50% calc(100% - 9px) / 12px 12px round no-repeat, #fbf1de; box-shadow: 0 3px 8px #5a341855; }
 [data-theme="teras"] .caption { color: #17324d; text-shadow: none; }
 [data-theme="teras"] .float small { background: #17324dd9; color: #fff; }
-[data-theme="teras"] .mine { padding-top: 6px; border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -2px 14px #17324d26; }
-[data-theme="teras"] .mine.turn .status { border-radius: 14px; background: #dceeea; }
-[data-theme="teras"] .mine.turn .line { color: #1b5f61; }
-[data-theme="teras"] .status .ok { color: #1f6b4a; }
-[data-theme="teras"] .status .no { color: var(--bahaya); }
+[data-theme="teras"] .mine { padding-bottom: 0; }
+[data-theme="teras"] .status { margin: 0 2px; padding: 0 4px 0 10px; border-radius: 16px; background: #ffffffe6; }
+[data-theme="teras"] .mine.turn .status { background: #17324d; }
+[data-theme="teras"] .mine.turn .status :is(.line, .clock) { color: #fff; }
+[data-theme="teras"] .mine.turn .status .link { color: #cfe6e1; }
+[data-theme="teras"] .mine.turn .clock:not(.low) { background: #ffffff26; }
+[data-theme="teras"] .mine.turn .status .ok { color: #a9e6cf; }
+[data-theme="teras"] .mine.turn .status .no { color: #ffb9ab; }
+[data-theme="teras"] .cards { padding: 18px 0 10px; }
+[data-theme="teras"] .actions { margin-inline: -8px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -2px 14px #17324d26; }
+[data-theme="teras"] .watching { margin-top: 6px; padding-bottom: calc(18px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: #fff; box-shadow: 0 -2px 14px #17324d26; }
 [data-theme="teras"] .card.dim::after { background: #dfeae873; }
 [data-theme="teras"] .actions button { border-radius: 16px; background-color: #fff; }
 [data-theme="teras"] .actions .primary { background: var(--kuningan); }
@@ -733,7 +845,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .actions .declare { background: var(--merah); border-color: #8f2c1a; color: #fff; }
 [data-theme="teras"] .back { border-color: #fff; background: repeating-conic-gradient(from 45deg, #3b9a93 0 25%, #1f7a75 0 50%) 50% / calc(var(--card) * .2) calc(var(--card) * .2); }
 [data-theme="teras"] .deal .note b { color: #17324d; }
-[data-theme="teras"] .deal .note small { color: #33495f; }
+[data-theme="teras"] .deal .note small { color: #17324d; }
 @keyframes blink-teras { to { background-color: #dceeea; border-color: #1f7a75; color: #1b5f61; box-shadow: 0 0 0 4px #1f7a7540; } }
 
 /* Akhir permainan: warna laut, tanpa emas */
@@ -747,18 +859,40 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .finale.lose.jendral { background: #3b1c1cf7; }
 [data-theme="teras"] .finale.lose.jendral strong { color: #ff9a85; }
 
-/* Lawan di samping duduk sedikit lebih rendah, mengikuti meja */
+@media (min-width: 360px) and (max-width: 759px) and (min-height: 700px) { [data-theme="teras"] .table { --card: 64px; } }
+/* Lawan di samping duduk lebih rendah, mengikuti tepi meja */
 @media (max-width: 759px) and (min-height: 700px) {
-  [data-theme="teras"] .opponents.n3 li:not(:nth-child(2)) { translate: 0 26px; }
+  [data-theme="teras"] .play { --big: 78px; }
+  [data-theme="teras"] .opponents.n3 li:not(:nth-child(2)) { translate: 0 34px; }
+  [data-theme="teras"] .opponents.n3 ~ .pile { margin-top: 24px; }
+}
+@media (min-width: 760px) {
+  [data-theme="teras"] .table { --turun: 0px; --tepi: 74px; }
+  [data-theme="teras"] .table::before { width: 124vw; height: 150%; }
+  [data-theme="teras"] .table > nav { padding: 8px 20px 0; }
+  [data-theme="teras"] .opponents { margin-top: -36px; }
+  [data-theme="teras"] .mine { padding-bottom: 16px; }
+  [data-theme="teras"] .status { max-width: 760px; margin-inline: auto; }
+  [data-theme="teras"] .actions { margin: 8px auto 0; padding: 10px; border-radius: 26px; }
+  [data-theme="teras"] .watching { max-width: 640px; margin-bottom: 16px; border-radius: 24px; }
 }
 @media (min-width: 760px) and (min-height: 700px) {
-  [data-theme="teras"] .opponents { margin-top: 10px; }
+  [data-theme="teras"] .table { --tepi: 112px; }
+  [data-theme="teras"] .opponents { margin-top: 6px; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  [data-theme="teras"] .table { --turun: 0px; --tepi: 48px; }
+  [data-theme="teras"] .opponents { margin-top: -46px; }
+  [data-theme="teras"] .cards { padding: 14px 0 0; }
+  [data-theme="teras"] .mine { padding-bottom: env(safe-area-inset-bottom); }
+  [data-theme="teras"] .actions { margin-top: 2px; padding: 6px; }
+  [data-theme="teras"] .status { min-height: 32px; }
 }
 @media (min-width: 1000px) {
-  [data-theme="teras"] .masthead { margin: 0; padding: 8px 0; background: none; }
+  [data-theme="teras"] .masthead { margin: 0; padding: 0; background: none; }
   [data-theme="teras"] .masthead .wordmark small { color: #33495f; }
-  [data-theme="teras"] .hero { height: 280px; padding: 0 48px; background: linear-gradient(90deg, #f1e1cb calc(100% - 670px), #f1e1cb00 calc(100% - 560px)), url("./suasana.webp") 100% 50% / auto 100% no-repeat, #f1e1cb; }
-  [data-theme="teras"] .hero p { color: #17324d; }
-  [data-theme="teras"] .hero + .col .vs { margin-top: 0; }
-  [data-theme="teras"] .tabs { box-shadow: none; }
+  [data-theme="teras"] .masthead .tool { border-radius: 24px; background: #fffffff0; box-shadow: 0 2px 8px #17324d1c; }
+  [data-theme="teras"] .tabs { box-shadow: 0 2px 8px #17324d1c; }
+  /* Gambarnya di kanan, melebur ke pasir di kiri dan ke latar di bawah. */
+  [data-theme="teras"] .front::before { --lebar: clamp(560px, 60vw, 1000px); background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), linear-gradient(90deg, #f1e1cb calc(100% - var(--lebar) + 2px), #f1e1cb00 calc(100% - var(--lebar) + 8vw)), url("./suasana.webp") 100% 100% / var(--lebar) auto no-repeat, #f1e1cb; }
 }

@@ -626,9 +626,7 @@ type Listing struct {
 	Computers bool `json:"computers,omitempty"`
 }
 
-const maxListings = 50
-
-// PublicRooms mendaftar room publik untuk p, yang bisa dimasuki lebih dulu.
+// PublicRooms mendaftar semua room publik untuk p, yang bisa dimasuki lebih dulu.
 // Room permanen selalu di atas, juga saat kosong. Room lain yang tanpa pemain
 // tersambung dan room yang pernah mengeluarkan p tidak
 // ditampilkan.
@@ -666,7 +664,7 @@ func (m *Manager) PublicRooms(p Player) []Listing {
 		// Yang hampir penuh lebih dulu, supaya cepat bisa mulai.
 		return cmp.Or(cmp.Compare(a.Max-a.Players, b.Max-b.Players), cmp.Compare(a.Code, b.Code))
 	})
-	return append(top, out[:min(len(out), maxListings)]...)
+	return append(top, out...)
 }
 
 func (r *Room) listing(p Player) (Listing, bool) {

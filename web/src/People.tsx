@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Avatar } from "./Avatar";
 import { LoginPrompt } from "./Google";
-import { ask, loadPeople, notify, request, useNet } from "./net";
+import { ListPage, PanelHead, type PageProps } from "./List";
+import { ask, loadPeople, notify, useFresh, useNet } from "./net";
 import { sounds } from "./sound";
-import type { Active, DuelOffer, People, Person } from "./types";
+import type { DuelOffer, People, Person } from "./types";
 import { Dialog } from "./ui";
 
 /** Tombol di beranda untuk papan juara dan teman. */
@@ -30,47 +31,54 @@ export function PeopleButtons() {
 
 const ACTIVE_STEP = 5;
 
-/**
- * Pemain yang bisa diajak duel, disegarkan selama beranda terbuka. Urutannya
- * diacak server memakai seed halaman ini, jadi tidak berubah saat disegarkan.
- */
-export function ActivePlayers() {
-  const { status, people, googleURL } = useNet();
-  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
+/** Seed baru setiap kali daftarnya dibuka, supaya urutan acaknya tidak berubah saat disegarkan. */
+const useSeed = () => useState(() => Math.floor(Math.random() * 2 ** 32))[0];
+
+/** Pemain yang bisa diajak duel, disegarkan selama beranda terbuka. */
+export function ActivePlayers({ onAll }: { onAll: () => void }) {
+  const { status } = useNet();
+  const seed = useSeed();
   const [limit, setLimit] = useState(ACTIVE_STEP);
-  const [active, setActive] = useState<Active | null>(null);
-  const [login, setLogin] = useState<Person | null>(null); // yang ingin ditantang tamu
-
-  useEffect(() => {
-    if (status !== "online") return;
-    let live = true;
-    const load = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await request("active", { seed, limit });
-      if (live && r.ok && r.active) setActive(r.active);
-    };
-    load();
-    const t = setInterval(load, 4000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [status, seed, limit]);
-
-  const list = active?.players ?? [];
-  // Kode hanya perlu dilihat kalau ada nama yang sama.
-  const twin = (p: Person) => list.filter((x) => x.name.toLowerCase() === p.name.toLowerCase()).length > 1;
+  const active = useFresh("active", 4000, { seed, limit })?.active;
   return (
     <section className="panel">
-      <h2>Pemain aktif</h2>
+      <PanelHead title="Pemain aktif" onAll={onAll} />
       {/* {active?.computers && <p className="quiet left">Sebagian pemain di daftar ini komputer.</p>} */}
-      {!active ? (
+      <PlayerList players={active?.players} />
+      {active?.more && (
+        <button disabled={status !== "online" || active.players.length < limit} onClick={() => setLimit(limit + ACTIVE_STEP)}>
+          Muat lagi
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Semua pemain yang bisa diajak duel, per halaman. */
+export function PlayersPage({ page, onPage, onBack }: PageProps) {
+  const seed = useSeed();
+  const reply = useFresh("active", 4000, { seed, page });
+  return (
+    <ListPage title="Pemain aktif" page={page} reply={reply} onPage={onPage} onBack={onBack}>
+      <PlayerList players={reply?.active?.players} />
+    </ListPage>
+  );
+}
+
+function PlayerList({ players }: { players?: Person[] }) {
+  const { status, people, googleURL } = useNet();
+  const [login, setLogin] = useState<Person | null>(null); // yang ingin ditantang tamu
+  // Kode hanya perlu dilihat kalau ada nama yang sama.
+  const twin = (p: Person) => players!.filter((x) => x.name.toLowerCase() === p.name.toLowerCase()).length > 1;
+  return (
+    <>
+      {!players ? (
         <p className="quiet left">Memuat daftar…</p>
-      ) : list.length === 0 ? (
+      ) : players.length === 0 ? (
         <p className="quiet left">Belum ada pemain lain yang siap duel.{googleURL && " Yang tampil di sini pemain yang sudah login Google."}</p>
       ) : (
         <ul className="people">
-          {list.map((p) => (
+          {players.map((p) => (
             <li key={p.code}>
               <Avatar id={p.avatar} />
               <span className="who">
@@ -90,17 +98,12 @@ export function ActivePlayers() {
           ))}
         </ul>
       )}
-      {active?.more && (
-        <button disabled={status !== "online" || list.length < limit} onClick={() => setLimit(limit + ACTIVE_STEP)}>
-          Muat lagi
-        </button>
-      )}
       {login && (
         <Dialog title="Ajak duel" onClose={() => setLogin(null)}>
           <LoginPrompt text={`Masuk dengan Google dulu untuk mengajak ${login.name} duel.`} />
         </Dialog>
       )}
-    </section>
+    </>
   );
 }
 

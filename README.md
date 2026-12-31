@@ -136,7 +136,7 @@ Berlaku untuk keduanya:
 - Kalau pembuat room terputus lebih dari 30 detik saat tidak sedang bermain, haknya pindah ke pemain lain yang tersambung.
 - Room tanpa pemain tersambung ditutup setelah 10 menit. Room publik lebih cepat, 1 menit, dan langsung hilang dari daftar.
 
-Daftar publik memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. Isinya hanya nama room, nama dan avatar pembuat, kode, jumlah pemain, jumlah pack, keadaan room, dan apakah memakai PIN. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
+Daftar publik di beranda memuat paling banyak 50 room, yang bisa dimasuki lebih dulu. **Lihat semua** di samping judulnya membuka halaman `/room-publik` yang memuat semuanya, 20 per halaman. Isinya hanya nama room, nama dan avatar pembuat, kode, jumlah pemain, jumlah pack, keadaan room, dan apakah memakai PIN. Room yang penuh atau sedang bermain tetap terlihat, tapi tidak bisa dimasuki.
 
 ## Papan juara, duel, dan teman
 
@@ -144,7 +144,7 @@ Dibuka lewat dua tombol di beranda, di bawah daftar **Room publik**. Kalau login
 
 **Papan juara** memuat 10 pemain dengan kemenangan terbanyak. Kalau jumlahnya sama, yang mainnya lebih sedikit di atas. Yang dihitung hanya pertandingan selesai dengan minimal dua orang, di room privat, room publik, maupun duel. Menang berarti peringkat 1, dan tetap dihitung walaupun semua orang keluar sebelum permainannya selesai. Menang lawan komputer saja tidak dihitung, termasuk di room privat. Migrasi `0005` menyusun ulang angka lama dengan cara yang sama.
 
-**Pemain aktif** di beranda memuat pemain lain yang sedang online dan tidak sedang di room, urutannya acak dan berbeda setiap kali beranda dibuka, tapi orang selalu di atas komputer. Yang tampil 5, ditambah 5 setiap menekan **Muat lagi**, paling banyak 100. Kalau login Google menyala, yang muncul hanya pemain yang sudah masuk; tamu bisa melihat daftarnya dan diminta masuk saat mengajak duel.
+**Pemain aktif** di beranda memuat pemain lain yang sedang online dan tidak sedang di room, urutannya acak dan berbeda setiap kali beranda dibuka, tapi orang selalu di atas komputer. Yang tampil 5, ditambah 5 setiap menekan **Muat lagi**, paling banyak 100. **Lihat semua** membuka halaman `/pemain-aktif` yang memuat semuanya dengan urutan yang sama, 20 per halaman. Kalau login Google menyala, yang muncul hanya pemain yang sudah masuk; tamu bisa melihat daftarnya dan diminta masuk saat mengajak duel.
 
 Di daftar itu selalu ada 3 sampai 5 komputer dengan nama dan tingkat acak (sedang atau sulit), dan di atasnya tertulis "Sebagian pemain di daftar ini komputer." Mereka selalu menerima tantangan setelah 2 sampai 7 detik. Yang sudah mulai duel, atau sudah 20 sampai 60 menit di daftar, diganti nama lain. Di database mereka tercatat sebagai komputer, jadi hasilnya tidak masuk papan juara. Namanya dari `ComputerNames`, dan nama yang sudah dipakai pemain sungguhan dilewati. Kodenya di `internal/duel/computer.go`.
 

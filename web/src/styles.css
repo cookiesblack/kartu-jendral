@@ -75,6 +75,14 @@ nav { display: flex; align-items: center; min-height: 48px; }
 .home:has(.install) { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .panel { display: grid; gap: 12px; padding: 16px; border-radius: 16px; background: var(--marun); }
 .panel h2 { font-size: 18px; font-weight: 700; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -10px -8px -10px 0; }
+.panel-head .link { flex: none; color: var(--kuningan); font-weight: 600; }
+/* Halaman Room publik dan Pemain aktif */
+.list-page nav { gap: 4px; margin-left: -10px; }
+.list-page h1 { font-size: 22px; font-weight: 800; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.pager button { min-width: 44px; min-height: 44px; padding: 0 8px; }
+.pager [aria-current] { background: var(--krem); border-color: var(--krem); color: var(--tinta); font-weight: 700; }
 .panel > button:not(.primary) { justify-self: stretch; }
 /* Satu-satunya tombol yang disorot di beranda, supaya jelas mulai dari mana. */
 .panel.first { box-shadow: inset 0 0 0 2px var(--kuningan); }
@@ -140,6 +148,7 @@ input { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid var(
 
 .quiet.left { text-align: left; }
 .rooms { display: grid; gap: 8px; max-height: 292px; overflow-y: auto; }
+.list-page .rooms { max-height: none; }
 .rooms li { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .rooms .avatar { width: 44px; }
 .rooms li > .always { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #0003; color: var(--kuningan); font-size: 22px; }

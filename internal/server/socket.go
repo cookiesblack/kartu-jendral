@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -54,6 +55,7 @@ type request struct {
 	Emoji      string       `json:"emoji"`
 	Seed       uint32       `json:"seed"`  // active: urutan acak milik halaman itu
 	Limit      int          `json:"limit"` // active: berapa pemain yang ditampilkan
+	Page       int          `json:"page"`  // list dan active: nomor halaman, 0 untuk daftar di beranda
 }
 
 // reply menjawab satu permintaan. OK false selalu disertai Code dan Message.
@@ -69,6 +71,8 @@ type reply struct {
 	Rooms   []room.Listing `json:"rooms,omitempty"`   // jawaban list
 	People  *people        `json:"people,omitempty"`  // jawaban people
 	Active  *active        `json:"active,omitempty"`  // jawaban active
+	Page    int            `json:"page,omitempty"`    // halaman yang dikirim, kalau diminta per halaman
+	Pages   int            `json:"pages,omitempty"`   // jumlah seluruh halamannya
 }
 
 // hello adalah pesan pertama. Browser memuat ulang halamannya kalau build
@@ -328,7 +332,12 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		}
 		return s.entered(p, s.Rooms.Create(p, c, mode, cfg, req.Bots, req.Level, req.Name, req.PIN))
 	case "list":
-		res.Rooms = s.Rooms.PublicRooms(p)
+		all := s.Rooms.PublicRooms(p)
+		if req.Page > 0 {
+			res.Rooms, res.Page, res.Pages = pageOf(all, req.Page)
+		} else {
+			res.Rooms = all[:min(len(all), maxListings)]
+		}
 		return nil
 	case "join":
 		p = s.refresh(p)
@@ -391,7 +400,13 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		res.People = out
 		return err
 	case "active":
-		res.Active = s.active(p, req.Seed, req.Limit)
+		if req.Page > 0 {
+			all, _ := s.duels.Ready(p.ID, req.Seed, math.MaxInt)
+			res.Active = &active{Computers: s.duels.Filled()}
+			res.Active.Players, res.Page, res.Pages = pageOf(all, req.Page)
+		} else {
+			res.Active = s.active(p, req.Seed, req.Limit)
+		}
 		return nil
 	case "challenge":
 		id, ok := room.PlayerID(req.Player)
@@ -408,6 +423,19 @@ func (s *Server) handle(p room.Player, c *client, req request, res *reply) error
 		return s.friend(s.refresh(p), req.Type, req.Player)
 	}
 	return &room.Error{Code: "bad_request", Message: "Perintah tidak dikenal."}
+}
+
+const (
+	maxListings = 50 // room di beranda
+	pageSize    = 20 // baris per halaman di halaman Room publik dan Pemain aktif
+)
+
+// pageOf memotong all menjadi halaman at. Nomor yang melewati ujung daftar
+// mendapat halaman terakhir, karena daftarnya bisa memendek sewaktu-waktu.
+func pageOf[T any](all []T, page int) (rows []T, at, pages int) {
+	pages = max(1, (len(all)+pageSize-1)/pageSize)
+	at = min(max(page, 1), pages)
+	return all[(at-1)*pageSize : min(at*pageSize, len(all))], at, pages
 }
 
 // readRules membaca aturan dari browser. Yang tidak disebut mengikuti aturan

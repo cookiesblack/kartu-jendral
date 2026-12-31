@@ -3,7 +3,8 @@ import { Wordmark } from "./App";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { Account } from "./Google";
 import { InstallNotice } from "./Install";
-import { ask, enterRoom, loadPresets, notify, request, saveProfile, useNet } from "./net";
+import { ListPage, PanelHead, type ListName, type PageProps } from "./List";
+import { ask, enterRoom, loadPresets, notify, saveProfile, useFresh, useNet } from "./net";
 import { ActivePlayers, PeopleButtons } from "./People";
 import { HowToPlay, JendralWarning, PACKS } from "./Rules";
 import { LEVELS } from "./Table";
@@ -55,7 +56,7 @@ export function ProfileForm({ submit, onDone }: { submit: string; onDone?: () =>
   );
 }
 
-export function Home() {
+export function Home({ onAll }: { onAll: (list: ListName) => void }) {
   const { profile, status, people, googleURL } = useNet();
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bots, setBots] = useState(3);
@@ -84,9 +85,9 @@ export function Home() {
     setBusy(true);
     ask(type, extra).finally(() => setBusy(false));
   };
-  const enter = (code: string, watch = false) => {
+  const enter = (code: string) => {
     setBusy(true);
-    enterRoom(code, { watch }).finally(() => setBusy(false));
+    enterRoom(code).finally(() => setBusy(false));
   };
   const off = busy || status !== "online";
 
@@ -182,9 +183,9 @@ export function Home() {
         </form>
       </section>
 
-      <PublicRooms disabled={off} onJoin={enter} />
+      <PublicRooms onAll={() => onAll("rooms")} />
 
-      <ActivePlayers />
+      <ActivePlayers onAll={() => onAll("players")} />
 
       <PeopleButtons />
 
@@ -211,68 +212,69 @@ export function Home() {
 }
 
 /** Daftar room publik, disegarkan selama beranda terbuka. */
-function PublicRooms({ disabled, onJoin }: { disabled: boolean; onJoin: (code: string, watch: boolean) => void }) {
-  const { status } = useNet();
-  const [rooms, setRooms] = useState<Listing[] | null>(null);
-
-  useEffect(() => {
-    if (status !== "online") return;
-    let live = true;
-    const load = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await request("list");
-      if (live && r.ok) setRooms(r.rooms ?? []);
-    };
-    load();
-    const t = setInterval(load, 2500);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [status]);
-
+function PublicRooms({ onAll }: { onAll: () => void }) {
+  const list = useFresh("list", 2500);
   return (
     <section className="panel">
-      <h2>Room publik</h2>
-      {!rooms ? (
-        <p className="quiet left">Memuat daftar…</p>
-      ) : rooms.length === 0 ? (
-        <p className="quiet left">Belum ada room publik. Buat satu supaya orang lain bisa masuk.</p>
-      ) : (
-        <ul className="rooms">
-          {rooms.map((r) => (
-            <li key={r.code} className={r.can_join ? "" : "closed"}>
-              {r.permanent ? <span className="always" aria-hidden="true">★</span> : <Avatar id={r.host.avatar} />}
-              <span>
-                <b>
-                  <span>{roomName(r.name, r.host.name)}</span>
-                  {r.locked && <LockIcon />}
-                  {r.computers && <BotMark />}
-                </b>
-                <small>
-                  {r.name && !r.permanent && `${r.host.name}, `}
-                  {r.permanent && r.players === 0 && "Selalu buka, "}
-                  {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
-                  {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
-                </small>
-              </span>
-              {r.can_watch && (
-                <button disabled={disabled} onClick={() => onJoin(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>
-                  Tonton
-                </button>
-              )}
-              {r.can_join ? (
-                <button disabled={disabled} onClick={() => onJoin(r.code, false)} aria-label={`Masuk ${roomName(r.name, r.host.name)}`}>
-                  {r.state === "open" ? "Masuk" : "Kembali"}
-                </button>
-              ) : (
-                !r.can_watch && <small>{r.state === "full" ? "Penuh" : "Sedang main"}</small>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <PanelHead title="Room publik" onAll={onAll} />
+      <RoomList rooms={list && (list.rooms ?? [])} />
     </section>
+  );
+}
+
+/** Semua room publik, per halaman. */
+export function RoomsPage({ page, onPage, onBack }: PageProps) {
+  const list = useFresh("list", 2500, { page });
+  return (
+    <ListPage title="Room publik" page={page} reply={list} onPage={onPage} onBack={onBack}>
+      <RoomList rooms={list && (list.rooms ?? [])} />
+    </ListPage>
+  );
+}
+
+function RoomList({ rooms }: { rooms: Listing[] | null }) {
+  const { status } = useNet();
+  const [busy, setBusy] = useState(false);
+  const off = busy || status !== "online";
+  const enter = (code: string, watch: boolean) => {
+    setBusy(true);
+    enterRoom(code, { watch }).finally(() => setBusy(false));
+  };
+  if (!rooms) return <p className="quiet left">Memuat daftar…</p>;
+  if (rooms.length === 0) return <p className="quiet left">Belum ada room publik. Buat satu supaya orang lain bisa masuk.</p>;
+  return (
+    <ul className="rooms">
+      {rooms.map((r) => (
+        <li key={r.code} className={r.can_join ? "" : "closed"}>
+          {r.permanent ? <span className="always" aria-hidden="true">★</span> : <Avatar id={r.host.avatar} />}
+          <span>
+            <b>
+              <span>{roomName(r.name, r.host.name)}</span>
+              {r.locked && <LockIcon />}
+              {r.computers && <BotMark />}
+            </b>
+            <small>
+              {r.name && !r.permanent && `${r.host.name}, `}
+              {r.permanent && r.players === 0 && "Selalu buka, "}
+              {r.players} dari {r.max} pemain{r.packs > 1 && `, ${r.packs} pack kartu`}
+              {r.can_watch && !r.can_join && `, ${r.state === "full" ? "penuh" : "sedang main"}`}
+            </small>
+          </span>
+          {r.can_watch && (
+            <button disabled={off} onClick={() => enter(r.code, true)} aria-label={`Tonton ${roomName(r.name, r.host.name)}`}>
+              Tonton
+            </button>
+          )}
+          {r.can_join ? (
+            <button disabled={off} onClick={() => enter(r.code, false)} aria-label={`Masuk ${roomName(r.name, r.host.name)}`}>
+              {r.state === "open" ? "Masuk" : "Kembali"}
+            </button>
+          ) : (
+            !r.can_watch && <small>{r.state === "full" ? "Penuh" : "Sedang main"}</small>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

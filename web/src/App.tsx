@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { preloadCards } from "./Card";
 import { GoogleButton } from "./Google";
-import { Home, ProfileForm } from "./Home";
+import { Home, ProfileForm, RoomsPage } from "./Home";
+import type { ListName } from "./List";
 import { Lobby } from "./Lobby";
-import { cancelNewAccount, closeDoor, connect, enterRoom, notify, playEasy, setGuide, useNet } from "./net";
-import { DuelDialogs } from "./People";
+import { ask, cancelNewAccount, closeDoor, connect, enterRoom, notify, playEasy, setGuide, useNet } from "./net";
+import { DuelDialogs, PlayersPage } from "./People";
 import { Table } from "./Table";
 import { TermsGate } from "./Terms";
 import { Intro, Tutorial } from "./Tutorial";
@@ -14,11 +15,46 @@ import { Watch } from "./Watch";
 
 const codeInURL = () => location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/)?.[1].toUpperCase() ?? null;
 
+// Halaman daftar punya alamat sendiri, misalnya /pemain-aktif?hal=2.
+const LISTS: Record<ListName, string> = { rooms: "/room-publik", players: "/pemain-aktif" };
+interface Place {
+  list?: ListName; // tidak ada berarti beranda
+  page: number;
+}
+const placeInURL = (): Place => ({
+  list: (Object.keys(LISTS) as ListName[]).find((l) => LISTS[l] === location.pathname.replace(/\/$/, "")),
+  page: Math.min(9999, Math.max(1, parseInt(new URLSearchParams(location.search).get("hal") ?? "") || 1)),
+});
+const urlOf = ({ list, page }: Place) => (list ? LISTS[list] + (page > 1 ? `?hal=${page}` : "") : "/");
+
 export function App() {
   const net = useNet();
   const { room, profile, status, loaded } = net;
   const [invite, setInvite] = useState(codeInURL);
   const joining = useRef(false);
+  const [place, setPlace] = useState(placeInURL);
+  const watching = useRef(false);
+  watching.current = !!room?.watching;
+
+  // Tombol kembali di browser atau HP. Penonton keluar, yang duduk tetap di room-nya.
+  useEffect(() => {
+    const moved = () => {
+      setPlace(placeInURL());
+      if (watching.current) ask("leave");
+    };
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, []);
+
+  const openList = (list: ListName) => {
+    const next = { list, page: 1 };
+    history.pushState({ fromHome: true }, "", urlOf(next));
+    setPlace(next);
+    scrollTo(0, 0);
+  };
+  // Nomor halaman mengganti alamat yang sama, jadi sekali kembali langsung ke beranda.
+  const turnPage = (page: number) => setPlace({ ...place, page });
+  const goHome = () => (history.state?.fromHome ? history.back() : setPlace({ page: 1 }));
 
   // Tautan undangan langsung membawa pemain ke room begitu ia punya nama.
   useEffect(() => {
@@ -35,12 +71,13 @@ export function App() {
     });
   }, [invite, status, room]);
 
-  // Alamat room dipakai untuk masuk, jadi penonton tetap di alamat beranda.
+  // Alamat room dipakai untuk masuk, jadi penonton tetap di alamat beranda atau daftarnya.
   const door = net.door && !net.door.watch ? net.door.code : null;
-  const path = room && room.mode !== "practice" && !room.watching ? `/r/${room.code}` : invite || door ? `/r/${invite ?? door}` : "/";
+  const path = room && room.mode !== "practice" && !room.watching ? `/r/${room.code}` : invite || door ? `/r/${invite ?? door}` : urlOf(place);
   useEffect(() => {
-    if (location.pathname !== path) history.replaceState(null, "", path);
-  }, [path]);
+    const now = location.pathname + (place.list ? location.search : "");
+    if (now !== path) history.replaceState(history.state, "", path);
+  }, [path, place]);
 
   // Permainan yang mulai menutup panduan yang masih terbuka di lobi.
   const playing = room?.status === "playing" && !room.watching;
@@ -106,7 +143,10 @@ export function App() {
       </main>
     );
   } else if (!room) {
-    screen = <Home />;
+    const page = { page: place.page, onPage: turnPage, onBack: goHome };
+    if (place.list === "rooms") screen = <RoomsPage {...page} />;
+    else if (place.list === "players") screen = <PlayersPage {...page} />;
+    else screen = <Home onAll={openList} />;
   } else if (room.watching) {
     screen = <Watch room={room} receivedAt={net.roomAt} />;
   } else if (room.status === "lobby" || !room.match) {

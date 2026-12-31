@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { CardCode, Claim, Duels, Lesson, LessonVerdict, People, Preset, Profile, Reply, Room, TermsDoc } from "./types";
 
 // Satu sambungan WebSocket untuk seluruh aplikasi. Keadaan meja selalu utuh
@@ -223,6 +223,29 @@ export function request(type: string, extra: object = {}): Promise<Reply> {
     }, 6000);
     waiting.set(id, finish);
   });
+}
+
+/** Jawaban terbaru sebuah permintaan, diulang tiap every ms selama terlihat. */
+export function useFresh(type: string, every: number, extra: object = {}): Reply | null {
+  const { status } = useNet();
+  const [reply, setReply] = useState<Reply | null>(null);
+  const body = JSON.stringify(extra);
+  useEffect(() => {
+    if (status !== "online") return;
+    let live = true;
+    const load = async () => {
+      if (document.visibilityState !== "visible") return;
+      const r = await request(type, JSON.parse(body));
+      if (live && r.ok) setReply(r);
+    };
+    load();
+    const t = setInterval(load, every);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [status, type, every, body]);
+  return reply;
 }
 
 // ask menampilkan pesan server kalau permintaan ditolak.

@@ -152,6 +152,8 @@ export interface Reply {
   rooms?: Listing[];
   people?: People;
   active?: Active;
+  page?: number; // halaman yang dikirim, bisa lebih kecil dari yang diminta
+  pages?: number;
 }
 
 export interface Person extends Profile {

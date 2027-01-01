@@ -620,9 +620,20 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 .hero h2 { display: none; }
 .play-box { position: relative; display: grid; gap: 8px; padding: 12px; border-radius: 26px; background: var(--marun); }
 .play-box .panel.first { gap: 10px; padding: 0; border: 0; background: none; box-shadow: none; }
-.play-box .primary { min-height: 62px; line-height: 1.15; }
-.play-box .primary::before { content: "+ "; }
-.play-box .primary small { display: block; font-size: 13px; font-weight: 500; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 120px; padding: 10px 4px; border: 0; border-radius: 20px; background: var(--kuningan); color: #fff; font-size: min(18px, 4.8vw); line-height: 1.25; font-weight: 700; }
+.tile svg { width: 36px; margin-bottom: 7px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tile small { font-size: 13px; font-weight: 500; }
+.tile.versus { background: var(--merah); }
+.solo { display: grid; gap: 12px; padding: 0 4px 4px; }
+.solo header { display: flex; align-items: center; gap: 8px; }
+.solo h2 { flex: 1; font-size: 20px; line-height: 1.2; font-weight: 800; text-align: right; }
+.solo svg { flex: none; width: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.back-to { flex: none; display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -4px; padding: 0 14px 0 8px; border: 0; border-radius: 14px; font-size: 15px; }
+.back-to svg { width: 20px; }
+.solo .choices { gap: 4px; padding: 4px; border-radius: 15px; }
+.solo .choices button { min-height: 42px; border: 0; border-radius: 11px; }
+.solo > button { min-height: 58px; border: 0; border-radius: 18px; background: var(--merah); color: #fff; font-size: 20px; font-weight: 700; }
 .play-box .join { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0; }
 .play-box .join > span { padding: 0 12px 0 6px; font-weight: 600; white-space: nowrap; }
 .play-box .join input { min-width: 0; min-height: 44px; padding-right: 4px; border-right: 0; border-radius: 14px 0 0 14px; font-size: 16px; }
@@ -755,10 +766,11 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .front .masthead { background: none; }
 [data-theme="teras"] .front::before { background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), url("./suasana.webp") 50% 70% / cover; }
 [data-theme="teras"] .play-box { box-shadow: 0 6px 24px #17324d24; }
-[data-theme="teras"] .play-box .primary { border-radius: 16px; }
-/* Selama pilihan Lawan Komputer terbuka, hanya Mulai main yang menonjol. */
-[data-theme="teras"] #vs-options > button { min-height: 54px; border-color: #b93f2a; border-radius: 16px; background: #c4432d; color: #fff; font-size: 19px; font-weight: 700; }
-[data-theme="teras"] .play-box:has(#vs-options) .primary { border-color: var(--kuningan); background: none; color: #1b5f61; }
+[data-theme="teras"] .back-to { background: #eef4f3; }
+[data-theme="teras"] .solo .robot { color: var(--merah); }
+[data-theme="teras"] .solo .choices { background: #e6f0ee; }
+[data-theme="teras"] .solo .choices button { color: #33495f; }
+[data-theme="teras"] .solo .choices [aria-checked="true"] { background: #17324d; color: #fff; }
 [data-theme="teras"] .play-box .join :is(input, button) { border-color: #d3e4df; }
 [data-theme="teras"] .play-box .join button { color: #1b5f61; opacity: 1; }
 [data-theme="teras"] .play-box .join button:disabled { color: var(--redup); }
@@ -777,8 +789,6 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .doors .watch-it { border-radius: 12px; }
 [data-theme="teras"] .faces button { background: #fff; color: #1b5f61; }
 [data-theme="teras"] .menu .tool { background: #eef6f4; color: #17324d; }
-[data-theme="teras"] .vs h2 button { min-height: 56px; border-color: #b93f2a; border-radius: 16px; background: #c4432d; color: #fff; font-size: 18px; }
-[data-theme="teras"] .vs h2 .robot { color: #fff; }
 [data-theme="teras"] .tabs { box-shadow: 0 -2px 16px #17324d24; }
 [data-theme="teras"] .tabs button { font-weight: 600; }
 [data-theme="teras"] .tabs [aria-current] { color: #1b5f61; }

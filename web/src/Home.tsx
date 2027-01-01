@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar, AVATARS, avatarName } from "./Avatar";
 import { InstallButton, InstallNotice } from "./Install";
 import { ListPage, PanelHead, type PageProps } from "./List";
@@ -67,10 +67,7 @@ export function Home() {
           Main kartu Jendral, <span>sama teman atau sendiri.</span>
         </h2>
       </section>
-      <div className="play-box">
-        <Solo />
-        <RoomDoor />
-      </div>
+      <PlayBox />
 
       <PublicRooms onAll={() => go("rooms")} />
 
@@ -95,20 +92,13 @@ export function Home() {
   );
 }
 
-/** Lawan Komputer. Pilihannya baru muncul setelah tombolnya ditekan. */
-export function Solo() {
+/** Pilihan lawan komputer dan tombol mulainya. Pilihannya tersimpan di pemanggilnya selama beranda terbuka. */
+function useSoloOptions() {
   const { status } = useNet();
   const [bots, setBots] = useState(3);
   const [packs, setPacks] = useState(1);
   const [level, setLevel] = useState<Level>("medium");
   const [busy, setBusy] = useState(false);
-  const [solo, setSolo] = useState(false);
-  const vs = useRef<HTMLElement>(null);
-
-  // Di layar pendek, misalnya HP mendatar, pilihannya bisa terbuka di luar layar.
-  useEffect(() => {
-    if (solo) vs.current?.scrollIntoView({ block: "nearest" });
-  }, [solo]);
 
   const rules = useRules((e) => notify(e.message));
   const minBots = Math.max(1, (rules?.min_players ?? 2) - 1);
@@ -120,6 +110,60 @@ export function Solo() {
     ask("practice", { level, bots: rivals, rules: { ...rules, packs } }).finally(() => setBusy(false));
   };
 
+  return (
+    <>
+      <div className="pick" role="radiogroup" aria-label="Tingkat">
+        <span>Tingkat</span>
+        <div className="choices wide">
+          {(Object.keys(LEVELS) as Level[]).map((l) => (
+            <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
+              {LEVELS[l]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
+        <span>Lawan</span>
+        <div className="choices wide">
+          {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
+            <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
+        <span>Pack kartu</span>
+        <div className="choices wide">
+          {PACKS.map((n) => (
+            <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
+      <button disabled={off || !rules} onClick={start}>
+        Mulai main
+      </button>
+    </>
+  );
+}
+
+/** Di layar pendek, misalnya HP mendatar, pilihannya bisa terbuka di luar layar. */
+function useInView(open: boolean) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) box.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+  return box;
+}
+
+/** Lawan Komputer di Kain Merah. Pilihannya baru muncul setelah tombolnya ditekan. */
+export function Solo() {
+  const [solo, setSolo] = useState(false);
+  const vs = useInView(solo);
+  const options = useSoloOptions();
   return (
     <section className="vs" ref={vs}>
       <h2>
@@ -133,48 +177,53 @@ export function Solo() {
       </h2>
       {solo && (
         <div className="panel" id="vs-options">
-          <div className="pick" role="radiogroup" aria-label="Tingkat">
-            <span>Tingkat</span>
-            <div className="choices wide">
-              {(Object.keys(LEVELS) as Level[]).map((l) => (
-                <button key={l} role="radio" aria-checked={level === l} onClick={() => setLevel(l)}>
-                  {LEVELS[l]}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="pick" role="radiogroup" aria-label="Jumlah lawan">
-            <span>Lawan</span>
-            <div className="choices wide">
-              {Array.from({ length: maxBots - minBots + 1 }, (_, i) => i + minBots).map((n) => (
-                <button key={n} role="radio" aria-checked={rivals === n} onClick={() => setBots(n)}>
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="pick" role="radiogroup" aria-label="Jumlah pack kartu lawan komputer">
-            <span>Pack kartu</span>
-            <div className="choices wide">
-              {PACKS.map((n) => (
-                <button key={n} role="radio" aria-checked={packs === n} onClick={() => setPacks(n)}>
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-          {rules && <JendralWarning rules={{ ...rules, packs, max_players: rivals + 1 }} />}
-          <button disabled={off || !rules} onClick={start}>
-            Mulai main
-          </button>
+          {options}
         </div>
       )}
     </section>
   );
 }
 
-/** Membuat room baru, atau masuk memakai kode. Tanpa title: bentuk ringkas di beranda Teras Pantai. */
-export function RoomDoor({ title }: { title?: string }) {
+/** Panel main di Teras Pantai: tombol tebal, atau hanya pilihan lawan komputer setelah tombolnya ditekan. */
+function PlayBox() {
+  const [solo, setSolo] = useState(false);
+  const box = useInView(solo);
+  const options = useSoloOptions();
+  return (
+    <section className="play-box" ref={box} aria-label="Mulai main">
+      {solo ? (
+        <div className="solo">
+          <header>
+            <button className="back-to" onClick={() => setSolo(false)} autoFocus>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+              Kembali
+            </button>
+            <h2>Lawan Komputer</h2>
+          </header>
+          <div className="keys">{options}</div>
+        </div>
+      ) : (
+        <RoomDoor>
+          <button className="thick versus" onClick={() => setSolo(true)}>
+            <RobotIcon />
+            <span>
+              Lawan Komputer
+              <small>Main sendiri, langsung mulai</small>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m9 5 7 7-7 7" />
+            </svg>
+          </button>
+        </RoomDoor>
+      )}
+    </section>
+  );
+}
+
+/** Membuat room baru, atau masuk memakai kode. Tanpa title: tombol tebal di beranda Teras Pantai, di atas children. */
+export function RoomDoor({ title, children }: { title?: string; children?: ReactNode }) {
   const { profile, status } = useNet();
   const rules = useRules();
   const [code, setCode] = useState("");
@@ -188,11 +237,29 @@ export function RoomDoor({ title }: { title?: string }) {
   return (
     <>
       <section className="panel first">
-        {title && <h2>{title}</h2>}
-        <button className="primary" disabled={off} onClick={() => setOpen(true)}>
-          Buat room baru
-          {!title && <small>Main bersama teman</small>}
-        </button>
+        {title ? (
+          <>
+            <h2>{title}</h2>
+            <button className="primary" disabled={off} onClick={() => setOpen(true)}>
+              Buat room baru
+            </button>
+          </>
+        ) : (
+          <div className="big-buttons">
+            <button className="thick invite-all" disabled={off} onClick={() => setOpen(true)}>
+              <span className="heads" aria-hidden="true">
+                <Avatar id="maleo" />
+                <Avatar id="yaki" />
+                <Avatar id="penyu" />
+              </span>
+              <span>
+                Ajak teman main
+                <small>Buat room, kirim tautannya</small>
+              </span>
+            </button>
+            {children}
+          </div>
+        )}
         <form
           className="join"
           onSubmit={(e) => {

@@ -620,9 +620,36 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 .hero h2 { display: none; }
 .play-box { position: relative; display: grid; gap: 8px; padding: 12px; border-radius: 26px; background: var(--marun); }
 .play-box .panel.first { gap: 10px; padding: 0; border: 0; background: none; box-shadow: none; }
-.play-box .primary { min-height: 62px; line-height: 1.15; }
-.play-box .primary::before { content: "+ "; }
-.play-box .primary small { display: block; font-size: 13px; font-weight: 500; }
+/*
+ * Tombol timbul: sisi bawahnya bayangan padat setebal --tebal, dan saat
+ * ditekan tombolnya turun sampai sisinya hampir habis.
+ */
+.thick, .keys > button, .keys .choices button { --tebal: 7px; margin-bottom: var(--tebal); border: 0; box-shadow: inset 0 0 0 2px #ffffff26, 0 var(--tebal) 0 var(--sisi), 0 calc(var(--tebal) + 3px) 8px #17324d2e; transition: transform .12s, box-shadow .12s; }
+:is(.thick, .keys > button, .keys .choices button):active:not(:disabled) { transform: translateY(calc(var(--tebal) - 2px)); box-shadow: inset 0 0 0 2px #ffffff26, 0 2px 0 var(--sisi), 0 3px 4px #17324d2e; transition-duration: .04s; }
+.big-buttons { display: grid; gap: 14px; }
+.thick { --sisi: #145450; display: flex; align-items: center; gap: 12px; width: 100%; padding: 0 14px; border-radius: 22px; background: var(--kuningan); color: #fff; text-align: left; line-height: 1.2; }
+.thick > span:not(.heads) { flex: 1; min-width: 0; }
+.thick small { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 500; }
+.thick svg:not(.avatar) { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.invite-all { --tebal: 8px; min-height: 92px; border-radius: 24px; font-size: min(23px, 5.6vw); font-weight: 800; }
+/* Wajah pemain sedikit keluar dari tepi atas tombolnya. */
+.heads { position: relative; flex: none; width: 110px; height: 72px; }
+.heads .avatar { position: absolute; left: 0; bottom: 0; width: 50px; box-shadow: 0 0 0 3px #fff; }
+.heads .avatar:nth-child(2) { left: 60px; }
+.heads .avatar:nth-child(3) { left: 30px; bottom: 34px; }
+.versus { --sisi: #8f2c1a; min-height: 62px; background: var(--merah); font-size: 20px; font-weight: 800; }
+.versus .robot { width: 34px; margin: 0 2px; }
+.versus svg:last-child { width: 22px; stroke-width: 3; }
+.solo { display: grid; gap: 14px; padding: 0 4px; }
+.solo header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.solo header h2 { font-size: 20px; line-height: 1.2; font-weight: 800; }
+.back-to { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: -4px; padding: 0 14px 0 8px; border: 0; border-radius: 14px; font-size: 15px; }
+.back-to svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.keys { display: grid; gap: 12px; }
+.keys .choices { gap: 8px; }
+.keys .choices button { --tebal: 4px; min-height: 42px; border-radius: 12px; }
+.keys .choices [aria-checked="true"] { transform: translateY(3px); box-shadow: 0 1px 0 var(--sisi); }
+.keys > button { --sisi: #8f2c1a; min-height: 58px; margin-top: 4px; border-radius: 20px; background: var(--merah); color: #fff; font-size: 22px; font-weight: 800; }
 .play-box .join { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0; }
 .play-box .join > span { padding: 0 12px 0 6px; font-weight: 600; white-space: nowrap; }
 .play-box .join input { min-width: 0; min-height: 44px; padding-right: 4px; border-right: 0; border-radius: 14px 0 0 14px; font-size: 16px; }
@@ -755,7 +782,9 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .front .masthead { background: none; }
 [data-theme="teras"] .front::before { background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), url("./suasana.webp") 50% 70% / cover; }
 [data-theme="teras"] .play-box { box-shadow: 0 6px 24px #17324d24; }
-[data-theme="teras"] .play-box .primary { border-radius: 16px; }
+[data-theme="teras"] .back-to { background: #eef4f3; }
+[data-theme="teras"] .keys .choices button { --sisi: #bfd3cf; background: #f1f7f6; color: #33495f; }
+[data-theme="teras"] .keys .choices [aria-checked="true"] { --sisi: #0c1f31; background: #17324d; color: #fff; }
 [data-theme="teras"] .play-box .join :is(input, button) { border-color: #d3e4df; }
 [data-theme="teras"] .play-box .join button { color: #1b5f61; opacity: 1; }
 [data-theme="teras"] .play-box .join button:disabled { color: var(--redup); }
@@ -774,8 +803,6 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .doors .watch-it { border-radius: 12px; }
 [data-theme="teras"] .faces button { background: #fff; color: #1b5f61; }
 [data-theme="teras"] .menu .tool { background: #eef6f4; color: #17324d; }
-[data-theme="teras"] .vs h2 button { min-height: 56px; border-color: #b93f2a; border-radius: 16px; background: #c4432d; color: #fff; font-size: 18px; }
-[data-theme="teras"] .vs h2 .robot { color: #fff; }
 [data-theme="teras"] .tabs { box-shadow: 0 -2px 16px #17324d24; }
 [data-theme="teras"] .tabs button { font-weight: 600; }
 [data-theme="teras"] .tabs [aria-current] { color: #1b5f61; }

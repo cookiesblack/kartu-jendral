@@ -756,6 +756,9 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .front::before { background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), url("./suasana.webp") 50% 70% / cover; }
 [data-theme="teras"] .play-box { box-shadow: 0 6px 24px #17324d24; }
 [data-theme="teras"] .play-box .primary { border-radius: 16px; }
+/* Selama pilihan Lawan Komputer terbuka, hanya Mulai main yang menonjol. */
+[data-theme="teras"] #vs-options > button { min-height: 54px; border-color: #b93f2a; border-radius: 16px; background: #c4432d; color: #fff; font-size: 19px; font-weight: 700; }
+[data-theme="teras"] .play-box:has(#vs-options) .primary { border-color: var(--kuningan); background: none; color: #1b5f61; }
 [data-theme="teras"] .play-box .join :is(input, button) { border-color: #d3e4df; }
 [data-theme="teras"] .play-box .join button { color: #1b5f61; opacity: 1; }
 [data-theme="teras"] .play-box .join button:disabled { color: var(--redup); }

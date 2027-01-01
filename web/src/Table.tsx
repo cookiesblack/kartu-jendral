@@ -553,15 +553,17 @@ function Play({ event, depth, fly, style }: { event: GameEvent; depth: number; f
   );
 }
 
-function useWide() {
-  const query = "(min-width: 760px)";
+/** classic: di Kain Merah, HP mendatar juga memakai baris kartu yang panjang. */
+function useWide(classic: boolean) {
+  const query = classic ? "(min-width: 760px), (max-height: 520px) and (min-width: 480px)" : "(min-width: 760px)";
   const [wide, set] = useState(() => matchMedia(query).matches);
   useEffect(() => {
     const m = matchMedia(query);
     const f = () => set(m.matches);
+    f();
     m.addEventListener("change", f);
     return () => m.removeEventListener("change", f);
-  }, []);
+  }, [query]);
   return wide;
 }
 
@@ -624,8 +626,8 @@ export function Hand({
   const [acting, setBusy] = useState(false);
   const held = !!match.vote; // menunggu jawaban kocok ulang
   const busy = acting || held;
-  const wide = useWide();
   const teras = useTheme() === "teras";
+  const wide = useWide(!teras);
   const left = useTimeLeft(match, receivedAt);
 
   const nudge = useNudge(blink && myTurn && mine.can_pass && !match.answering && !busy && !picked.length, `${match.no}-${match.seq}`, left);

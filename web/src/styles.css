@@ -896,3 +896,174 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
   /* Gambarnya di kanan, melebur ke pasir di kiri dan ke latar di bawah. */
   [data-theme="teras"] .front::before { --lebar: clamp(560px, 60vw, 1000px); background: linear-gradient(#e9f3f000 calc(100% - 44px), #e9f3f0), linear-gradient(90deg, #f1e1cb calc(100% - var(--lebar) + 2px), #f1e1cb00 calc(100% - var(--lebar) + 8vw)), url("./suasana.webp") 100% 100% / var(--lebar) auto no-repeat, #f1e1cb; }
 }
+
+/*
+ * Kain Merah di HP. Hanya tata letak: warna, gaya, dan tampilan layar lebar
+ * tetap dari aturan dasar di atas. Lebar 599 ke bawah berarti HP tegak.
+ */
+@media (max-width: 599px) {
+  [data-theme="merah"] :is(.home, .lobby) { gap: 14px; padding-inline: 12px; }
+  [data-theme="merah"] .panel { padding: 14px; }
+
+  /* Lobi: nama tidak terjepit tombol, yang tidak muat turun ke baris bawah */
+  [data-theme="merah"] .seats li { flex-wrap: wrap; gap: 6px 8px; }
+  [data-theme="merah"] .seats li > span:not(.score) { flex: 1 0 110px; }
+  [data-theme="merah"] .seats li > .score { flex: none; display: block; }
+  [data-theme="merah"] .seats li > .link { margin-left: auto; padding: 0 6px; }
+
+  /* Hasil permainan: keterangannya di bawah nama */
+  [data-theme="merah"] .standings li { grid-template-columns: 26px 40px minmax(0, 1fr) auto; row-gap: 0; }
+  [data-theme="merah"] .standings li > * { grid-row: 1 / 3; }
+  [data-theme="merah"] .standings b { grid-row: 1; align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  [data-theme="merah"] .standings b + span { grid-area: 2 / 3; align-self: start; line-height: 1.25; }
+  [data-theme="merah"] .standings b:has(+ span:empty) { grid-row: 1 / 3; align-self: center; }
+  [data-theme="merah"] .finale.placed strong { font-size: 23vw; }
+
+  [data-theme="merah"] .sheet > header { padding-left: 16px; }
+  [data-theme="merah"] .sheet .body { padding-inline: 16px; overscroll-behavior: contain; }
+  [data-theme="merah"] .sheet .body:last-child { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  [data-theme="merah"] .sheet footer { padding-inline: 16px; }
+  [data-theme="merah"] .gate footer button { padding: 0 8px; }
+
+  /* Meja: "Kocok ulang" dua baris, supaya judul dan ikon di sebelahnya muat */
+  [data-theme="merah"] .table nav .icon { width: 44px; padding: 10px; }
+  [data-theme="merah"] .table > nav > .link:not(:first-child) { width: min-content; padding: 0 4px; white-space: normal; line-height: 1.1; }
+  [data-theme="merah"] .table .spacer { font-size: 13px; line-height: 1.15; letter-spacing: 0; }
+  [data-theme="merah"] .table:not(.watch) .spacer { white-space: normal; }
+  [data-theme="merah"] .opponents li { flex-basis: 112px; }
+  [data-theme="merah"] .opponents small { position: relative; z-index: 1; max-width: 100%; height: 1.2em; white-space: normal; text-align: center; text-wrap: balance; }
+  [data-theme="merah"] .opponents.n5 .ring { width: 52px; }
+  [data-theme="merah"] .opponents.n6 .ring { width: 46px; }
+  [data-theme="merah"] .play { justify-content: center; }
+}
+@media (min-width: 360px) and (max-width: 429px) {
+  [data-theme="merah"] .people li { gap: 8px; }
+  [data-theme="merah"] .people .rank { width: 22px; }
+  [data-theme="merah"] .people .avatar { width: 38px; }
+}
+@media (max-width: 359px) {
+  [data-theme="merah"] .table nav { padding: 0 2px; }
+  [data-theme="merah"] .table nav .icon { width: 40px; padding: 9px; }
+  [data-theme="merah"] .table .spacer small { font-size: 11px; }
+  [data-theme="merah"] .opponents.n5 .ring { width: 46px; }
+  [data-theme="merah"] .opponents.n6 .ring { width: 42px; }
+}
+/* HP pendek, atau bilah browser memakan layarnya: ruang untuk kartu di meja */
+@media (max-width: 479px) and (max-height: 600px) {
+  [data-theme="merah"] .table { min-height: 440px; }
+  [data-theme="merah"] .table nav { min-height: 44px; }
+  [data-theme="merah"] .opponents:not(.n5, .n6) .ring { width: 50px; }
+  [data-theme="merah"] .opponents b { margin-top: 4px; }
+  [data-theme="merah"] .cards { padding: 15px 0 4px; }
+  [data-theme="merah"] .cards .row + .row { margin-top: calc(var(--card) * -.56); }
+  [data-theme="merah"] .cards[data-rows="3"] .row + .row { margin-top: calc(var(--card) * -.74); }
+  [data-theme="merah"] .mine { padding-bottom: 4px; }
+}
+@media (max-width: 479px) and (max-height: 500px) {
+  [data-theme="merah"] .table { --card: 48px; }
+  [data-theme="merah"] .actions button { min-height: 46px; }
+}
+
+/* Daftar room. Kalau kolomnya sempit, tombolnya pindah ke bawah nama. */
+@media (max-width: 599px), (max-height: 520px) and (min-width: 480px) {
+  [data-theme="merah"] .rooms { container: daftar / inline-size; }
+  [data-theme="merah"] .rooms li { gap: 8px; }
+  [data-theme="merah"] .rooms :is(.avatar, .always) { flex: none; width: 40px; height: 40px; }
+  [data-theme="merah"] .rooms li > button { padding: 0 8px; }
+}
+@container daftar (max-width: 345px) {
+  [data-theme="merah"] .rooms li:has(.also) { flex-wrap: wrap; gap: 6px 8px; }
+  [data-theme="merah"] .rooms li:has(.also) > span:not(.always) { flex-basis: calc(100% - 48px); }
+  [data-theme="merah"] .rooms li:has(.also) > button { flex: 1; }
+  [data-theme="merah"] .rooms li > .also { margin-left: 48px; }
+}
+@media (max-width: 397px) { [data-theme="merah"] .home:not(.list-page) .rooms { max-height: 330px; } }
+
+/* HP mendatar, dan HP tegak selama keyboard terbuka: kepala dan kaki lembar lebih tipis */
+@media (max-height: 520px) and (min-width: 480px), (max-width: 599px) and (max-height: 400px) {
+  [data-theme="merah"] .sheet { max-height: 96dvh; }
+  [data-theme="merah"] .sheet > header { min-height: 48px; padding: 4px 8px 0 16px; }
+  [data-theme="merah"] .sheet h2 { font-size: 21px; }
+  [data-theme="merah"] .sheet .body { gap: 10px; padding: 4px 16px 12px; }
+  [data-theme="merah"] .sheet .body:last-child { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  [data-theme="merah"] .sheet footer { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 599px) and (max-height: 400px) { [data-theme="merah"] .dock { position: static; } }
+
+/* HP mendatar */
+@media (max-height: 520px) and (min-width: 480px) {
+  /* Beranda dua kolom: judul dan tombol main di kiri, room publik di kanan */
+  [data-theme="merah"] .home:has(> .vs), [data-theme="merah"] .home:has(> .wordmark + .panel), [data-theme="merah"] .lobby:has(> .invite) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 16px; max-width: 860px;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+  [data-theme="merah"] .home:has(> .vs) { grid-template-rows: repeat(7, auto) 1fr; }
+  [data-theme="merah"] .home:has(> .wordmark + .panel) { align-content: center; align-items: center; }
+  [data-theme="merah"] .home .wordmark { margin: 0; font-size: min(36px, calc((50vw - 110px) / 6.35)); }
+  [data-theme="merah"] :is(.home, .lobby):has(> .vs, > .invite) > nav { grid-column: 1 / -1; }
+  [data-theme="merah"] .home:has(> .vs) > :is(.wordmark, .vs, .panel.first) { grid-column: 1; }
+  [data-theme="merah"] .home > .vs + .panel.first ~ .panel { grid-area: 2 / 2 / span 3; }
+  [data-theme="merah"] .home > .vs + .panel.first ~ .panel ~ .panel { grid-area: 5 / 1 / span 4; }
+  [data-theme="merah"] .home > .people-buttons { grid-area: 5 / 2; }
+  [data-theme="merah"] .home > .people-buttons ~ .link { grid-area: 6 / 2; justify-self: center; }
+  [data-theme="merah"] .home > .people-buttons ~ .link ~ .link { grid-area: 7 / 2; }
+  [data-theme="merah"] .home:not(.list-page) .rooms { max-height: min(292px, calc(100dvh - 90px)); }
+  [data-theme="merah"] .list-page { max-width: 640px; }
+
+  /* Lobi: undangan di kiri, pemain dan aturan di kanan */
+  [data-theme="merah"] .lobby:has(> .invite) { grid-template-rows: repeat(3, auto) 1fr; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  [data-theme="merah"] .lobby > .invite { grid-area: 2 / 1 / span 3; }
+  [data-theme="merah"] .lobby > .invite ~ .panel { grid-area: 2 / 2; }
+  [data-theme="merah"] .lobby > .invite ~ .panel ~ .panel { grid-area: 3 / 2; }
+  [data-theme="merah"] .lobby > .invite ~ .dock { position: fixed; z-index: 2; inset: auto 0 0; padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
+  [data-theme="merah"] .invite strong { font-size: 44px; }
+  [data-theme="merah"] .dock { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 0 calc(8px + env(safe-area-inset-bottom)); }
+  [data-theme="merah"] .dock button { flex: 1; max-width: 420px; min-height: 46px; }
+  [data-theme="merah"] .dock p { flex: 1; max-width: 420px; padding: 0; line-height: 1.25; }
+
+  [data-theme="merah"] .gate footer button { min-height: 46px; }
+
+  /* Meja: lawan di antara tombol kepala, status di sebelah tombol main */
+  [data-theme="merah"] .table { --card: 54px; --big: 54px; min-height: 250px; }
+  [data-theme="merah"] .table.tutorial { min-height: 320px; }
+  [data-theme="merah"] .table > nav { min-height: 46px; padding: 2px 12px 0; }
+  [data-theme="merah"] .table > nav > .link:not(:first-child) { width: min-content; padding: 0 4px; white-space: normal; line-height: 1.1; }
+  [data-theme="merah"] .table .spacer { flex: 0 1 104px; margin-right: auto; padding-left: 8px; text-align: left; font-size: 13px; line-height: 1.15; letter-spacing: 0; }
+  [data-theme="merah"] .table:not(.watch) .spacer { white-space: normal; }
+  [data-theme="merah"] .opponents { width: auto; max-width: none; margin: -46px 200px 0 180px; padding: 2px 0 0; }
+  [data-theme="merah"] .watch .opponents { margin-right: 110px; }
+  [data-theme="merah"] .opponents .ring { width: 44px; }
+  [data-theme="merah"] .opponents:is(.n5, .n6) .ring { width: 40px; }
+  [data-theme="merah"] .opponents b { margin-top: 2px; font-size: 13px; }
+  [data-theme="merah"] .opponents small { display: none; }
+  [data-theme="merah"] .weave { display: none; }
+  [data-theme="merah"] .table:not(.tutorial) .play { translate: none; }
+  [data-theme="merah"] .table:not(.tutorial) .play ~ .caption { bottom: auto; left: 5%; max-width: 27%; padding: 0; text-align: left; font-size: 14px; white-space: normal; }
+  [data-theme="merah"] .mine:not(.watching) { display: grid; grid-template: "kartu kartu" auto "status tombol" auto / minmax(0, 1fr) minmax(0, 310px); column-gap: 8px; padding: 0 12px 4px; }
+  [data-theme="merah"] .watching { padding-block: 4px 8px; }
+  [data-theme="merah"] .cards { grid-area: kartu; padding: 15px 0 4px; }
+  [data-theme="merah"] .cards .row + .row { margin-top: calc(var(--card) * -.76); }
+  [data-theme="merah"] .status { grid-area: status; justify-content: flex-start; min-height: 44px; }
+  [data-theme="merah"] .mine.turn .line { font-size: 16px; }
+  [data-theme="merah"] .mine.turn .line:is(.long, :has(.no)) { font-size: 14px; }
+  [data-theme="merah"] .status .no { font-size: 14px; }
+  [data-theme="merah"] .actions { grid-area: tombol; align-self: center; max-width: none; margin: 0; padding: 0; }
+  [data-theme="merah"] .actions button { min-height: 44px; padding: 0 4px; }
+  [data-theme="merah"] .actions .declare { min-height: 40px; }
+  [data-theme="merah"] .actions p { min-height: 44px; font-size: 14px; line-height: 1.25; }
+  [data-theme="merah"] .vote { grid-template-columns: minmax(0, 1fr) auto auto; width: min(620px, calc(100% - 24px)); padding: 8px 12px; }
+  [data-theme="merah"] .vote div { grid-column: auto; }
+
+  [data-theme="merah"] :is(.finale, .finale.lose.jendral) strong { font-size: 26dvh; }
+  [data-theme="merah"] .finale .center { gap: 8px; }
+  [data-theme="merah"] .finale .text { max-width: 40em; font-size: 18px; }
+  [data-theme="merah"] .finale .four { --card: 16dvh; }
+  [data-theme="merah"] .finale small { bottom: calc(10px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 520px) and (min-width: 480px) and (max-width: 619px) {
+  [data-theme="merah"] .table > nav { padding: 2px 4px 0; }
+  [data-theme="merah"] .table > nav > .icon { width: 40px; padding: 9px; }
+  [data-theme="merah"] .table .spacer { flex-basis: 64px; padding-left: 2px; }
+  [data-theme="merah"] .opponents { margin: -46px 182px 0 132px; }
+  [data-theme="merah"] .table { --card: 46px; --big: 46px; }
+}

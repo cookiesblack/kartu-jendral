@@ -824,7 +824,7 @@ legend { padding: 0; margin-bottom: 10px; font-size: 17px; font-weight: 700; col
 [data-theme="teras"] .score.top { background: var(--kuningan); color: #fff; }
 [data-theme="teras"] .clock { background: var(--redam); }
 [data-theme="teras"] .clock.low { background: var(--merah); }
-[data-theme="teras"] .weave { --anyam: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M6 1l5 5-5 5-5-5z' fill='%231f7a75'/%3E%3Cpath d='M6 4l2 2-2 2-2-2z' fill='%23fbf1de'/%3E%3C/svg%3E"); inset: 3% 9%; max-width: 620px; border: 0; border-radius: 26px; opacity: 1; background: var(--anyam) 50% 9px / 12px 12px round no-repeat, var(--anyam) 50% calc(100% - 9px) / 12px 12px round no-repeat, #fbf1de; box-shadow: 0 3px 8px #5a341855; }
+[data-theme="teras"] .weave { inset: 3% 9%; max-width: 620px; border: 0; border-radius: 26px; opacity: 1; background: #fbf1de; box-shadow: 0 3px 8px #5a341855; }
 [data-theme="teras"] .caption { color: #17324d; text-shadow: none; }
 [data-theme="teras"] .float small { background: #17324dd9; color: #fff; }
 [data-theme="teras"] .mine { padding-bottom: 0; }

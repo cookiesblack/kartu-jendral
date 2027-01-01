@@ -42,8 +42,9 @@ func seats(n int) func(*room.View) bool {
 	return func(v *room.View) bool { return v.Status == room.StatusLobby && len(v.Seats) == n }
 }
 
-// Dua room itu selalu paling atas, juga saat kosong dan saat tidak bisa dimasuki.
-func TestPermanentRoomsListedFirst(t *testing.T) {
+// Room permanen selalu ada di bawah room buatan pemain, juga saat kosong dan saat
+// tidak bisa dimasuki.
+func TestPermanentRoomsListedLast(t *testing.T) {
 	e := newEnv(t, permanent(func(o *room.Options) { o.MaxRooms = 1 }))
 	a := e.join("Edwin")
 	l := a.list()
@@ -57,7 +58,7 @@ func TestPermanentRoomsListedFirst(t *testing.T) {
 	ps[1].ready(true)
 	ps[0].until("mulai", dealt)
 	l = a.list()
-	if len(l) != 4 || l[0].Code != brene || l[0].CanJoin || !l[0].CanWatch || l[0].State != room.ListingPlaying || l[1].Code != gorak || l[3].Permanent {
+	if len(l) != 4 || l[0].Permanent || l[1].Code != brene || l[1].CanJoin || !l[1].CanWatch || l[1].State != room.ListingPlaying || l[2].Code != gorak {
 		t.Fatalf("%+v", l)
 	}
 	if r := a.ask("join", "code", brene); r.Code != "room_playing" {

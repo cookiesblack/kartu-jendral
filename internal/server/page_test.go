@@ -39,10 +39,11 @@ func TestPublicRoomPages(t *testing.T) {
 		hosts = append(hosts, p)
 	}
 	a := e.join("Edwin")
-	if r := a.must("list"); len(r.Rooms) != maxListings || r.Page != 0 || r.Pages != 0 {
+	newest := hosts[len(hosts)-1].room.Code
+	if r := a.must("list"); r.Rooms[0].Code != newest || len(r.Rooms) != maxListings || r.Page != 0 || r.Pages != 0 {
 		t.Fatalf("beranda: %d room, halaman %d dari %d", len(r.Rooms), r.Page, r.Pages)
 	}
-	fixed := 0
+	fixed := 0 // room permanen, semuanya di akhir halaman terakhir
 	var codes []string
 	for n := 1; n <= 3; n++ {
 		r := a.must("list", "page", n)
@@ -53,11 +54,13 @@ func TestPublicRoomPages(t *testing.T) {
 			codes = append(codes, l.Code)
 			if l.Permanent {
 				fixed++
-				if n != 1 || i >= fixed {
-					t.Fatalf("room permanen di halaman %d baris %d", n, i)
-				}
+			} else if fixed > 0 {
+				t.Fatalf("room permanen di atas halaman %d baris %d", n, i)
 			}
 		}
+	}
+	if codes[0] != newest || codes[51] != hosts[0].room.Code {
+		t.Fatalf("urutannya bukan dari yang terbaru: %v", codes)
 	}
 	slices.Sort(codes)
 	if want := 52 + fixed; fixed == 0 || len(slices.Compact(codes)) != want {

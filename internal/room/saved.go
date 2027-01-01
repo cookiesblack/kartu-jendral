@@ -50,6 +50,7 @@ type savedRoom struct {
 	Code       string          `json:"code"`
 	Mode       string          `json:"mode"`
 	Name       string          `json:"name,omitempty"`
+	CreatedAt  time.Time       `json:"created_at,omitzero"`
 	PIN        []byte          `json:"pin,omitempty"` // disandikan, lihat sealPIN
 	HostID     int64           `json:"host_id"`
 	Rules      json.RawMessage `json:"rules"`
@@ -88,7 +89,7 @@ func (r *Room) snapshot() ([]byte, error) {
 		return nil, err
 	}
 	s := savedRoom{
-		Version: savedVersion, Code: r.code, Mode: r.mode, Name: r.name, PIN: sealPIN(r.opts.Secret, r.id, r.pin),
+		Version: savedVersion, Code: r.code, Mode: r.mode, Name: r.name, CreatedAt: r.createdAt, PIN: sealPIN(r.opts.Secret, r.id, r.pin),
 		HostID: r.hostID, Rules: cfg, Level: r.level, Status: r.status, NextSeatID: r.nextSeatID,
 		MatchNo: r.matchNo, Dealer: r.dealer, Scores: r.scores, PrevRanks: r.prevRanks,
 	}
@@ -203,7 +204,7 @@ func (m *Manager) restore(row SavedRoom) (r *Room, err error) {
 	}
 	now := time.Now()
 	r = &Room{
-		opts: &m.opts, id: row.ID, code: s.Code, mode: s.Mode, name: s.Name, hostID: s.HostID, level: s.Level,
+		opts: &m.opts, id: row.ID, code: s.Code, mode: s.Mode, name: s.Name, createdAt: s.CreatedAt, hostID: s.HostID, level: s.Level,
 		status: s.Status, nextSeatID: s.NextSeatID, matchNo: s.MatchNo, dealer: s.Dealer, scores: s.Scores, turnStarted: now, finishedAt: now, emptySince: now, dirty: true, permanent: permanent,
 	}
 	for _, x := range s.Seats {

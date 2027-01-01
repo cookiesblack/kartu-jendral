@@ -463,7 +463,7 @@ func (m *Manager) newRoom(host Player, mode string, cfg rules.Config) (*Room, er
 		code = newCode()
 	}
 	return &Room{
-		opts: &m.opts, id: newID(), code: code, mode: mode,
+		opts: &m.opts, id: newID(), code: code, mode: mode, createdAt: time.Now(),
 		hostID: host.ID, rules: cfg, status: StatusLobby,
 	}, nil
 }
@@ -626,14 +626,18 @@ type Listing struct {
 	Computers bool `json:"computers,omitempty"`
 }
 
-// PublicRooms mendaftar semua room publik untuk p, yang bisa dimasuki lebih dulu.
-// Room permanen selalu di atas, juga saat kosong. Room lain yang tanpa pemain
-// tersambung dan room yang pernah mengeluarkan p tidak
-// ditampilkan.
+// PublicRooms mendaftar semua room publik untuk p, yang paling baru dibuat lebih
+// dulu. Room permanen selalu ada di bawahnya, juga saat kosong. Room lain yang
+// tanpa pemain tersambung dan room yang pernah mengeluarkan p tidak ditampilkan.
 func (m *Manager) PublicRooms(p Player) []Listing {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out, top := []Listing{}, []Listing{}
+	fixed := []Listing{}
+	type dated struct {
+		Listing
+		at time.Time
+	}
+	made := []dated{}
 	for _, x := range m.opts.Permanent {
 		r := m.rooms[x.Code]
 		if r == nil {
@@ -642,7 +646,7 @@ func (m *Manager) PublicRooms(p Player) []Listing {
 		r.mu.Lock()
 		l, _ := r.listing(p)
 		r.mu.Unlock()
-		top = append(top, l)
+		fixed = append(fixed, l)
 	}
 	for _, r := range m.rooms {
 		if r.mode != ModePublic || r.permanent != nil { // mode tidak pernah berubah
@@ -650,21 +654,18 @@ func (m *Manager) PublicRooms(p Player) []Listing {
 		}
 		r.mu.Lock()
 		if l, ok := r.listing(p); ok {
-			out = append(out, l)
+			made = append(made, dated{l, r.createdAt})
 		}
 		r.mu.Unlock()
 	}
-	slices.SortFunc(out, func(a, b Listing) int {
-		if a.CanJoin != b.CanJoin {
-			if a.CanJoin {
-				return -1
-			}
-			return 1
-		}
-		// Yang hampir penuh lebih dulu, supaya cepat bisa mulai.
-		return cmp.Or(cmp.Compare(a.Max-a.Players, b.Max-b.Players), cmp.Compare(a.Code, b.Code))
+	slices.SortFunc(made, func(a, b dated) int {
+		return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.Code, b.Code))
 	})
-	return append(top, out...)
+	out := make([]Listing, 0, len(made)+len(fixed))
+	for _, x := range made {
+		out = append(out, x.Listing)
+	}
+	return append(out, fixed...)
 }
 
 func (r *Room) listing(p Player) (Listing, bool) {

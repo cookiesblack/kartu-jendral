@@ -171,6 +171,7 @@ type Room struct {
 	opts *Options
 
 	id, code, mode string
+	createdAt      time.Time // urutan di daftar publik, kosong kalau disimpan versi lama
 	hostID         int64
 	rules          rules.Config
 	level          bot.Level // tingkat lawan komputer, hanya untuk ModePractice

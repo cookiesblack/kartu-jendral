@@ -47,11 +47,11 @@ func TestRoomsSurviveRestart(t *testing.T) {
 	m, rec, _ := start()
 	ca := lastView{make(chan room.View, 1000)}
 	cb := lastView{make(chan room.View, 1000)}
-	if err := m.Create(a, ca, room.ModePublic, rules.DefaultConfig(), 0, "", "Malam Minggu 🃏", "0071"); err != nil {
+	if err := m.Create(a, ca, room.ModePublic, rules.DefaultConfig(), 0, "", "Malam Minggu 🃏", "0071007100"); err != nil {
 		t.Fatal(err)
 	}
 	code := (<-ca.views).Code
-	if err := m.Join(b, cb, code, "0071", ""); err != nil {
+	if err := m.Join(b, cb, code, "0071007100", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.Start(a); err != nil {
@@ -64,7 +64,7 @@ func TestRoomsSurviveRestart(t *testing.T) {
 	if n := count(t, s, `SELECT COUNT(*) FROM room_states`); n != 2 {
 		t.Fatalf("%d room tersimpan, mau 2", n)
 	}
-	if n := count(t, s, `SELECT COUNT(*) FROM room_states WHERE state LIKE '%0071%'`); n != 0 {
+	if n := count(t, s, `SELECT COUNT(*) FROM room_states WHERE state LIKE '%0071007100%'`); n != 0 {
 		t.Fatal("PIN terbaca di database")
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE room_states st JOIN rooms r ON r.id = st.room_id SET st.state = 'rusak' WHERE r.host_id = ?`, c.ID); err != nil {
@@ -85,7 +85,7 @@ func TestRoomsSurviveRestart(t *testing.T) {
 		}
 		ca = lastView{make(chan room.View, 1000)}
 		m.Connect(a, ca)
-		if v := <-ca.views; v.Code != code || v.Name != "Malam Minggu 🃏" || v.PIN != "0071" || v.Status != room.StatusPlaying {
+		if v := <-ca.views; v.Code != code || v.Name != "Malam Minggu 🃏" || v.PIN != "0071007100" || v.Status != room.StatusPlaying {
 			t.Fatalf("%+v", v)
 		}
 		stop(m, rec)

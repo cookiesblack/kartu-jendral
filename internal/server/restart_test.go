@@ -28,7 +28,7 @@ func (e *env) restart(mut ...func(*room.Options)) (*env, room.Kept) {
 	e.srv.Rooms.Shutdown()
 	e.srv.Stop(time.Second)
 	for _, r := range e.rows() {
-		if strings.Contains(string(r.State), "0071") {
+		if strings.Contains(string(r.State), "0071007100") {
 			e.t.Fatal("PIN tidak boleh tertulis apa adanya")
 		}
 	}
@@ -58,9 +58,9 @@ func (e *env) back(ps ...*player) (out []*player) {
 func TestRestartKeepsLobby(t *testing.T) {
 	e := newEnv(t)
 	a, b := e.join("Edwin"), e.join("Meiske")
-	a.must("create", "public", true, "name", "Malam Minggu", "pin", "0071", "max_players", 5)
+	a.must("create", "public", true, "name", "Malam Minggu", "pin", "0071007100", "max_players", 5)
 	code := a.room.Code
-	b.must("join", "code", code, "pin", "0071")
+	b.must("join", "code", code, "pin", "0071007100")
 	a.must("add_bot")
 	rule := a.room.Rules
 	rule.TurnSeconds = 15
@@ -70,7 +70,7 @@ func TestRestartKeepsLobby(t *testing.T) {
 		e, _ = e.restart()
 		ps := e.back(a, b)
 		a, b = ps[0], ps[1]
-		if v := a.room; v.Code != code || v.Name != "Malam Minggu" || v.PIN != "0071" || v.Host != v.You || len(v.Seats) != 3 ||
+		if v := a.room; v.Code != code || v.Name != "Malam Minggu" || v.PIN != "0071007100" || v.Host != v.You || len(v.Seats) != 3 ||
 			v.Status != room.StatusLobby || v.Rules != rule || v.Mode != room.ModePublic || !v.Seats[2].Bot {
 			t.Fatalf("%+v", v)
 		}
@@ -85,7 +85,7 @@ func TestRestartKeepsLobby(t *testing.T) {
 	if l := c.must("list").Rooms; len(l) != 1 || l[0].Name != "Malam Minggu" || !l[0].Locked {
 		t.Fatalf("%+v", l)
 	}
-	c.must("join", "code", code, "pin", "0071")
+	c.must("join", "code", code, "pin", "0071007100")
 	a.must("start")
 	a.until("mulai", dealt)
 }
